@@ -3400,6 +3400,17 @@ body.dark .swz-done-stat { border-color:rgba(255,255,255,.08); }
 .bottom-nav.nav--6 .nav-btn { padding: 6px 0 4px; }
 .bottom-nav.nav--6 .nav-lbl { font-size: .55rem; letter-spacing: .02em; }
 .bottom-nav.nav--6 .nav-ico { font-size: 1.15rem; }
+/* En celus angostos (360-400px) "REPARACIONES" se pegaba con "REPUESTOS" y se
+   leía como una sola palabra (con el botón de Vales son 6). Todos del mismo
+   ancho, la letra un poco más chica y sin espaciado. */
+@media (max-width: 400px) {
+  .bottom-nav.nav--6 .nav-btn { flex: 1 1 0; min-width: 0; padding-left: 1px; padding-right: 1px; }
+  .bottom-nav.nav--6 .nav-lbl { font-size: .5rem; letter-spacing: 0; max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+  /* "REPARACIONES" no entra en un sexto de 360px ni con letra chica: ahí se
+     muestra la versión corta (data-corto="Taller"), con la misma llave */
+  .bottom-nav.nav--6 .nav-lbl[data-corto] { font-size: 0; }
+  .bottom-nav.nav--6 .nav-lbl[data-corto]::after { content: attr(data-corto); font-size: .55rem; }
+}
 
 /* ── INVENTARIO DE PRODUCTOS ── */
 .inv-scan-wrap {
