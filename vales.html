@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f172a">
+  <title>Vales — TechPoint</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="vales.css">
+</head>
+<body>
+
+<!-- Auth guard — el login real está en login.html -->
+<div id="login-screen" style="display:flex;align-items:center;justify-content:center;min-height:100dvh;background:#0f172a">
+  <span style="font-size:2.5rem">🎟️</span>
+</div>
+
+<!-- APP -->
+<div id="app" class="app-hidden">
+
+  <header>
+    <div class="hdr-top">
+      <div class="hdr-brand">
+        <button class="hdr-btn hdr-back-btn" onclick="window.location.href='index.html'" title="Volver">←</button>
+        <h1>🎟️ Vales protector</h1>
+      </div>
+      <div class="hdr-actions">
+        <button class="hdr-btn dark-toggle-btn" onclick="toggleDarkMode()" title="Modo oscuro">🌙</button>
+        <button class="hdr-btn" onclick="openTanda()" title="Cargar vales">＋</button>
+        <button class="hdr-btn" onclick="(async()=>{ await signOut(); location.replace('login.html'); })()" title="Cerrar sesión">🚪</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="vales-main">
+
+    <!-- CANJE -->
+    <section class="v-card v-scan">
+      <label class="fl" for="scan-input">Escaneá el vale o escribí el código</label>
+      <form id="scan-form" class="v-scan-row" autocomplete="off">
+        <input id="scan-input" class="fi v-scan-input" type="text" placeholder="VP0001" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <button type="submit" class="btn-primary v-scan-btn">Canjear</button>
+      </form>
+      <button type="button" class="btn-secondary v-cam-btn" onclick="openCamara()">📷 Escanear con la cámara</button>
+      <div id="scan-result" class="v-result hidden" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- RESUMEN -->
+    <section class="v-stats">
+      <div class="v-stat"><span class="v-stat-num" id="st-total">0</span><span class="v-stat-lbl">Cargados</span></div>
+      <div class="v-stat v-stat--ok"><span class="v-stat-num" id="st-canje">0</span><span class="v-stat-lbl">Canjeados</span></div>
+      <div class="v-stat"><span class="v-stat-num" id="st-activos">0</span><span class="v-stat-lbl">Sin usar</span></div>
+      <div class="v-stat v-stat--warn"><span class="v-stat-num" id="st-venc">0</span><span class="v-stat-lbl">Vencidos</span></div>
+    </section>
+
+    <!-- POR LOCAL -->
+    <section class="v-card">
+      <h2 class="v-h2">Por local</h2>
+      <div id="por-local"></div>
+    </section>
+
+    <!-- ÚLTIMOS CANJES -->
+    <section class="v-card">
+      <h2 class="v-h2">Últimos canjes</h2>
+      <div id="ultimos"></div>
+    </section>
+
+    <!-- BUSCAR -->
+    <section class="v-card">
+      <h2 class="v-h2">Buscar un vale</h2>
+      <input id="buscar-input" class="fi" type="text" placeholder="Código o local" oninput="renderBusqueda()">
+      <div id="busqueda"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- MODAL CARGAR TANDA -->
+<div id="tanda-overlay" class="nota-overlay hidden" onclick="closeTanda()"></div>
+<div id="tanda-modal" class="modal-sheet-bottom hidden">
+  <div class="nota-modal-hdr">
+    <span>➕ Cargar vales para un local</span>
+    <button onclick="closeTanda()">✕</button>
+  </div>
+  <p class="v-help">Cargá los números que le diste a cada local. Si un vale ya estaba cargado y sin usar, se le cambia el local y la fecha. Los canjeados no se tocan.</p>
+  <div class="v-row2">
+    <div class="fg">
+      <label class="fl" for="t-desde">Desde Nº *</label>
+      <input id="t-desde" class="fi" type="number" min="1" max="9999" inputmode="numeric" placeholder="1">
+    </div>
+    <div class="fg">
+      <label class="fl" for="t-hasta">Hasta Nº *</label>
+      <input id="t-hasta" class="fi" type="number" min="1" max="9999" inputmode="numeric" placeholder="9">
+    </div>
+  </div>
+  <div class="fg">
+    <label class="fl" for="t-local">Local que los entrega *</label>
+    <input id="t-local" class="fi" type="text" placeholder="Ej: Kiosco Don Pepe" list="dl-locales" autocomplete="off">
+    <datalist id="dl-locales"></datalist>
+  </div>
+  <div class="fg">
+    <label class="fl" for="t-vence">Válido hasta *</label>
+    <input id="t-vence" class="fi" type="date">
+  </div>
+  <div style="display:flex;gap:10px;margin-top:8px">
+    <button class="btn-secondary" onclick="closeTanda()" style="flex:1">Cancelar</button>
+    <button class="btn-primary" id="t-guardar" onclick="guardarTanda()" style="flex:2">💾 Guardar</button>
+  </div>
+</div>
+
+<!-- MODAL CÁMARA -->
+<div id="cam-overlay" class="nota-overlay hidden" onclick="closeCamara()"></div>
+<div id="cam-modal" class="modal-sheet-bottom hidden">
+  <div class="nota-modal-hdr">
+    <span>📷 Apuntá al código de barras</span>
+    <button onclick="closeCamara()">✕</button>
+  </div>
+  <video id="cam-video" class="v-video" playsinline muted></video>
+  <p id="cam-msg" class="v-help">Buscando código…</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="auth.js"></script>
+<script src="vales.js"></script>
+</body>
+</html>
