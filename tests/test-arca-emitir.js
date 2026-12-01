@@ -268,7 +268,7 @@ try {
   process.env.ARCA_ENTORNO = 'homologacion';
   await arca.emitirFactura({ id: 't3', detalle: fe.normalizarDetalle({ importe: 999, fecha: HOY }) });
   ok(DB['config/facturacionTotales'].meses[YM] === 10000, 'las de prueba no cuentan');
-  ok(/'facturacionTotales'\]\);/.test(leer('firestore.rules')), 'el total no se puede tocar desde la app (solo el servidor)');
+  ok(/allow write: if isAllowed\(\) && !\(doc in \[[^\]]*'facturacionTotales'[^\]]*\]\);/.test(leer('firestore.rules')), 'el total no se puede tocar desde la app (solo el servidor)');
   delete process.env.ARCA_EMITIR_PRODUCCION;
 
   console.log('\n13) Producción, bloqueada');

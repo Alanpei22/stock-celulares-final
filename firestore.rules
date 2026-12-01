@@ -147,10 +147,22 @@ service cloud.firestore {
     // facturacionTotales: el total facturado por mes, lo escribe SOLO el
     // servidor al emitir (si se pudiera tocar desde la app, el control del
     // tope del monotributo no serviría)
+    // Leer: tampoco 'owner' ni 'comisiones' (01/12, probado con el emulador):
+    // este bloque le dejaba al empleado LEER el hash del PIN de dueño (el
+    // bloque de config/owner dice "ni leerlo", pero alcanza con que una regla
+    // diga que sí) y leer Y CAMBIAR el % de comisión de las ventas online.
     match /config/{doc} {
-      allow read: if isAllowed();
-      allow write: if isAllowed() && !(doc in ['owner', 'chequeoCaja', 'fichar', 'facturaEmisor', 'facturacionTotales']);
+      allow read: if isAllowed() && !(doc in ['owner', 'comisiones']);
+      allow write: if isAllowed() && !(doc in ['owner', 'chequeoCaja', 'fichar', 'facturaEmisor', 'facturacionTotales', 'comisiones']);
     }
+
+    // ── config/comisiones: el % de comisión de las ventas online ──
+    // (canal-venta.js, informe "Ventas por vendedor"). Solo el dueño: si no,
+    // cada uno se podría subir la comisión.
+    match /config/comisiones {
+      allow read, write: if esDueno();
+    }
+
     // ── config/facturaEmisor: los datos del local que salen en la factura ──
     // (razón social, CUIT, Ingresos Brutos, inicio de actividades). Los lee
     // la caja al imprimir; cambiarlos es solo del dueño.
