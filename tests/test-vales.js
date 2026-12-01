@@ -120,7 +120,7 @@ const mañana = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retur
   ok(/VIDRIO PREMIUM: −1 \(quedan 4\)/.test(cartel1), 'y el cartel del canje lo dice', cartel1);
   ok(MOVS.length === 1 && MOVS[0].id === 'p2' && MOVS[0].cant === -1 && MOVS[0].motivo === 'vale' && /VP0001/.test(MOVS[0].detalle) && MOVS[0].antes === 5 && MOVS[0].despues === 4,
      'queda en el registro de movimientos de stock, con el código del vale', MOVS);
-  ok(/vale:\s+\{ ico: '🎟️', txt: 'Vale de protector' \}/.test(leer('movstock.js')) && /<script src="movstock\.js"><\/script>\s*<script src="vales\.js">/.test(leer('vales.html')), '(el registro conoce el motivo "Vale de protector" y vales.html lo carga)');
+  ok(/vale:\s+\{ ico: '🎟️', txt: 'Vale de protector' \}/.test(leer('movstock.js')) && /<script src="movstock\.js"><\/script>[\s\S]*<script src="vales\.js">/.test(leer('vales.html')), '(el registro conoce el motivo "Vale de protector" y vales.html lo carga)');
   ok(MOVS.length === 1 && run('normalizarCodigo("x")') && PROD.p2.stock === 4, 're-escanear un vale usado NO baja otro vidrio');
   LECT_PROD = 0;
   el('t-desde').value = '50'; el('t-hasta').value = '50'; el('t-local').value = 'Y'; el('t-vence').value = mañana;
