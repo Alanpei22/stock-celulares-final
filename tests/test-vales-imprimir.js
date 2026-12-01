@@ -1,7 +1,7 @@
 // 🖨️ Imprimir vales de protector (vales-imprimir.js). Alan (01/12): "hice
 // unos vales pero no da la opción para imprimir". Hoja A4 apaisada con 9
-// vales de 9,4 × 6,5 cm (la medida que ya usaban), cada uno con su código
-// de barras. Solo salen los que se pueden canjear.
+// vales de 9,4 × 6,5 cm (la medida que ya usaban), con SU diseño (el PDF
+// violeta con la mascota) y el código de barras de cada uno. Solo salen los que se pueden canjear.
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const DIR = path.join(__dirname, '..') + '/';
 let fails = 0;
@@ -38,29 +38,37 @@ ok(r.sirven.map(x => x.numero).join() === '11,12', 'por local: solo los de ese l
 
 console.log('\n2) La hoja');
 const lista = ctx.vpParaImprimir(VALES, {}).sirven;   // 9 vales
-const doc = ctx.vpDocumento(lista, 'clasico');
+const doc = ctx.vpDocumento(lista);
 ok((doc.match(/class="hoja"/g) || []).length === 1 && (doc.match(/class="vale"/g) || []).length === 9, '9 vales → 1 hoja');
 const diez = lista.concat([{ codigo: 'VP0099', numero: 99, local: 'X', vence: mañana }]);
-ok((ctx.vpDocumento(diez, 'clasico').match(/class="hoja"/g) || []).length === 2, '10 vales → 2 hojas');
+ok((ctx.vpDocumento(diez).match(/class="hoja"/g) || []).length === 2, '10 vales → 2 hojas');
 ok(/@page\{size:A4 landscape/.test(doc) && /grid-template-columns:repeat\(3,94mm\)/.test(doc) && /grid-template-rows:repeat\(3,65mm\)/.test(doc), 'A4 apaisada, 3×3 de 94×65mm (la medida de siempre)');
-ok(doc.includes(ctx.code128Svg('VP0001', { modulo: 0.4, alto: 11, quiet: 8 })) && /VP0012/.test(doc), 'cada vale con SU código de barras (el Code 128 que ya se probó con la ZXing de verdad)');
-ok(/Cortesía de <b>Kiosco &lt;Pepe&gt;<\/b>/.test(doc), 'el nombre del local (escapado)');
+ok(doc.includes(ctx.code128Svg('VP0001', { modulo: 0.33, alto: 7.2, quiet: 6, leyenda: false })) && /class="v-cod">VP0001</.test(doc) && /VP0012/.test(doc), 'cada vale con SU código de barras (el Code 128 que ya se probó con la ZXing de verdad)');
+ok(/TE LO REGALA<\/b><span class="v-linea"[^>]*>Kiosco &lt;Pepe&gt;<\/span>/.test(doc), '"TE LO REGALA": el nombre del local (escapado)');
 const f = mañana.split('-').reverse().join('/');
-ok(doc.includes(`Válido hasta el <b>${f}</b>`), 'la fecha de vencimiento en dd/mm/aaaa');
-ok(/<base href="https:\/\/app\.techpoint\/vales\.html">/.test(doc) && /marca\/mascota-azul\.svg/.test(doc), 'el logo carga en la ventana de impresión');
-ok(/class="vale vale--nav"/.test(ctx.vpDocumento(lista, "navidad")) && !/class="vale vale--nav"/.test(doc), 'diseño 🎄 Navidad aparte');
+ok(doc.includes(`VÁLIDO HASTA</b><span class="v-linea">${f}</span>`), '"VÁLIDO HASTA": la fecha en dd/mm/aaaa');
+  const sinDatos = ctx.vpVale({ codigo: 'VP0100', numero: 100 });
+  ok(/TE LO REGALA<\/b><span class="v-linea"[^>]*><\/span>/.test(sinDatos) && /VÁLIDO HASTA<\/b><span class="v-linea"><\/span>/.test(sinDatos), 'sin local ni fecha: queda la línea para escribir a mano');
+ok(/<base href="https:\/\/app\.techpoint\/vales\.html">/.test(doc) && /marca\/vale-mascota\.png/.test(doc) && fs.existsSync(DIR + 'marca/vale-mascota.png'), 'la mascota carga en la ventana de impresión');
+// Alan (01/12), con su PDF: "esos vales tienen que ser" → el diseño violeta
+  ok(['¡TE LO REGALO!', '¡GRATIS!', 'PROTECTOR DE PANTALLA', '+ COLOCACIÓN INCLUIDA', 'URQUIZA 4741, LOCAL 22, CASEROS', 'WHATSAPP 11 7239-2511', '@TECHPOINT.ARG'].every(t => doc.includes(t)), 'los textos de SU diseño (el del PDF)');
+  ok(/#533386/.test(doc) && /#fec644/.test(doc) && /#e5412f/.test(doc) && /#fff8e6/.test(doc) && /#2e1a55/.test(doc), 'con sus colores (violeta, amarillo, rojo, crema)');
+  ok(/family=Fredoka/.test(doc) && /family=Inter|&family=Inter/.test(doc), 'y sus letras (Fredoka e Inter)');
+  ok(!/mascota-azul|p-diseno|vale--nav|Clásico \(azul\)/.test(leer('vales-imprimir.js') + leer('vales.html').slice(leer('vales.html').indexOf('imp-modal'))), 'ya no está el diseño azul de antes');
 
 console.log('\n3) Imprimir');
-ok(ctx.vpImprimir(lista, 'clasico') === true && VENTANAS.length === 1 && /VP0001/.test(VENTANAS[0].html), 'abre la ventana con la hoja');
-ok(ctx.vpImprimir([], 'clasico') === false && VENTANAS.length === 1 && /No hay vales/.test(TOASTS[0][0]), 'sin vales para imprimir: avisa y no abre nada');
+ok(ctx.vpImprimir(lista) === true && VENTANAS.length === 1 && /VP0001/.test(VENTANAS[0].html), 'abre la ventana con la hoja');
+ok(ctx.vpImprimir([]) === false && VENTANAS.length === 1 && /No hay vales/.test(TOASTS[0][0]), 'sin vales para imprimir: avisa y no abre nada');
 const imp = leer('vales-imprimir.js');
-const cuerpo = imp.slice(imp.indexOf('function vpImprimir('), imp.indexOf('// ── El cuadro'));
-ok(!/await|\.then\(/.test(cuerpo), 'la ventana se abre EN el toque (sin esperar a Firestore, si no Chrome la bloquea)');
+const ini = imp.indexOf('function vpImprimir(');
+const antesDeAbrir = imp.slice(ini, imp.indexOf('window.open(', ini));
+ok(!/await|\.then\(/.test(antesDeAbrir), 'la ventana se abre EN el toque (sin esperar a Firestore, si no Chrome la bloquea)');
+ok(/fonts\.ready/.test(imp.slice(ini, imp.indexOf('// ── El cuadro'))), 'y recién con la ventana abierta espera las letras antes de imprimir');
 
 console.log('\n4) Dónde está');
 const h = leer('vales.html'), vj = leer('vales.js');
 ok(/onclick="openImprimir\(\)" title="Imprimir vales">🖨️/.test(h), 'botón 🖨️ arriba');
-ok(/id="imp-modal"/.test(h) && /id="p-diseno"/.test(h) && /onclick="vpImprimirRango\(\)"/.test(h), 'cuadro con desde / hasta / diseño');
+ok(/id="imp-modal"/.test(h) && /id="p-desde"/.test(h) && /onclick="vpImprimirRango\(\)"/.test(h), 'cuadro con desde / hasta');
 ok(/<script src="barcode\.js"><\/script>[\s\S]*<script src="vales\.js"><\/script>\s*<script src="vales-imprimir\.js"><\/script>/.test(h), 'vales.html carga barcode.js y vales-imprimir.js');
 ok(/closeTanda\(\);[\s\S]{0,300}openImprimir\(desde, hasta\)/.test(vj), 'al cargar una tanda se abre "Imprimir" con esos números');
 ok(/onclick="vpImprimirLocal\(this\.dataset\.local\)"/.test(vj), '🖨️ en cada local de "Por local"');

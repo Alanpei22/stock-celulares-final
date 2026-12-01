@@ -120,7 +120,7 @@
     <span>🖨️ Imprimir vales</span>
     <button onclick="closeImprimir()">✕</button>
   </div>
-  <p class="v-help">Hoja A4 apaisada con 9 vales de 9,4 × 6,5 cm para cortar por la línea punteada. Solo salen los que se pueden canjear.</p>
+  <p class="v-help">Hoja A4 apaisada con 9 vales de 9,4 × 6,5 cm (el diseño violeta, con la mascota), a color. Solo salen los que se pueden canjear.</p>
   <div class="v-row2">
     <div class="fg">
       <label class="fl" for="p-desde">Desde Nº</label>
@@ -130,13 +130,6 @@
       <label class="fl" for="p-hasta">Hasta Nº</label>
       <input id="p-hasta" class="fi" type="number" min="1" max="9999" inputmode="numeric" oninput="vpContar()">
     </div>
-  </div>
-  <div class="fg">
-    <label class="fl" for="p-diseno">Diseño</label>
-    <select id="p-diseno" class="fi">
-      <option value="clasico">Clásico (azul)</option>
-      <option value="navidad">🎄 Navidad (rojo, con nieve)</option>
-    </select>
   </div>
   <p id="p-cuenta" class="v-help" style="font-weight:600"></p>
   <div style="display:flex;gap:10px;margin-top:8px">
