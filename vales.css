@@ -132,3 +132,7 @@ body.dark .modal-sheet-bottom { background: #1e293b; }
   max-width: 480px;
   margin: 0 auto;
 }
+
+/* 🖨️ por local (vales-imprimir.js) */
+.v-imp-btn { background: none; border: 1px solid var(--border); border-radius: 8px; padding: 2px 8px; cursor: pointer; font-size: .9rem; }
+.v-imp-btn:hover { background: var(--accent-soft); }

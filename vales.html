@@ -30,6 +30,7 @@
       </div>
       <div class="hdr-actions">
         <button class="hdr-btn dark-toggle-btn" onclick="toggleDarkMode()" title="Modo oscuro">🌙</button>
+        <button class="hdr-btn" onclick="openImprimir()" title="Imprimir vales">🖨️</button>
         <button class="hdr-btn" onclick="openTanda()" title="Cargar vales">＋</button>
         <button class="hdr-btn" onclick="(async()=>{ await signOut(); location.replace('login.html'); })()" title="Cerrar sesión">🚪</button>
       </div>
@@ -112,6 +113,38 @@
   </div>
 </div>
 
+<!-- MODAL IMPRIMIR (vales-imprimir.js) -->
+<div id="imp-overlay" class="nota-overlay hidden" onclick="closeImprimir()"></div>
+<div id="imp-modal" class="modal-sheet-bottom hidden">
+  <div class="nota-modal-hdr">
+    <span>🖨️ Imprimir vales</span>
+    <button onclick="closeImprimir()">✕</button>
+  </div>
+  <p class="v-help">Hoja A4 apaisada con 9 vales de 9,4 × 6,5 cm para cortar por la línea punteada. Solo salen los que se pueden canjear.</p>
+  <div class="v-row2">
+    <div class="fg">
+      <label class="fl" for="p-desde">Desde Nº</label>
+      <input id="p-desde" class="fi" type="number" min="1" max="9999" inputmode="numeric" oninput="vpContar()">
+    </div>
+    <div class="fg">
+      <label class="fl" for="p-hasta">Hasta Nº</label>
+      <input id="p-hasta" class="fi" type="number" min="1" max="9999" inputmode="numeric" oninput="vpContar()">
+    </div>
+  </div>
+  <div class="fg">
+    <label class="fl" for="p-diseno">Diseño</label>
+    <select id="p-diseno" class="fi">
+      <option value="clasico">Clásico (azul)</option>
+      <option value="navidad">🎄 Navidad (rojo, con nieve)</option>
+    </select>
+  </div>
+  <p id="p-cuenta" class="v-help" style="font-weight:600"></p>
+  <div style="display:flex;gap:10px;margin-top:8px">
+    <button class="btn-secondary" onclick="closeImprimir()" style="flex:1">Cancelar</button>
+    <button class="btn-primary" onclick="vpImprimirRango()" style="flex:2">🖨️ Imprimir</button>
+  </div>
+</div>
+
 <!-- MODAL CÁMARA -->
 <div id="cam-overlay" class="nota-overlay hidden" onclick="closeCamara()"></div>
 <div id="cam-modal" class="modal-sheet-bottom hidden">
@@ -133,6 +166,8 @@
 <script src="auth.js"></script>
 <script src="roles.js"></script>
 <script src="movstock.js"></script>
+<script src="barcode.js"></script>
 <script src="vales.js"></script>
+<script src="vales-imprimir.js"></script>
 </body>
 </html>

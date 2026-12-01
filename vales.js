@@ -342,6 +342,9 @@ async function guardarTanda() {
     if (fallaron.length) msg += `. ⚠️ No se pudieron cargar (¿ya usados en otro aparato?): ${fallaron.join(', ')}`;
     toast(msg, fallaron.length ? 'error' : 'success');
     closeTanda();
+    // Alan (01/12): "hice unos vales pero no da la opción para imprimir".
+    // Recién cargados es cuando se imprimen: se abre el cuadro con ese rango.
+    if ((nuevos || actualizados) && typeof openImprimir === 'function') openImprimir(desde, hasta);
   } catch (e) {
     console.error('[vales] tanda:', e);
     toast('No se pudo guardar. Probá de nuevo.', 'error');
@@ -401,10 +404,12 @@ function renderPorLocal() {
   const el = document.getElementById('por-local');
   if (!filas.length) { el.innerHTML = '<p class="v-empty">Todavía no cargaste vales. Tocá ＋ arriba a la derecha.</p>'; return; }
   el.innerHTML = `<table class="v-table">
-    <thead><tr><th>Local</th><th class="n">Entregados</th><th class="n">Canjeados</th><th class="n">%</th></tr></thead>
+    <thead><tr><th>Local</th><th class="n">Entregados</th><th class="n">Canjeados</th><th class="n">%</th><th></th></tr></thead>
     <tbody>${filas.map(([local, g]) => `<tr>
       <td>${esc(local)}</td><td class="n">${g.total}</td><td class="n">${g.canje}</td>
-      <td class="n">${g.total ? Math.round(g.canje * 100 / g.total) : 0}%</td></tr>`).join('')}
+      <td class="n">${g.total ? Math.round(g.canje * 100 / g.total) : 0}%</td>
+      <td class="n"><button class="v-imp-btn" title="Imprimir los vales sin usar de este local" data-local="${esc(local)}"
+        onclick="vpImprimirLocal(this.dataset.local)">🖨️</button></td></tr>`).join('')}
     </tbody></table>`;
 }
 

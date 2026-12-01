@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-vales-imprimir.js': '🖨️ Imprimir vales: hoja A4 con 9 vales de 9,4×6,5cm y su código de barras',
   'test-vales.js': '🎟️ Vales de protector: cada código se canjea una sola vez (cargar, canjear, re-escanear, vencido, inexistente, anulado) y el botón en la barra',
   'test-doble-cobro.js':    'Apretar dos veces el boton de cobrar no cobra dos veces',
   'test-canal-venta.js': '🧑‍💼 Cada venta anota quién vendió (en la compu compartida se toca el nombre) y si fue en el local u online; informe por vendedor y comisión de las online',
