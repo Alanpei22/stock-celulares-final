@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-vales.js': '🎟️ Vales de protector: cada código se canjea una sola vez (cargar, canjear, re-escanear, vencido, inexistente, anulado) y el botón en la barra',
   'test-doble-cobro.js':    'Apretar dos veces el boton de cobrar no cobra dos veces',
   'test-canal-venta.js': '🧑‍💼 Cada venta anota quién vendió (en la compu compartida se toca el nombre) y si fue en el local u online; informe por vendedor y comisión de las online',
   'test-tienda.js': '🛒 Tienda online: carrito, precios del servidor, seña o total, Mercado Pago y lo que pasa al pagarse (stock, caja, Telegram)',

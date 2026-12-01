@@ -330,7 +330,7 @@ const idx = fs.readFileSync(DIR + 'index.html', 'utf8');
 ok(/id="lista-fab"[\s\S]{0,120}openListaWaModal\(\)/.test(idx), 'existe y abre la lista',
    (idx.match(/<button id="lista-fab"[\s\S]{0,160}/) || [])[0]);
 ok(!/class="pill pill--accion"/.test(idx), 'ya no está metido entre los filtros que scrollean');
-ok(idx.indexOf('id="lista-fab"') < idx.indexOf('<nav class="bottom-nav"'),
+ok(idx.indexOf('id="lista-fab"') < idx.indexOf('<nav class="bottom-nav'),
    'va antes de la barra de abajo, para quedar por encima');
 const css = fs.readFileSync(DIR + 'style.css', 'utf8');
 const fabCss = css.slice(css.indexOf('.lista-fab {'), css.indexOf('.lista-fab:active'));

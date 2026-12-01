@@ -86,7 +86,8 @@ service cloud.firestore {
         'backups',
         'accessLogs',
         'fichadas',                 // horas del personal: ver su bloque
-        'stock_movimientos'         // registro de stock: ver su bloque
+        'stock_movimientos',        // registro de stock: ver su bloque
+        'vales'                     // vales de protector: ver su bloque
       ];
     }
 
@@ -98,6 +99,20 @@ service cloud.firestore {
       allow read: if isAllowed() && !sensible(col);
       allow create, update: if isAllowed() && !sensible(col) && puedeEscribir(col);
       allow delete: if puede('borrar') && !sensible(col);
+    }
+
+    // ── vales: vales de protector gratis (vales.html) ──
+    // Cada código VP#### se canjea UNA sola vez (el canje es una transacción).
+    // Lo puede usar cualquier cuenta del local (se canjea en el mostrador),
+    // pero un vale canjeado o anulado ya no se toca más, y no se borra nunca:
+    // así nadie lo "reactiva" para volver a usarlo.
+    match /vales/{codigo} {
+      allow read: if isAllowed();
+      allow create: if isAllowed() && request.resource.data.estado == 'activo';
+      allow update: if isAllowed()
+                    && resource.data.estado == 'activo'
+                    && request.resource.data.estado in ['activo', 'canjeado', 'anulado'];
+      allow delete: if false;
     }
 
     // ── config/owner: PIN de dueño (hasheado con PBKDF2) ──
@@ -136,7 +151,6 @@ service cloud.firestore {
       allow read: if isAllowed();
       allow write: if isAllowed() && !(doc in ['owner', 'chequeoCaja', 'fichar', 'facturaEmisor', 'facturacionTotales']);
     }
-
     // ── config/facturaEmisor: los datos del local que salen en la factura ──
     // (razón social, CUIT, Ingresos Brutos, inicio de actividades). Los lee
     // la caja al imprimir; cambiarlos es solo del dueño.
