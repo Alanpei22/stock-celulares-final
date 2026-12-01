@@ -94,6 +94,74 @@ function estadoReal(v) {
 }
 
 // ══════════════════════════════════════════
+//  EL VIDRIO QUE SE ENTREGA — baja del inventario
+// ══════════════════════════════════════════
+// Alan (01/12): "los vales tienen que descargar el accesorio llamado vidrio
+// premium". Antes el canje solo marcaba el vale y el vidrio que se colocaba
+// seguía figurando en el inventario de la caja (`productos`): el stock
+// quedaba inflado. Ahora cada canje baja 1 y deja el renglón en el registro
+// de movimientos de stock (📜), con el código del vale.
+//
+// Se busca por nombre ("Vidrio premium", sin importar mayúsculas ni
+// acentos). Si no hay uno con ese nombre exacto, sirve UNO solo que lo
+// contenga ("Vidrio Premium 9D"); si hay varios parecidos no adivina.
+// CUPO: el id queda guardado en el aparato; después es 1 lectura por canje.
+const VALE_ACCESORIO = 'Vidrio premium';
+const VALE_ACC_KEY = 'tp_vales_accesorio';
+
+const _valeNorm = s => String(s == null ? '' : s).toLowerCase()
+  .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+function valeElegirAccesorio(lista) {
+  const buscado = _valeNorm(VALE_ACCESORIO);
+  const exactos = lista.filter(p => _valeNorm(p.nombre) === buscado);
+  if (exactos.length) return exactos.find(p => (Number(p.stock) || 0) > 0) || exactos[0];
+  const parecidos = lista.filter(p => _valeNorm(p.nombre).includes(buscado));
+  return parecidos.length === 1 ? parecidos[0] : null;
+}
+
+async function valeBuscarAccesorio() {
+  let id = null;
+  try { id = localStorage.getItem(VALE_ACC_KEY); } catch (e) {}
+  if (id) {
+    const s = await db.collection('productos').doc(id).get();
+    // Si lo borraron o le cambiaron el nombre, se vuelve a buscar
+    if (s.exists && _valeNorm(s.data().nombre).includes(_valeNorm(VALE_ACCESORIO))) return { id, ...s.data() };
+  }
+  const snap = await db.collection('productos').get();
+  const lista = [];
+  snap.forEach(d => lista.push({ id: d.id, ...d.data() }));
+  const p = valeElegirAccesorio(lista);
+  try { if (p) localStorage.setItem(VALE_ACC_KEY, p.id); else localStorage.removeItem(VALE_ACC_KEY); } catch (e) {}
+  return p;
+}
+
+// Baja 1 vidrio. Va DESPUÉS del canje y nunca lo frena (como la caja con
+// los artículos): el vale ya quedó usado, que es lo que no se puede perder.
+async function valeDescontarAccesorio(codigo, v) {
+  try {
+    const p = await valeBuscarAccesorio();
+    if (!p) return { error: 'noesta' };
+    const antes = Number(p.stock) || 0;
+    await db.collection('productos').doc(p.id).update({ stock: firebase.firestore.FieldValue.increment(-1) });
+    if (typeof movStock === 'function') {
+      movStock({ tipo: 'accesorio', id: p.id, nombre: p.nombre, codigo: p.codigo, cant: -1, antes, despues: antes - 1,
+                 motivo: 'vale', detalle: `Vale ${codigo}${v && v.local ? ' · ' + v.local : ''}` });
+    }
+    return { nombre: p.nombre, queda: antes - 1 };
+  } catch (e) {
+    console.error('[vales] stock del vidrio:', e);
+    return { error: 'fallo' };
+  }
+}
+
+function valeTextoAccesorio(r) {
+  if (!r || r.error === 'noesta') return `⚠️ No encontré "${VALE_ACCESORIO}" en el inventario: descontalo a mano.`;
+  if (r.error) return `⚠️ No se pudo descontar el ${VALE_ACCESORIO} del inventario: descontalo a mano.`;
+  return `📦 ${r.nombre}: −1` + (r.queda > 0 ? ` (quedan ${r.queda}).` : ` · ⚠️ el inventario dice que no quedan (${r.queda}): revisalo.`);
+}
+
+// ══════════════════════════════════════════
 //  CANJE — un solo uso por código
 // ══════════════════════════════════════════
 
@@ -124,10 +192,14 @@ async function canjear(codigo) {
 
     const local = res.v && res.v.local ? `Lo entregó: ${res.v.local}` : '';
     switch (res.tipo) {
-      case 'ok':
-        mostrarResultado('ok', `✅ ${codigo} canjeado`, `${local ? local + '. ' : ''}Colocá el protector sin cargo.`);
+      case 'ok': {
         beep(true);
+        const acc = await valeDescontarAccesorio(codigo, res.v);
+        mostrarResultado(acc.error ? 'warn' : 'ok', `✅ ${codigo} canjeado`,
+          `${local ? local + '. ' : ''}Colocá el protector sin cargo. ${valeTextoAccesorio(acc)}`);
+        if (acc.error) toast(valeTextoAccesorio(acc), 'error');
         break;
+      }
       case 'canjeado':
         mostrarResultado('bad', `⛔ ${codigo} ya fue usado`,
           `Se canjeó el ${fechaHora(res.v.canjeadoEn)}. ${local}`);

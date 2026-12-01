@@ -34,6 +34,7 @@ const MS_MOTIVOS = {
   liberado:   { ico: '🔓', txt: 'Reserva cancelada' },
   reactivado: { ico: '♻️', txt: 'Vuelve al stock' },
   canje:      { ico: '🔄', txt: 'Entró por plan canje' },
+  vale:       { ico: '🎟️', txt: 'Vale de protector' },
 };
 const MS_TIPOS = { equipo: '📱 Equipo', repuesto: '🔩 Repuesto', accesorio: '🏷️ Accesorio' };
 

@@ -28,8 +28,27 @@ const ref = id => ({
   set: d => { try { escribir(id, d, 'set'); avisar(); return Promise.resolve(); } catch (e) { return Promise.reject(e); } },
   update: d => { try { escribir(id, d, 'update'); avisar(); return Promise.resolve(); } catch (e) { return Promise.reject(e); } },
 });
+// El inventario de la caja (productos): el canje baja 1 "Vidrio premium"
+const PROD = {
+  p1: { nombre: 'Funda silicona', stock: 10 },
+  p2: { nombre: 'VIDRIO PREMIUM', stock: 5, codigo: 'ACC0007' },
+  p3: { nombre: 'Vidrio templado común', stock: 20 },
+};
+let LECT_PROD = 0, FALLA_PROD = false;
+const prodRef = id => ({
+  id,
+  get: async () => { LECT_PROD++; return { exists: !!PROD[id], data: () => ({ ...PROD[id] }) }; },
+  update: async d => {
+    if (FALLA_PROD) throw new Error('sin red');
+    if (!PROD[id]) throw Object.assign(new Error('no existe'), { code: 'not-found' });
+    Object.keys(d).forEach(k => { PROD[id][k] = d[k] && d[k].__inc != null ? (PROD[id][k] || 0) + d[k].__inc : d[k]; });
+  },
+});
+const MOVS = [];
 const db = {
-  collection: () => ({ doc: ref, onSnapshot: cb => { OYENTE = cb; avisar(); return () => {}; } }),
+  collection: c => c === 'productos'
+    ? { doc: prodRef, get: async () => { const ids = Object.keys(PROD); LECT_PROD += ids.length; return { forEach: f => ids.forEach(id => f({ id, data: () => ({ ...PROD[id] }) })) }; } }
+    : ({ doc: ref, onSnapshot: cb => { OYENTE = cb; avisar(); return () => {}; } }),
   runTransaction: async fn => {
     const cola = [];
     const r = await fn({ get: async rf => ({ exists: !!BASE[rf.id], data: () => ({ ...BASE[rf.id] }) }), update: (rf, d) => cola.push([rf.id, d]) });
@@ -59,7 +78,9 @@ const ctx = {
   console, Math, Number, String, Object, JSON, Array, Set, Promise, Date, RegExp, parseInt, setTimeout, clearTimeout,
   document: { getElementById: el },
   window: {}, navigator: { onLine: true },
-  firebase: { firestore: { FieldValue: { serverTimestamp: () => new Date('2026-12-01T15:00:00Z') } } },
+  firebase: { firestore: { FieldValue: { serverTimestamp: () => new Date('2026-12-01T15:00:00Z'), increment: n => ({ __inc: n }) } } },
+  localStorage: (() => { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; })(),
+  movStock: m => MOVS.push(m),
   _fbInit: () => db,
   requireAuth: () => Promise.resolve(null),
   currentUser: () => ({ email: 'mostrador@techpoint.local' }),
@@ -88,9 +109,43 @@ const mañana = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retur
 
   console.log('\n3) Canjear, y volver a escanear el mismo');
   await run("canjear('VP0001')");
+  const cartel1 = resultado();
   ok(/VP0001 canjeado/.test(resultado()) && BASE.VP0001.estado === 'canjeado' && BASE.VP0001.canjeadoPor === 'Nacho', '✅ canjeado (y queda quién lo canjeó)', resultado());
   await run("canjear('VP0001')");
   ok(/VP0001 ya fue usado/.test(resultado()) && BASE.VP0001.estado === 'canjeado', '⛔ el mismo vale otra vez: "ya fue usado"', resultado());
+
+  console.log('\n3b) El canje baja 1 "Vidrio premium" del inventario');
+  // Alan (01/12): "los vales tienen que descargar el accesorio llamado vidrio premium"
+  ok(PROD.p2.stock === 4 && PROD.p1.stock === 10 && PROD.p3.stock === 20, 'VIDRIO PREMIUM: 5 → 4 (lo encuentra sin importar mayúsculas; los demás no se tocan)', PROD);
+  ok(/VIDRIO PREMIUM: −1 \(quedan 4\)/.test(cartel1), 'y el cartel del canje lo dice', cartel1);
+  ok(MOVS.length === 1 && MOVS[0].id === 'p2' && MOVS[0].cant === -1 && MOVS[0].motivo === 'vale' && /VP0001/.test(MOVS[0].detalle) && MOVS[0].antes === 5 && MOVS[0].despues === 4,
+     'queda en el registro de movimientos de stock, con el código del vale', MOVS);
+  ok(/vale:\s+\{ ico: '🎟️', txt: 'Vale de protector' \}/.test(leer('movstock.js')) && /<script src="movstock\.js"><\/script>\s*<script src="vales\.js">/.test(leer('vales.html')), '(el registro conoce el motivo "Vale de protector" y vales.html lo carga)');
+  ok(MOVS.length === 1 && run('normalizarCodigo("x")') && PROD.p2.stock === 4, 're-escanear un vale usado NO baja otro vidrio');
+  LECT_PROD = 0;
+  el('t-desde').value = '50'; el('t-hasta').value = '50'; el('t-local').value = 'Y'; el('t-vence').value = mañana;
+  await run('guardarTanda()');
+  await run("canjear('VP0050')");
+  ok(PROD.p2.stock === 3 && LECT_PROD === 1, 'el segundo canje: 1 sola lectura (ya sabe cuál es el vidrio)', { stock: PROD.p2.stock, LECT_PROD });
+  // Si falla el descuento, el vale igual queda canjeado y avisa
+  FALLA_PROD = true;
+  el('t-desde').value = '51'; el('t-hasta').value = '51';
+  await run('guardarTanda()');
+  TOASTS.length = 0;
+  await run("canjear('VP0051')");
+  FALLA_PROD = false;
+  ok(BASE.VP0051.estado === 'canjeado' && PROD.p2.stock === 3 && /descontalo a mano/.test(resultado()) && TOASTS.some(t => t[1] === 'error'),
+     'si no se pudo descontar: el vale queda canjeado igual y avisa "descontalo a mano"', resultado());
+  // Sin un "Vidrio premium" en el inventario
+  const guardado = PROD.p2; delete PROD.p2;
+  el('t-desde').value = '52'; el('t-hasta').value = '52';
+  await run('guardarTanda()');
+  await run("canjear('VP0052')");
+  ok(BASE.VP0052.estado === 'canjeado' && /No encontré "Vidrio premium"/.test(resultado()), 'si no existe en el inventario: canjea igual y avisa', resultado());
+  PROD.p2 = guardado;
+  ok(run(`valeElegirAccesorio([{ id: 'a', nombre: 'Vidrio Premium 9D' }])`).id === 'a', 'sirve uno que lo contenga ("Vidrio Premium 9D")…');
+  ok(run(`valeElegirAccesorio([{ id: 'a', nombre: 'Vidrio Premium 9D' }, { id: 'b', nombre: 'Vidrio premium iPhone' }])`) === null, '…pero si hay varios parecidos no adivina');
+  ok(run(`valeElegirAccesorio([{ id: 'a', nombre: 'Vidrio Premium 9D' }, { id: 'b', nombre: 'vidrio  prémium', stock: 2 }])`).id === 'b', 'el de nombre exacto gana');
   let fallo = null;
   try { await ref('VP0001').update({ estado: 'activo' }); } catch (e) { fallo = e.code; }
   ok(fallo === 'permission-denied', 'y nadie lo puede volver a poner activo (las reglas no dejan)');
