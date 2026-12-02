@@ -65,7 +65,7 @@
         // Cada foto que queda anotada deja de mostrarse como "subiendo"
         alSubir: (url, i) => { if (previas[i]) { URL.revokeObjectURL(previas[i]); previas[i] = null; } pintarTodo(); },
       });
-    } catch (e) { console.error('subir fotos:', e); }
+    } catch (e) { console.error('subir fotos:', e); r.motivo = fotoMotivo(e); }
     previas.forEach(u => u && URL.revokeObjectURL(u));
     tandas.delete(t);
     subiendo -= files.length;
@@ -74,7 +74,7 @@
     const bien = r.urls.length, n = files.length;
     if (subiendo) return;   // hay otra tanda en curso: su mensaje manda
     if (bien === n) estado(`✅ ${bien} foto${bien === 1 ? '' : 's'} subida${bien === 1 ? '' : 's'} · ya está${bien === 1 ? '' : 'n'} en la compu`, 'ok');
-    else estado(`⚠️ Subieron ${bien} de ${n}. Revisá la conexión y probá de nuevo.`, 'err');
+    else estado(`⚠️ Subieron ${bien} de ${n}. ${r.motivo || 'Probá de nuevo.'}`, 'err');
     if (navigator.vibrate) try { navigator.vibrate(60); } catch {}
   }
 
@@ -94,6 +94,11 @@
     const user = await requireAuth('login.html?next=' + encodeURIComponent(volver));
     if (!user) return;
     const db = _fbInit();
+    // Con qué cuenta entró el celu: si es una que no es del local, Firebase
+    // no la deja subir y hay que saberlo para entrar con otra.
+    const quien = String(user.email || '').replace(/@techpoint\.local$/i, '');
+    if ($('cuenta')) $('cuenta').innerHTML = `Entraste como <b>${esc(quien || 'sin nombre')}</b> · <a href="#" id="b-salir">cambiar de cuenta</a>`;
+    if ($('b-salir')) $('b-salir').onclick = async ev => { ev.preventDefault(); await signOut(); location.replace('login.html?next=' + encodeURIComponent(volver)); };
     // En vivo: si la compu reordena o borra, se ve acá también
     db.collection('stock').doc(ID).onSnapshot(d => {
       if (!d.exists) { error('Ese equipo ya no está en el stock.'); return; }

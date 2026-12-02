@@ -149,7 +149,7 @@ async function uploadStockPhotos(stockId, files) {
   files = Array.from(files || []);
   const n = files.length;
   try {
-    const { urls, fallas } = await fotosSubir(stockId, files, {
+    const { urls, fallas, motivo } = await fotosSubir(stockId, files, {
       storage, db,
       alProgreso: ({ hechas, total, pct }) => {
         if (pct < 100) toast(`📤 Subiendo fotos… ${hechas}/${total} · ${pct}%`, 'info');
@@ -157,8 +157,8 @@ async function uploadStockPhotos(stockId, files) {
     });
     const p = (typeof STOCK !== 'undefined') ? STOCK.find(x => x.id === stockId) : null;
     if (p && urls.length) p.fotos = [...(p.fotos || []), ...urls.filter(u => !(p.fotos || []).includes(u))];
-    if (!urls.length) toast('No se pudo subir ninguna foto', 'error');
-    else if (fallas) toast(`⚠️ Subieron ${urls.length} de ${n} fotos. Probá de nuevo con las que faltan.`, 'error');
+    if (!urls.length) toast('No se pudo subir ninguna foto. ' + (motivo || ''), 'error');
+    else if (fallas) toast(`⚠️ Subieron ${urls.length} de ${n} fotos. ${motivo || 'Probá de nuevo con las que faltan.'}`, 'error');
     else toast(`✅ ${urls.length} foto${urls.length === 1 ? '' : 's'} subida${urls.length === 1 ? '' : 's'}`, 'success');
     return urls;
   } catch (e) {

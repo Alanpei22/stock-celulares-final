@@ -96,11 +96,32 @@ async function fotoSubirUna(carpetas, nombreBase, file, op = {}) {
   throw ultimo || new Error('Sin carpeta para la foto');
 }
 
+// Por qué falló una foto, dicho para el mostrador. Alan (02/12): "cuando
+// quiero subir las fotos con el QR desde el celu no me deja". La pantalla
+// decía siempre "Revisá la conexión" fallara por lo que fallara (permiso de
+// la cuenta, foto que el celu no puede abrir, espacio de Firebase, red), así
+// que no había forma de saber qué pasaba. Ahora dice el motivo.
+function fotoMotivo(e) {
+  const c = String((e && (e.code || e.name)) || '').toLowerCase();
+  const m = String((e && e.message) || e || '').toLowerCase();
+  if (/unauthori[sz]ed|permission|forbidden|unauthenticated/.test(c + ' ' + m))
+    return 'Firebase no deja subir con esta cuenta (permiso). Entrá con la cuenta del local o la de un empleado, o publicá las reglas de Storage.';
+  if (/quota|billing|payment|402/.test(c + ' ' + m))
+    return 'Firebase Storage no acepta más fotos (se llenó el espacio o hay un problema con el plan/la tarjeta en Firebase).';
+  if (/retry-limit|network|unavailable|offline|failed to fetch|timeout|canceled/.test(c + ' ' + m))
+    return 'Se cortó la conexión mientras subía. Probá de nuevo con mejor señal o Wi-Fi.';
+  if (/abrir la foto|achicar|decode|invalidstate|encoding/.test(c + ' ' + m))
+    return 'El celu no pudo abrir esa foto (formato raro, por ejemplo HEIC). Probá sacarla con 📸 en vez de elegirla de la galería.';
+  if (/not-found|no document|no existe/.test(c + ' ' + m))
+    return 'Ese equipo ya no está en el stock.';
+  return 'Error de Firebase: ' + (c || m || 'desconocido');
+}
+
 // Sube `files` al equipo `stockId`.
 //   op.storage, op.db       → firebase.storage() / firebase.firestore()
 //   op.alProgreso({ hechas, total, pct })
 //   op.alSubir(url, i)      → cada foto ya anotada en el equipo
-// Devuelve { urls, fallas }.
+// Devuelve { urls, fallas, motivo } (motivo: por qué falló la última que falló).
 async function fotosSubir(stockId, files, op = {}) {
   files = Array.from(files || []);
   const total = files.length;
@@ -125,6 +146,7 @@ async function fotosSubir(stockId, files, op = {}) {
   const urls = new Array(total).fill(null);
   const base = Date.now().toString(36);
 
+  let ultimoError = null;
   async function una(i) {
     for (let intento = 0; intento < 2; intento++) {
       try {
@@ -138,6 +160,9 @@ async function fotosSubir(stockId, files, op = {}) {
       } catch (e) {
         console.warn(`foto ${i + 1}: intento ${intento + 1} falló`, e);
         subido[i] = 0;
+        ultimoError = e;
+        // Sin permiso o con una foto que no abre, reintentar es lo mismo
+        if (/unauthori[sz]ed|permission|abrir la foto|achicar/i.test(String((e && (e.code || e.message)) || e))) return null;
         if (intento === 1) return null;
       }
     }
@@ -166,10 +191,11 @@ async function fotosSubir(stockId, files, op = {}) {
       if (op.alSubir) op.alSubir(url, i);
     } catch (e) {
       console.error('anotar foto en el equipo:', e);
+      ultimoError = e;
       fallas++;
     }
   }
   await Promise.all(pool);
   if (op.alProgreso) op.alProgreso({ hechas, total, pct: 100 });
-  return { urls: urls.filter(Boolean), fallas };
+  return { urls: urls.filter(Boolean), fallas, motivo: fallas ? fotoMotivo(ultimoError) : '' };
 }

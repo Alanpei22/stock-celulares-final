@@ -33,7 +33,7 @@
   .grilla .subiendo img { opacity: .45; }
   .grilla .subiendo::after { content: "⏳"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; }
   .aviso { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; text-align: center; margin-top: 30px; }
-  .aviso a { color: var(--acc); font-weight: 700; }
+  .aviso a, .tip a { color: var(--acc); font-weight: 700; }
   .tip { font-size: 13px; color: var(--mut); margin-top: 16px; text-align: center; }
 </style>
 </head>
@@ -53,6 +53,7 @@
   <div class="estado" id="estado"></div>
 
   <div class="grilla" id="grilla"></div>
+  <p class="tip" id="cuenta"></p>
   <p class="tip">Las fotos aparecen solas en la compu. La primera es la portada: se cambia desde la compu con ⭐.<br>Fondo liso, buena luz y el equipo limpio.</p>
 </div>
 
