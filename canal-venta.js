@@ -187,13 +187,39 @@ function cvFalta(p) {
   return true;
 }
 
+// Un nombre nuevo queda guardado como pastillita para las próximas ventas.
+// Alan (02/12): "fijate que queden guardados los que vamos poniendo y queden
+// en forma de pastillitas". Antes el que se escribía con "Otra persona…"
+// quedaba solo en esa venta: la lista de botones la armaba únicamente el
+// dueño desde el informe, así que había que volver a escribirlo cada vez.
+// Se suma con arrayUnion (dos cajas a la vez no se pisan). Si quedó un nombre
+// mal escrito, se corrige desde 💸 Comisiones → ⚙️ Vendedores.
+const CV_MAX_NOMBRES = 20;
+function cvRecordarNombre(nombre) {
+  const n = String(nombre || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  if (!n) return false;
+  const aj = cvAjustes();
+  const lista = aj.nombres || [];
+  if (lista.some(x => x.toLowerCase() === n.toLowerCase()) || lista.length >= CV_MAX_NOMBRES) return false;
+  _cvAj = Object.assign({}, aj, { nombres: lista.concat(n) });
+  try { localStorage.setItem(_CV_LS, JSON.stringify(_cvAj)); } catch (e) {}
+  try {
+    if (typeof db !== 'undefined' && db && typeof firebase !== 'undefined') {
+      db.collection('ajustes_venta').doc('vendedoras')
+        .set({ nombres: firebase.firestore.FieldValue.arrayUnion(n) }, { merge: true })
+        .catch(e => console.warn('[canal-venta] no se guardó el nombre:', e));
+    }
+  } catch (e) { /* nunca frena la venta */ }
+  return true;
+}
+
 // Lo anota en la venta. Las de antes no tienen estos campos: cuentan como
 // ventas en el local sin vendedor anotado.
 function cvAplicar(data, p) {
   const c = cvLeer(p);
   if (!c.visible) return data;
   data.canal = c.canal;
-  if (c.vendidoPor) data.vendidoPor = c.vendidoPor;
+  if (c.vendidoPor) { data.vendidoPor = c.vendidoPor; cvRecordarNombre(c.vendidoPor); }
   if (c.canal === 'online') data.vendedorOnline = c.vendidoPor || 'Sin nombre';
   return data;
 }
@@ -270,7 +296,7 @@ async function cvAbrirComisiones() {
       <details style="border:1px solid var(--border);border-radius:10px;padding:8px 10px">
         <summary style="cursor:pointer;font-weight:700;font-size:14px">⚙️ Vendedores y cuenta compartida</summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-          <span class="cv-aviso">Los nombres que aparecen como botones en cada venta, separados por coma:</span>
+          <span class="cv-aviso">Los nombres que aparecen como botones en cada venta, separados por coma. Los que se escriben con «Otra persona…» se suman solos; acá se corrigen o se borran:</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <input id="cv-nombres" class="fi" placeholder="Ej: Alan, Nacho, Sofi" style="flex:1;min-width:180px">
             <button type="button" class="btn-secondary" onclick="cvGuardarNombres()">Guardar</button>

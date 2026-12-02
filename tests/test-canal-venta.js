@@ -69,7 +69,20 @@ USUARIO = 'Sofi'; UID = 'uid-sofi';
 run("cvMontar('mov', 'mov-cliente-section')");
 ok(els['mov-cv-nombre'].value === 'Sofi' && run("cvFalta('mov')") === false, 'en su celu, con su cuenta, ya aparece elegida ella');
 run("cvQuien('mov', '')"); els['mov-cv-nombre'].value = 'Caro';
+const ESCRITO_NOM = [];
+ctx.firebase = { firestore: { FieldValue: { arrayUnion: v => ({ arrayUnion: v }) } } };
+ctx.db = { collection: c => ({ doc: id => ({ set: (d, o) => { ESCRITO_NOM.push([c, id, d, o]); return Promise.resolve(); },
+  get: () => Promise.resolve({ exists: false }) }) }) };
 ok(run("cvAplicar({}, 'mov')").vendidoPor === 'Caro', '"Otra persona…" deja escribir un nombre');
+// Alan (02/12): "fijate que queden guardados los que vamos poniendo y queden en forma de pastillitas"
+run("cvMontar('mov', 'mov-cliente-section')");
+ok(/>Caro<\/button>/.test(els['mov-cv-chips'].innerHTML), 'y en la venta siguiente "Caro" ya es una pastillita', els['mov-cv-chips'].innerHTML);
+ok(ESCRITO_NOM.length === 1 && ESCRITO_NOM[0][0] === 'ajustes_venta' && ESCRITO_NOM[0][1] === 'vendedoras' && ESCRITO_NOM[0][2].nombres.arrayUnion === 'Caro' && ESCRITO_NOM[0][3].merge,
+   'queda guardada en la base (para todas las compus y celus), sin pisar la lista', ESCRITO_NOM);
+run("cvQuien('mov', '')"); els['mov-cv-nombre'].value = ' caro ';
+run("cvAplicar({}, 'mov')");
+ok(ESCRITO_NOM.length === 1 && (run('cvVendedoras()').filter(n => n.toLowerCase() === 'caro').length === 1), 'escrito otra vez (" caro "): no se repite');
+delete ctx.db; delete ctx.firebase;
 run("cvMostrar('mov', false)");
 ok(JSON.stringify(run("cvAplicar({}, 'mov')")) === '{}' && run("cvFalta('mov')") === false, 'escondido (un gasto, o al editar una venta): no anota nada ni frena');
 ok(JSON.stringify(run("cvNombresDeTexto('Sofi, caro,  Caro ,\\nNacho')")) === '["Sofi","caro","Nacho"]', 'la lista de nombres se arma separando por comas (sin repetidos)');
