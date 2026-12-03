@@ -35,6 +35,8 @@ function showApp() {
 function initApp() {
   initDarkMode();
   db = _fbInit();
+  // Esconde ＋, 🖨️ y "Anular" a quien no tiene el permiso "vales" (roles.js)
+  if (typeof aplicarRol === 'function') try { aplicarRol(); } catch (e) {}
 
   document.getElementById('scan-form').addEventListener('submit', e => {
     e.preventDefault();
@@ -255,6 +257,8 @@ function beep(ok) {
 // ══════════════════════════════════════════
 
 function openTanda() {
+  // Alan (03/12): cargar vales, solo el dueño o con el permiso "vales"
+  if (typeof tpFrenar === 'function' && tpFrenar('vales', 'cargar vales')) return;
   const locales = [...new Set(Object.values(VALES).map(v => v.local).filter(Boolean))].sort();
   document.getElementById('dl-locales').innerHTML = locales.map(l => `<option value="${esc(l)}">`).join('');
 
@@ -358,6 +362,7 @@ async function guardarTanda() {
 // ══════════════════════════════════════════
 
 async function anular(codigo) {
+  if (typeof tpFrenar === 'function' && tpFrenar('vales', 'anular vales')) return;
   if (!confirm(`¿Anular ${codigo}? Ya no se va a poder canjear y no se puede deshacer.`)) return;
   const ref = db.collection('vales').doc(codigo);
   try {
@@ -408,7 +413,7 @@ function renderPorLocal() {
     <tbody>${filas.map(([local, g]) => `<tr>
       <td>${esc(local)}</td><td class="n">${g.total}</td><td class="n">${g.canje}</td>
       <td class="n">${g.total ? Math.round(g.canje * 100 / g.total) : 0}%</td>
-      <td class="n"><button class="v-imp-btn" title="Imprimir los vales sin usar de este local" data-local="${esc(local)}"
+      <td class="n"><button class="v-imp-btn req-vales" title="Imprimir los vales sin usar de este local" data-local="${esc(local)}"
         onclick="vpImprimirLocal(this.dataset.local)">🖨️</button></td></tr>`).join('')}
     </tbody></table>`;
 }
@@ -445,7 +450,7 @@ function renderBusqueda() {
       <span class="v-item-code">${esc(codigo)}</span>
       <span class="v-item-main">${esc(v.local || '')} · ${esc(detalle)}</span>
       <span class="v-badge v-badge--${e}">${etiquetas[e]}</span>
-      ${e === 'activo' ? `<button class="v-item-btn" onclick="anular('${esc(codigo)}')">Anular</button>` : ''}
+      ${e === 'activo' ? `<button class="v-item-btn req-vales" onclick="anular('${esc(codigo)}')">Anular</button>` : ''}
     </div>`;
   }).join('');
 }

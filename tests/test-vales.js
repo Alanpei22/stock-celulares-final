@@ -183,12 +183,27 @@ const mañana = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retur
   const css = leer('style.css');
   ok(/data-corto="Taller">Reparaciones</.test(idx) && /@media \(max-width: 400px\)[\s\S]{0,900}\.nav-lbl\[data-corto\]::after \{ content: attr\(data-corto\)/.test(css),
      'en celus angostos la barra muestra "Taller" en vez de "Reparaciones" (no se pegan los textos)');
-  const h = leer('vales.html');
+  const h = leer('vales.html'), vj = leer('vales.js');
   ['utils.js', 'firebase-config.js', 'auth.js', 'roles.js', 'vales.js'].forEach(f => ok(h.includes(`<script src="${f}"></script>`), `vales.html carga ${f}`));
   ok(!/^function (toast|esc|toggleDarkMode)\(/m.test(leer('vales.js')), 'usa el toast, esc y el modo oscuro de utils.js (no copias propias)');
   ok(/match \/vales\/\{codigo\}/.test(rules) && /allow delete: if false;/.test(rules.slice(rules.indexOf('match /vales/'))) && /resource\.data\.estado == 'activo'/.test(rules), 'reglas: solo se toca un vale activo y no se borra nunca');
   const sens = rules.slice(rules.indexOf('function sensible('), rules.indexOf(']', rules.indexOf('function sensible(')));
   ok(/'vales'/.test(sens), "y 'vales' está entre las sensibles: la regla general no puede reactivar un vale canjeado");
+
+  console.log('\n7) Cargar y anular: solo el dueño o con el permiso "vales"');
+  // Alan (03/12): "hacé todo" → los empleados canjean, pero no cargan ni anulan.
+  // Verificado además con el emulador de Firestore (33 chequeos).
+  const bloque = rules.slice(rules.indexOf('match /vales/{codigo}'), rules.indexOf('allow delete: if false;', rules.indexOf('match /vales/{codigo}')));
+  ok(/allow create: if puede\('vales'\)/.test(bloque), 'reglas: crear vales pide el permiso "vales"');
+  ok(/hasOnly\(\['estado', 'canjeadoEn', 'canjeadoPor'\]\)/.test(bloque) && /puede\('vales'\) && request\.resource\.data\.estado in \['activo', 'anulado'\]/.test(bloque),
+     'reglas: canjear cualquiera (solo estado, cuándo y quién); reasignar o anular, con el permiso');
+  const canje = vj.slice(vj.indexOf('t.update(ref, {'), vj.indexOf('});', vj.indexOf('t.update(ref, {')));
+  ok(/estado: 'canjeado'/.test(canje) && (canje.match(/^\s+\w+:/gm) || []).map(x => x.trim().slice(0, -1)).every(k => ['estado', 'canjeadoEn', 'canjeadoPor'].includes(k)),
+     'y el canje de la app toca solo esos tres campos (si no, las reglas lo rechazarían)', canje);
+  ok(/onclick="openTanda\(\)"/.test(h) && /class="hdr-btn req-vales" onclick="openTanda\(\)"/.test(h) && /class="v-item-btn req-vales" onclick="anular/.test(vj), 'pantalla: ＋ y "Anular" escondidos sin el permiso');
+  ok(/function openTanda\(\) \{\s*\/\/[^\n]*\n\s*if \(typeof tpFrenar === 'function' && tpFrenar\('vales'/.test(vj) && /async function anular\(codigo\) \{\s*if \(typeof tpFrenar === 'function' && tpFrenar\('vales'/.test(vj), 'y si igual lo intenta, avisa que no tiene permiso');
+  ok(/k: 'vales'[^\n]*def: false/.test(leer('roles.js')) && /'borrar', 'vales'\]/.test(leer('api/usuarios.js')) && /\.req-vales \{ display: none/.test(css),
+     'el permiso está en la lista de 👥 Empleados (apagado de entrada) y en el servidor');
 
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);

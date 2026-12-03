@@ -60,6 +60,9 @@ const TP_PERMISOS = [
   { k: 'reparaciones', nombre: 'Tomar y editar reparaciones', desc: 'Ingresos, estados y fichas de reparación',       def: true },
   { k: 'inventario',   nombre: 'Accesorios y repuestos',     desc: 'Cargar y editar productos',                       def: true },
   { k: 'borrar',       nombre: 'Borrar cosas',               desc: 'Movimientos, equipos, reparaciones, productos',   def: false },
+  // Alan (03/12): cargar tandas de vales y anularlos, solo el dueño (o a quien
+  // se lo dé). Canjear un vale en el mostrador lo puede hacer cualquiera.
+  { k: 'vales',        nombre: 'Cargar y anular vales',      desc: 'Vales de protector (canjear lo puede cualquiera)', def: false },
 ];
 const TP_PERMISOS_DEF = TP_PERMISOS.filter(p => p.def).map(p => p.k);
 

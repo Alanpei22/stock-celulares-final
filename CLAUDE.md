@@ -12,9 +12,10 @@ usa la app en el mostrador, no un programador.
   (`const CACHE = 'cel-vNNN'`, +1). Si no, los celulares siguen con lo viejo.
   Igual, después de un deploy hay que hacer Ctrl+Shift+R (JS y CSS se sirven
   del caché y se actualizan atrás).
-- **Antes de subir: `npm test`.** Fallan 2 que ya fallaban y no son nuestras:
-  `test-arca.js` y `test-stats-periodo.js`. Cualquier OTRA falla se arregla
-  antes de pushear (mirá la línea de resumen, no solo el final de la salida).
+- **Antes de subir: `npm test`, y tiene que dar TODO verde.** (Hasta el 03/12
+  fallaban siempre `test-arca.js` y `test-stats-periodo.js`; ya no: la de
+  estadísticas fija la hora de Argentina.) Cualquier falla se arregla antes de
+  pushear (mirá la línea de resumen, no solo el final de la salida).
 - Tests nuevos: se registran en `tests/run.js`, en el objeto `QUE_CUBRE`
   (agregar la línea justo después de `const QUE_CUBRE = {`). Usan `vm` con
   DOM y Firestore de mentira; mirá los que ya existen como modelo.

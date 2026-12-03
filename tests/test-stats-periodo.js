@@ -8,6 +8,11 @@
 // días. Un rango más viejo obliga a leer TODO el historial de Firestore. Esta
 // prueba vigila que eso pase SOLO cuando de verdad hace falta: si el rango
 // entra en la ventana, no se lee un solo documento.
+// La app se usa en Argentina: la prueba de "las 22:30 no es mañana" solo
+// tiene sentido con la hora de acá. Antes fallaba en cualquier compu en hora
+// UTC (la de Vercel/GitHub, o donde se corren las pruebas) y quedaba como "la
+// que falla siempre": así una falla nueva de verdad pasaba desapercibida.
+process.env.TZ = 'America/Argentina/Buenos_Aires';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const DIR = path.join(__dirname, '..') + '/';
 const leer = f => fs.readFileSync(DIR + f, 'utf8');

@@ -106,12 +106,19 @@ service cloud.firestore {
     // Lo puede usar cualquier cuenta del local (se canjea en el mostrador),
     // pero un vale canjeado o anulado ya no se toca más, y no se borra nunca:
     // así nadie lo "reactiva" para volver a usarlo.
+    // Alan (03/12): cargar tandas, cambiarles el local/la fecha y anular, solo
+    // el dueño o quien tenga el permiso "vales". Canjear, cualquiera del local,
+    // y el canje solo puede tocar el estado y quién/cuándo (no el local).
     match /vales/{codigo} {
       allow read: if isAllowed();
-      allow create: if isAllowed() && request.resource.data.estado == 'activo';
-      allow update: if isAllowed()
-                    && resource.data.estado == 'activo'
-                    && request.resource.data.estado in ['activo', 'canjeado', 'anulado'];
+      allow create: if puede('vales') && request.resource.data.estado == 'activo';
+      allow update: if resource.data.estado == 'activo' && (
+                      (isAllowed()
+                        && request.resource.data.estado == 'canjeado'
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['estado', 'canjeadoEn', 'canjeadoPor']))
+                   || (puede('vales') && request.resource.data.estado in ['activo', 'anulado'])
+                   );
       allow delete: if false;
     }
 

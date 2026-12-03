@@ -1,0 +1,65 @@
+name: Publicar reglas de Firebase
+
+# Las reglas de Firebase (firestore.rules, storage.rules) NO viajan con el
+# push: Vercel publica la página, pero las reglas había que pegarlas a mano en
+# la consola de Firebase y quedaban pendientes días (las de vales y del PIN,
+# desde el 01/12). Alan (03/12): "hacé todo". Ahora, cada vez que llega a
+# main un cambio en las reglas, se prueban y se publican solas.
+#
+# Necesita UNA vez el secreto FIREBASE_SERVICE_ACCOUNT en GitHub (Settings →
+# Secrets and variables → Actions): el JSON de una cuenta de servicio del
+# proyecto stockcelustech. Si no está, no falla: avisa y no publica nada.
+#
+# Solo corre en main: la app vieja (main2) comparte el mismo Firebase y sus
+# reglas pisarían las de la app de verdad.
+
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'storage.rules', 'firebase.json']
+  workflow_dispatch: {} # para publicarlas a mano desde GitHub → Actions
+
+concurrency:
+  group: publicar-reglas
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ¿Está la clave de Firebase?
+        id: clave
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::Falta el secreto FIREBASE_SERVICE_ACCOUNT: las reglas NO se publicaron. Pegalas a mano en la consola de Firebase o cargá el secreto."
+            echo "hay=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.clave.outputs.hay == 'si'
+        with:
+          node-version: 20
+
+      # Antes de publicar, las pruebas: unas reglas que rompen algo no salen
+      - name: Pruebas
+        if: steps.clave.outputs.hay == 'si'
+        run: |
+          npm ci
+          npm test
+
+      - name: Publicar reglas (Firestore y Storage)
+        if: steps.clave.outputs.hay == 'si'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only firestore:rules,storage \
+            --project stockcelustech --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
