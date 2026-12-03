@@ -221,7 +221,7 @@ function buildPhotoGalleryHTML(p) {
   });
   if (!p.vendido) {
     html += `<label class="photo-add">
-      <input type="file" accept="image/*" multiple data-stock-id="${id}" onchange="_onStockPhotoFileChange(event)" style="display:none">
+      <input type="file" accept="image/*,.heic,.heif" multiple data-stock-id="${id}" onchange="_onStockPhotoFileChange(event)" style="display:none">
       <span>📷</span>
       <span class="photo-add-lbl">Agregar foto${fotos.length > 0 ? 's' : ''}</span>
     </label>

@@ -333,7 +333,7 @@ function _invPintarFotos() {
   box.innerHTML = todas.map(f => `<span class="inv-foto${f.nueva ? ' nueva' : ''}"><img src="${esc(f.src)}" alt="">
       <button type="button" onclick="invFotoQuitar(${f.q})" aria-label="Sacar foto">✕</button></span>`).join('')
     + (todas.length < INV_FOTOS_MAX ? `<label class="inv-foto-mas">📷<small>Foto</small>
-        <input type="file" accept="image/*" multiple onchange="invFotoAgregar(this)"></label>` : '');
+        <input type="file" accept="image/*,.heic,.heif" multiple onchange="invFotoAgregar(this)"></label>` : '');
 }
 // Estilos del bloque (desde acá: el CSS se sirve del caché y tarda en llegar)
 function _invWebEstilos() {

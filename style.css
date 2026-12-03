@@ -6286,6 +6286,7 @@ body.dark .va-sin-stock, body.dark .va-aviso, body.dark .va-linea--alerta .va-li
 .photo-portada { position: absolute; left: 4px; bottom: 4px; border-radius: 6px; background: #0f2b52; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; }
 .photo-pend img { opacity: .7; }
 .photo-pend-lbl { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: 9px; color: #fff; text-shadow: 0 1px 2px #000; }
+.photo-heic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; color: var(--text2); background: var(--bg2, var(--bg)); padding: 4px; }
 /* 📱 Fotos desde el celu (QR) */
 .photo-celu { font: inherit; color: inherit; }
 .cat-qr-ov { position: fixed; inset: 0; z-index: 1200; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }

@@ -128,14 +128,16 @@ function _catPintarFotos() {
       ${i === 0 ? '<span class="photo-portada">Portada</span>'
                : `<button type="button" class="photo-star" title="Usar de portada" onclick="catPortadaForm(${i})">⭐</button>`}
     </div>`).join('');
+  // Una HEIC (iPhone) Chrome no la sabe mostrar: en vez del cuadro roto,
+  // un cartelito. Se convierte recién al subir (fotos-subir.js).
   const pend = _catPendientes.map((x, i) => `<div class="photo-thumb photo-pend">
-      <img src="${x.url}" alt="">
+      <img src="${x.url}" alt="" onerror="this.outerHTML='<span class=&quot;photo-heic&quot;>📷 Foto de iPhone</span>'">
       <button type="button" class="photo-del" title="Quitar" onclick="catQuitarPendiente(${i})">✕</button>
       ${!_catFotos.length && i === 0 ? '<span class="photo-portada">Portada</span>' : ''}
       <span class="photo-pend-lbl">Se sube al guardar</span>
     </div>`).join('');
   box.innerHTML = ya + pend + `<label class="photo-add">
-      <input type="file" accept="image/*" multiple style="display:none" onchange="catElegirFotos(this)">
+      <input type="file" accept="image/*,.heic,.heif" multiple style="display:none" onchange="catElegirFotos(this)">
       <span>📷</span><span class="photo-add-lbl">Agregar fotos</span>
     </label>
     <button type="button" class="photo-add photo-celu" onclick="catQrCelu(_catId)">

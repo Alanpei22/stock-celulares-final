@@ -27,7 +27,56 @@ function _fotoCanvasBlob(canvas, tipo, q) {
   return new Promise(ok => canvas.toBlob(b => ok(b), tipo, q));
 }
 
+// ── Fotos HEIC (las del iPhone) ──
+// Alan (03/12): "necesito que se puedan subir las fotos HEIC de los iPhone".
+// Chrome (compu y Android) no sabe abrir HEIC: la foto no se podía achicar
+// y no subía. Safari sí, así que primero se prueba lo normal y, solo si
+// falla y el archivo es HEIC, se convierte a JPG con vendor/heic-to.js
+// (libheif). Pesa 3 MB: se carga recién la primera vez que aparece una
+// HEIC, no en cada pantalla.
+const FOTO_HEIC_JS = 'vendor/heic-to.js';
+
+// ¿Es HEIC/HEIF? Por el tipo, el nombre o los primeros bytes ("ftypheic"…):
+// en la compu el tipo a veces llega vacío.
+async function fotoEsHeic(file) {
+  if (!file) return false;
+  if (/^image\/hei[cf]/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '')) return true;
+  try {
+    const b = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const txt = String.fromCharCode.apply(null, b);
+    return txt.slice(4, 8) === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(txt.slice(8, 12));
+  } catch (e) { return false; }
+}
+
+let _fotoHeicCarga = null;
+function _fotoCargarHeic() {
+  if (typeof HeicTo === 'function') return Promise.resolve(HeicTo);
+  if (_fotoHeicCarga) return _fotoHeicCarga;
+  _fotoHeicCarga = new Promise((ok, mal) => {
+    const sc = document.createElement('script');
+    sc.src = FOTO_HEIC_JS;
+    sc.onload = () => (typeof HeicTo === 'function' ? ok(HeicTo) : mal(new Error('No se pudo abrir la foto HEIC')));
+    sc.onerror = () => { _fotoHeicCarga = null; mal(new Error('No se pudo abrir la foto HEIC (sin conexión)')); };
+    document.head.appendChild(sc);
+  });
+  return _fotoHeicCarga;
+}
+
+// HEIC → JPG (en buena calidad: después se achica igual que cualquier foto)
+async function fotoHeicAJpg(file) {
+  const H = await _fotoCargarHeic();
+  const blob = await H({ blob: file, type: 'image/jpeg', quality: 0.92 });
+  if (!blob || !blob.size) throw new Error('No se pudo abrir la foto HEIC');
+  return blob;
+}
+
 async function _fotoDecodificar(file) {
+  try { return await _fotoDecodificarNativo(file); }
+  catch (e) { if (!(await fotoEsHeic(file))) throw e; }
+  return _fotoDecodificarNativo(await fotoHeicAJpg(file));
+}
+
+async function _fotoDecodificarNativo(file) {
   if (typeof createImageBitmap === 'function') {
     try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* cae al <img> */ }
   }
@@ -110,8 +159,10 @@ function fotoMotivo(e) {
     return 'Firebase Storage no acepta más fotos (se llenó el espacio o hay un problema con el plan/la tarjeta en Firebase).';
   if (/retry-limit|network|unavailable|offline|failed to fetch|timeout|canceled/.test(c + ' ' + m))
     return 'Se cortó la conexión mientras subía. Probá de nuevo con mejor señal o Wi-Fi.';
+  if (/heic/.test(c + ' ' + m))
+    return 'No se pudo convertir la foto HEIC del iPhone. Probá de nuevo con conexión, o en el iPhone: Ajustes → Cámara → Formatos → "Más compatible".';
   if (/abrir la foto|achicar|decode|invalidstate|encoding/.test(c + ' ' + m))
-    return 'El celu no pudo abrir esa foto (formato raro, por ejemplo HEIC). Probá sacarla con 📸 en vez de elegirla de la galería.';
+    return 'No se pudo abrir esa foto (formato raro). Probá sacarla con 📸 en vez de elegirla de la galería.';
   if (/not-found|no document|no existe/.test(c + ' ' + m))
     return 'Ese equipo ya no está en el stock.';
   return 'Error de Firebase: ' + (c || m || 'desconocido');

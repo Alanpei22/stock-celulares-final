@@ -64,7 +64,7 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   LLAMADAS.length = 0;
   ok(ctx.lqAbrir('r1') === 'fotos', 'en reparación: "Equipo listo" con las fotos');
   let h = els['lq-modal'].innerHTML;
-  ok((h.match(/type="file" accept="image\/\*" capture="environment"/g) || []).length === 2, 'dos recuadros que abren la cámara: adelante y atrás');
+  ok((h.match(/type="file" accept="image\/\*,\.heic,\.heif" capture="environment"/g) || []).length === 2, 'dos recuadros que abren la cámara: adelante y atrás');
   ok(/Adelante/.test(h) && /Atrás/.test(h) && /N°1234/.test(h) && /Pin de carga/.test(h), 'con el N° de orden, el equipo y el trabajo');
   ok(/id="lq-ok" class="lq-ok" disabled/.test(h) && /Faltan las dos fotos/.test(h), 'sin fotos, el botón está apagado');
   ok(!/Marcarlo sin fotos/.test(h), 'el empleado no puede marcarlo sin fotos');

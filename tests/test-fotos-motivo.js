@@ -18,7 +18,7 @@ ok(/no deja subir con esta cuenta/.test(M({ code: 'storage/unauthorized' })), 's
 ok(/no deja subir con esta cuenta/.test(M({ code: 'permission-denied' })), 'sin permiso en el stock (Firestore) → lo mismo');
 ok(/se llenó el espacio|plan/.test(M({ code: 'storage/quota-exceeded' })), 'sin espacio / plan de Firebase');
 ok(/Se cortó la conexión/.test(M({ code: 'storage/retry-limit-exceeded' })), 'sin señal');
-ok(/no pudo abrir esa foto/.test(M(new Error('No se pudo abrir la foto'))), 'foto que el celu no puede abrir (HEIC)');
+ok(/No se pudo abrir esa foto/.test(M(new Error('No se pudo abrir la foto'))), 'foto que no se puede abrir (formato raro)');
 ok(/Error de Firebase: storage\/raro/.test(M({ code: 'storage/raro' })), 'cualquier otro: el código, para poder averiguarlo');
 
 console.log('\n2) fotosSubir devuelve el motivo');

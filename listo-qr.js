@@ -104,7 +104,7 @@ function _lqPintar(r) {
     <p class="lq-pide">Sacale una foto <b>adelante</b> y otra <b>atrás</b> antes de marcarlo:</p>
     <div class="lq-fotos">${LQ_LADOS.map(([k, nom, ayuda]) => `
       <label class="lq-foto${_lq.fotos[k] ? ' ok' : ''}">
-        <input type="file" accept="image/*" capture="environment" onchange="lqFoto('${k}', this)">
+        <input type="file" accept="image/*,.heic,.heif" capture="environment" onchange="lqFoto('${k}', this)">
         ${_lq.urls[k] ? `<img src="${_lq.urls[k]}" alt="">` : `<span class="lq-cam" aria-hidden="true">📷</span>`}
         <b>${_lq.fotos[k] ? '✓ ' : ''}${nom}</b><small>${_lq.fotos[k] ? 'Tocá para sacarla de nuevo' : ayuda}</small>
       </label>`).join('')}
@@ -248,7 +248,7 @@ function fiPintar() {
     <div class="lq-fotos lq-fotos--chicas">${LQ_LADOS.map(([k, nom]) => {
       const src = _fi.urls[k] || _fi.previas[k];
       return `<label class="lq-foto${src ? ' ok' : ''}">
-        <input type="file" accept="image/*" capture="environment" onchange="fiFoto('${k}', this)">
+        <input type="file" accept="image/*,.heic,.heif" capture="environment" onchange="fiFoto('${k}', this)">
         ${src ? `<img src="${esc(src)}" alt="">` : `<span class="lq-cam" aria-hidden="true">📷</span>`}
         <b>${src ? '✓ ' : ''}${nom}</b>
       </label>`;

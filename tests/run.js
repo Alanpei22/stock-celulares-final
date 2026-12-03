@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-fotos-heic.js': '📷 Fotos HEIC del iPhone: se convierten a JPG para poder subirlas (compu y Android)',
   'test-fotos-motivo.js': '📷 Fotos desde el celu (QR): si no sube, dice por qué (permiso, señal, formato) y con qué cuenta entró',
   'test-vales-imprimir.js': '🖨️ Imprimir vales: hoja A4 con 9 vales de 9,4×6,5cm y su código de barras',
   'test-vales.js': '🎟️ Vales de protector: cada código se canjea una sola vez (cargar, canjear, re-escanear, vencido, inexistente, anulado) y el botón en la barra',
