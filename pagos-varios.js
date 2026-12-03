@@ -1,0 +1,122 @@
+// ══════════════════════════════════════════════════════════════
+//  💳 Varias formas de pago en la venta de un equipo
+// ══════════════════════════════════════════════════════════════
+// Alan (03/12): "tengo que hacer un ingreso de un equipo que me lo pagaron en
+// 3 formas de pago diferentes, y además le tomé un equipo en parte de pago".
+// La venta de equipo tenía UNA forma de pago (y el cobro común de la caja,
+// dos). Ahora, abajo de "Forma de pago", se agregan las que hagan falta:
+//
+//   Forma de pago: [Efectivo ▾]  → se lleva lo que falta
+//   ➕ Otra forma de pago
+//     [Transferencia ▾] [$ 150.000] ✕
+//     [MercadoPago   ▾] [$  80.000] ✕
+//
+// La primera se queda con lo que falta para completar lo cobrado (el total
+// menos el equipo que dejó en parte de pago): así no hay que hacer la cuenta.
+//
+// Cómo se guarda (pvAplicar): con 1 o 2 formas, igual que siempre
+// (metodoPago, y metodoPago2/monto2), para que nada cambie en las ventas de
+// todos los días. Con 3 o más, además la lista en `pagos`, que leen los
+// totales, el cierre, Getnet, los informes y Telegram (movPagos en utils.js).
+'use strict';
+
+const PV_METODOS = ['Efectivo', 'Transferencia', 'MercadoPago', 'Tarjeta débito', 'Tarjeta crédito', 'Dólares'];
+let _pvExtra = [];          // [{ metodo, monto }] — las que se agregan a la principal
+let _pvCtx = null;          // { selId, boxId, cobrado: () => número }
+
+function _pvPlata(n) { return typeof fmt === 'function' ? fmt(n) : '$' + Math.round(Number(n) || 0).toLocaleString('es-AR'); }
+function _pvEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// Arranca de cero cada vez que se abre el formulario
+function pvMontar(ctx) {
+  _pvCtx = ctx || null;
+  _pvExtra = [];
+  pvPintar();
+}
+
+function pvAgregar() {
+  const usados = [_pvPrincipal(), ..._pvExtra.map(x => x.metodo)];
+  const libre = PV_METODOS.find(m => !usados.includes(m) && m !== 'Dólares') || 'Transferencia';
+  _pvExtra.push({ metodo: libre, monto: 0 });
+  pvPintar();
+  try {
+    const inps = document.querySelectorAll('#' + _pvCtx.boxId + ' .pv-monto');
+    const ult = inps[inps.length - 1];
+    if (ult) ult.focus();
+  } catch (e) {}
+}
+
+function pvQuitar(i) { _pvExtra.splice(i, 1); pvPintar(); }
+function pvMetodo(i, v) { if (_pvExtra[i]) _pvExtra[i].metodo = v; pvPintar(false); }
+function pvMonto(i, v) { if (_pvExtra[i]) _pvExtra[i].monto = Math.max(0, Number(v) || 0); _pvResto(); }
+
+function _pvPrincipal() {
+  const sel = _pvCtx && document.getElementById(_pvCtx.selId);
+  return (sel && sel.value) || 'Efectivo';
+}
+function _pvCobrado() {
+  try { return Math.max(0, Number(_pvCtx && _pvCtx.cobrado && _pvCtx.cobrado()) || 0); } catch (e) { return 0; }
+}
+
+// Repinta las filas (`todo` = false: solo el texto de lo que falta)
+function pvPintar(todo = true) {
+  const box = _pvCtx && typeof document !== 'undefined' && document.getElementById(_pvCtx.boxId);
+  if (!box) return;
+  if (todo) {
+    box.innerHTML = _pvExtra.map((x, i) => `<div class="pv-fila">
+        <select class="precio-input pv-met" onchange="pvMetodo(${i}, this.value)">${PV_METODOS.map(m =>
+          `<option${m === x.metodo ? ' selected' : ''}>${_pvEsc(m)}</option>`).join('')}</select>
+        <input class="precio-input pv-monto" type="number" inputmode="numeric" placeholder="$ cuánto" value="${x.monto || ''}"
+               oninput="pvMonto(${i}, this.value)">
+        <button type="button" class="pv-x" title="Quitar" onclick="pvQuitar(${i})">✕</button>
+      </div>`).join('')
+      + `<button type="button" class="pv-mas" onclick="pvAgregar()">➕ ${_pvExtra.length ? 'Otra forma de pago más' : 'Pagó con otra forma de pago también'}</button>
+         <div class="pv-resto" id="${_pvCtx.boxId}-resto"></div>`;
+  }
+  _pvResto();
+}
+
+function _pvResto() {
+  const el = _pvCtx && typeof document !== 'undefined' && document.getElementById(_pvCtx.boxId + '-resto');
+  if (!el) return;
+  if (!_pvExtra.length) { el.textContent = ''; return; }
+  const r = pvPagos();
+  el.className = 'pv-resto' + (r.error ? ' pv-mal' : '');
+  el.innerHTML = r.error ? '⚠️ ' + _pvEsc(r.error)
+    : `Con <b>${_pvEsc(r.pagos[0].metodo)}</b>: ${_pvPlata(r.pagos[0].monto)} <small>(lo que falta)</small> · Total: ${_pvPlata(r.total)}`;
+}
+
+// Las formas de pago de esta venta. La principal se lleva lo que falta.
+// → { pagos: [{ metodo, monto }], total, error }
+function pvPagos(cobrado, principal, extra) {
+  const tot = Math.round(cobrado == null ? _pvCobrado() : Number(cobrado) || 0);
+  const pri = principal || _pvPrincipal();
+  const ext = (extra || _pvExtra).map(x => ({ metodo: x.metodo, monto: Math.round(Number(x.monto) || 0) }));
+  if (ext.some(x => !(x.monto > 0))) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: 'Poné cuánto pagó con cada forma de pago (o quitá la que sobra)' };
+  const suma = ext.reduce((s, x) => s + x.monto, 0);
+  if (ext.length && suma >= tot) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: `Las otras formas suman ${_pvPlata(suma)} y se cobra ${_pvPlata(tot)}: con ${pri} no queda nada. Revisá los montos` };
+  // La misma forma dos veces: se juntan
+  const lista = [{ metodo: pri, monto: tot - suma }];
+  ext.forEach(x => { const ya = lista.find(p => p.metodo === x.metodo); if (ya) ya.monto += x.monto; else lista.push({ ...x }); });
+  return { pagos: lista, total: tot, error: '' };
+}
+
+// Lo anota en el movimiento de la caja
+function pvAplicar(data, pagos) {
+  const l = (pagos || []).filter(p => p && p.monto > 0);
+  if (!l.length) return data;
+  data.metodoPago = l[0].metodo;
+  delete data.metodoPago2; delete data.monto2; delete data.pagos;
+  if (l.length === 2) { data.metodoPago2 = l[1].metodo; data.monto2 = l[1].monto; }
+  if (l.length >= 3) data.pagos = l.map(p => ({ metodo: p.metodo, monto: p.monto }));
+  return data;
+}
+
+// "Efectivo $100.000 + Transferencia $50.000 + MercadoPago $30.000"
+function pvTexto(pagos) {
+  const l = (pagos || []).filter(p => p && p.monto > 0);
+  if (l.length <= 1) return l.length ? l[0].metodo : '';
+  return l.map(p => `${p.metodo} ${_pvPlata(p.monto)}`).join(' + ');
+}
+
+function pvHayVarias() { return _pvExtra.length > 0; }

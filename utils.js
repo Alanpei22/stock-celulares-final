@@ -715,14 +715,31 @@ function tarjetaCargar() {
   }).catch(() => tarjetaCfg());
 }
 
+// ── Las formas de pago de un movimiento: [[metodo, monto], …] ──
+// Alan (03/12): "un equipo que me lo pagaron en 3 formas de pago diferentes,
+// y además le tomé un equipo en parte de pago". Hasta acá un cobro tenía como
+// mucho dos (metodoPago + metodoPago2/monto2). Con 3 o más se guarda la lista
+// entera en `pagos: [{ metodo, monto }]` (pagos-varios.js); con 1 o 2 se
+// sigue guardando como siempre. Todo lo que suma plata por forma de pago
+// (totales, efectivo del cierre, Getnet, informes, Telegram) lee por acá o
+// con la misma regla: si hay `pagos`, manda la lista.
+function movPagos(mov) {
+  if (!mov) return [];
+  if (Array.isArray(mov.pagos) && mov.pagos.length) {
+    return mov.pagos.map(p => [String((p && p.metodo) || 'Efectivo'), Number(p && p.monto) || 0]).filter(([, n]) => n > 0);
+  }
+  const monto = Number(mov.monto) || 0;
+  const m2 = Number(mov.monto2) || 0;
+  const r = [[mov.metodoPago || 'Efectivo', monto - (mov.metodoPago2 && m2 > 0 ? m2 : 0)]];
+  if (mov.metodoPago2 && m2 > 0) r.push([mov.metodoPago2, m2]);
+  return r;
+}
+
 // Cuánto se queda Getnet de un movimiento. Contempla el pago dividido
 // (parte en efectivo y parte con tarjeta): solo la parte con tarjeta paga.
 function tarjetaCalculo(mov, cfg) {
   cfg = cfg || tarjetaCfg();
-  const monto = Number(mov && mov.monto) || 0;
-  const m2 = Number(mov && mov.monto2) || 0;
-  const partes = [[mov && mov.metodoPago, monto - (mov && mov.metodoPago2 ? m2 : 0)]];
-  if (mov && mov.metodoPago2 && m2 > 0) partes.push([mov.metodoPago2, m2]);
+  const partes = movPagos(mov);
   let cobrado = 0, comision = 0;
   partes.forEach(([met, plata]) => {
     const k = TP_TARJETA_METODOS[met];

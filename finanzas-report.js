@@ -54,6 +54,7 @@ function _finMoney(n) {
 
 // Porción en efectivo de un movimiento (split-aware)
 function _finEfec(m) {
+  if (Array.isArray(m.pagos) && m.pagos.length) return m.pagos.reduce((s, p) => s + (p && p.metodo === 'Efectivo' ? (Number(p.monto) || 0) : 0), 0);
   const total = Number(m.monto) || 0;
   const m2    = Number(m.monto2) || 0;
   const met1  = m.metodoPago || 'Efectivo';
@@ -108,6 +109,7 @@ async function generarFinanzasPDF() {
       // Por método de pago
       const porMetodo = {};
       ingresos.forEach(m => {
+        if (Array.isArray(m.pagos) && m.pagos.length) { m.pagos.forEach(p => { porMetodo[p.metodo] = (porMetodo[p.metodo]||0) + (Number(p.monto)||0); }); return; }
         const total = Number(m.monto) || 0;
         const m2 = Number(m.monto2) || 0;
         const met1 = m.metodoPago || 'Efectivo';

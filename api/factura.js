@@ -24,7 +24,8 @@ import { normalizarDetalle } from './_arca-fe.js';
 // las dos partes es digital se factura la venta entera.
 const NO_SE_FACTURA = ['efectivo', 'dólares', 'dolares'];
 export function seFactura(mov) {
-  const m = [mov && mov.metodoPago, mov && Number(mov.monto2) > 0 ? mov.metodoPago2 : null].filter(Boolean).map(x => String(x).toLowerCase());
+  const m = (mov && Array.isArray(mov.pagos) && mov.pagos.length ? mov.pagos.map(p => p && p.metodo)
+    : [mov && mov.metodoPago, mov && Number(mov.monto2) > 0 ? mov.metodoPago2 : null]).filter(Boolean).map(x => String(x).toLowerCase());
   return m.some(x => !NO_SE_FACTURA.includes(x));
 }
 

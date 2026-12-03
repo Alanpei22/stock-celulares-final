@@ -528,6 +528,8 @@ function canjeUsarSugerido() {
 
 // Total − canje = lo que paga
 function _canjeTotales() {
+  // 💳 Lo que falta cobrar cambió: que lo vea la forma de pago principal
+  if (typeof pvPintar === 'function') try { pvPintar(false); } catch (e) {}
   const el = document.getElementById('cj-tot');
   const total = _cjCtx.total();
   const c = canjeLeer();

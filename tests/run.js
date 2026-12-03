@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-pagos-varios.js': '💳 Venta de equipo con varias formas de pago (y canje): la principal se lleva lo que falta y todos los totales leen cada parte',
   'test-datos-local.js': '☎️ El teléfono (11 7239-2511), WhatsApp, dirección e Instagram del local son los mismos en toda la app',
   'test-fotos-heic.js': '📷 Fotos HEIC del iPhone: se convierten a JPG para poder subirlas (compu y Android)',
   'test-fotos-motivo.js': '📷 Fotos desde el celu (QR): si no sube, dice por qué (permiso, señal, formato) y con qué cuenta entró',

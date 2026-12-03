@@ -1191,6 +1191,7 @@
 <script src="promos.js"></script>
 <script src="equipos-dia.js"></script>
 <script src="canje.js"></script>
+<script src="pagos-varios.js"></script>
 <script src="importar-historial.js"></script>
 <script src="resenas.js"></script>
 <script src="roturas.js"></script>
@@ -1609,13 +1610,15 @@ function switchCajaTab(tab) {
     <div class="ventaeq-g2">
       <div class="precio-fg"><label>Precio total *</label>
         <input id="ve-precio" class="precio-input" type="number" inputmode="numeric" placeholder="520000"
-               oninput="if (typeof _canjeTotales === 'function') _canjeTotales()"></div>
+               oninput="if (typeof _canjeTotales === 'function') _canjeTotales(); if (typeof pvPintar === 'function') pvPintar(false)"></div>
       <div class="precio-fg"><label>Forma de pago</label>
-        <select id="ve-pago" class="precio-input" onchange="_veToggleCuotas()">
+        <select id="ve-pago" class="precio-input" onchange="_veToggleCuotas(); if (typeof pvPintar === 'function') pvPintar(false)">
           <option>Efectivo</option><option>Transferencia</option><option>MercadoPago</option>
           <option>Tarjeta débito</option><option>Tarjeta crédito</option><option>Dólares</option>
         </select></div>
     </div>
+    <!-- 💳 Varias formas de pago (pagos-varios.js) -->
+    <div id="ve-pagos-extra" class="pv-box"></div>
     <div class="ventaeq-g2">
       <div class="precio-fg hidden" id="ve-cuotas-wrap"><label>Cuotas</label>
         <input id="ve-cuotas" class="precio-input" type="number" inputmode="numeric" placeholder="3"></div>

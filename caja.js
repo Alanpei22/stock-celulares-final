@@ -624,6 +624,8 @@ function listenMovimientos() {
 
 // ── Porción en efectivo de un movimiento (split-aware) ──────
 function _efecMonto(m) {
+  // 3 o más formas de pago (pagos-varios.js): el efectivo es la suma de esas partes
+  if (Array.isArray(m.pagos) && m.pagos.length) return m.pagos.reduce((s, p) => s + (p && p.metodo === 'Efectivo' ? (Number(p.monto) || 0) : 0), 0);
   const total = Number(m.monto) || 0;
   const m2amt = Number(m.monto2) || 0;
   // Defensivo: metodoPago vacío/undefined → tratar como Efectivo (movimientos viejos sin el campo)
@@ -904,6 +906,10 @@ function _metodoBadgesBase(m) {
     return `<span class="mov-metodo-badge ${inf.cls}">${inf.icon} u$${usd.toLocaleString('es-AR')}</span>`
          + (vuelto > 0 ? `<span class="mov-metodo-badge metodo-otro">↩️ vuelto $${vuelto.toLocaleString('es-AR')}</span>` : '');
   }
+  if (Array.isArray(m.pagos) && m.pagos.length) {
+    return m.pagos.map(p => { const i = _metodoInfo(metodoCanonico(p.metodo));
+      return `<span class="mov-metodo-badge ${i.cls}">${i.icon} ${i.short} $${(Number(p.monto) || 0).toLocaleString('es-AR')}</span>`; }).join('');
+  }
   if (m.metodoPago2 && m.monto2) {
     const inf2  = _metodoInfo(m.metodoPago2);
     const parte1 = Math.round((Number(m.monto) || 0) - (Number(m.monto2) || 0));
@@ -917,6 +923,7 @@ function _metodoBadgesBase(m) {
 function _renderMetodoResumen() {
   const tot = {};
   MOVIMIENTOS.filter(m => m.tipo === 'ingreso').forEach(m => {
+    if (Array.isArray(m.pagos) && m.pagos.length) { m.pagos.forEach(p => { tot[p.metodo] = (tot[p.metodo] || 0) + (Number(p.monto) || 0); }); return; }
     const monto = Number(m.monto) || 0;
     const m2    = Number(m.monto2) || 0;
     const met1  = m.metodoPago || 'Efectivo';
@@ -1264,7 +1271,7 @@ function _vsTexto(m) {
   const monto = Number(m.monto) || 0;
   const f = String(m.fecha || '');
   return [
-    m.descripcion, m.itemNombre, items, m.categoria, m.metodoPago, m.metodoPago2,
+    m.descripcion, m.itemNombre, items, m.categoria, m.metodoPago, m.metodoPago2, (Array.isArray(m.pagos) ? m.pagos.map(p => p.metodo).join(' ') : ''),
     m.vendedor, m.clienteNombre, m.clienteTel, m.clienteDni,
     m.repairNOrden ? '#' + m.repairNOrden + ' orden ' + m.repairNOrden : '',
     m.comprobanteNro || '',
@@ -2108,9 +2115,19 @@ function openVentaEqModal(id) {
   if (typeof vaMontar === 'function') vaMontar('ve-articulos');
   // 🔄 Plan canje (canje.js): arranca cerrado, con el botón para agregarlo
   if (typeof canjeEn === 'function') canjeEn();
+  // 💳 Varias formas de pago (pagos-varios.js): la principal se lleva lo que
+  // falta de lo cobrado (el total con artículos, menos el equipo que deja)
+  if (typeof pvMontar === 'function') pvMontar({ selId: 've-pago', boxId: 've-pagos-extra', cobrado: _veCobradoAhora });
 
   document.getElementById('ventaeq-overlay')?.classList.remove('hidden');
   document.getElementById('ventaeq-modal')?.classList.remove('hidden');
+}
+
+// Lo que entra a la caja con lo que hay cargado ahora en el formulario
+function _veCobradoAhora() {
+  const total = (_veN('ve-precio') || 0) + ((typeof vaTotal === 'function') ? (vaTotal() || 0) : 0);
+  const c = (typeof canjeLeer === 'function') ? canjeLeer() : null;
+  return c && typeof canjeSaldo === 'function' ? canjeSaldo(total, c.valor) : total;
 }
 
 function closeVentaEqModal() {
@@ -2228,6 +2245,15 @@ async function confirmVentaEquipo() {
   const equipo  = `${d.marca || ''} ${d.modelo || ''}`.trim();
   const metodo  = _metodoDesdeTexto(d.forma_pago);
   const regCaja = document.getElementById('ve-reg-caja')?.checked !== false;
+  // 💳 Pagó con varias formas (pagos-varios.js): la principal se lleva lo que
+  // falta. En el comprobante y en el stock queda el detalle de cada una.
+  let pv = null;
+  if (typeof pvHayVarias === 'function' && pvHayVarias()) {
+    pv = pvPagos(cobrado, d.forma_pago || 'Efectivo');
+    if (pv.error) { toast(pv.error, 'error'); return; }
+    pv.pagos = pv.pagos.map(p => ({ metodo: _metodoDesdeTexto(p.metodo), monto: p.monto }));
+    d.forma_pago = pvTexto(pv.pagos);
+  }
   if (btn) btn.disabled = true;
 
   try {
@@ -2268,7 +2294,8 @@ async function confirmVentaEquipo() {
       if (d.clienteTel)    data.clienteTel    = d.clienteTel;
       if (d.vendedor)      data.vendedor      = d.vendedor;
       if (typeof cvAplicar === 'function') cvAplicar(data, 've');      // 🌐 local u online
-      if (typeof tarjetaAplicar === 'function') tarjetaAplicar(data);   // 💳 lo que se queda Getnet
+      if (pv && typeof pvAplicar === 'function') pvAplicar(data, pv.pagos);   // 💳 varias formas de pago
+      if (typeof tarjetaAplicar === 'function') tarjetaAplicar(data);   // 💳 lo que se queda Getnet (solo la parte con tarjeta)
       const movRef = await db.collection('caja_movimientos').add(
         { ...data, ...(typeof tpFirma === 'function' ? tpFirma() : {}) });   // quién lo cargó
       movId = movRef.id;
@@ -2336,7 +2363,7 @@ async function confirmVentaEquipo() {
       tgNotify(`📱 <b>Equipo vendido — ${tgMonto(total)}</b>\n${esc(equipo)}${d.imei ? '\n🔑 ' + esc(d.imei) : ''}`
         + (arts.length ? `\n🛍️ ${esc(arts.map(a => `${a.nombre} x${a.qty}`).join(', '))} (${tgMonto(artTotal)})` : '')
         + (canje ? `\n🔄 Canje: ${esc(canjeNombre(canje))} tomado en ${tgMonto(canje.valor)} · pagó ${tgMonto(cobrado)}` : '')
-        + `\n💳 ${esc(metodo)}${d.clienteNombre ? ' · 👤 ' + esc(d.clienteNombre) : ''} · 🕐 ${tgHora()}`);
+        + `\n💳 ${esc(pv ? pvTexto(pv.pagos) : metodo)}${d.clienteNombre ? ' · 👤 ' + esc(d.clienteNombre) : ''} · 🕐 ${tgHora()}`);
     }
 
     closeVentaEqModal();
@@ -2565,6 +2592,9 @@ function openMovForm(id) {
     selectCat(m.categoria || '');
     // select method
     selectMetodo(m.metodoPago || 'Efectivo');
+    if (Array.isArray(m.pagos) && m.pagos.length && typeof toast === 'function') {
+      toast(`💳 Se pagó con ${m.pagos.length} formas (${m.pagos.map(p => p.metodo).join(', ')}). Si no tocás el monto ni la forma de pago, quedan como están.`, 'info');
+    }
     if (m.metodoPago2 && m.monto2) {
       _splitActive = true;
       const section = document.getElementById('split-section');
@@ -4309,6 +4339,16 @@ async function _saveMovInterno() {
         data.costoARSTotal = Number(prevMov.costoARSTotal) || 0;
         data.gananciaARS   = (Number(monto) || 0) - data.costoARSTotal;
       }
+      // 💳 Venta con 3 o más formas de pago (pagos-varios.js): este formulario
+      // maneja como mucho dos. Si no se tocó el monto ni la forma de pago, la
+      // lista queda como estaba; si se cambió, vale lo nuevo y la lista se saca
+      // (si no, los totales seguirían sumando las formas viejas).
+      if (prevMov && Array.isArray(prevMov.pagos) && prevMov.pagos.length) {
+        const igual = (Number(prevMov.monto) || 0) === (Number(monto) || 0)
+          && data.metodoPago === prevMov.metodoPago && !data.metodoPago2;
+        if (igual) data.pagos = prevMov.pagos;
+        else data.pagos = firebase.firestore.FieldValue.delete();
+      }
       // 💳 recalcular la comisión (pudo cambiar el monto o el método)
       if (data.tipo === 'ingreso') { data.comisionTarjeta = 0; data.netoTarjeta = 0; }
       if (typeof tarjetaAplicar === 'function') tarjetaAplicar(data);
@@ -5018,6 +5058,7 @@ async function saveCierre() {
       // Desglose de ingresos por método (contempla splits; dólares aparte en u$)
       const porMet = {};
       ingMovs.forEach(m => {
+        if (Array.isArray(m.pagos) && m.pagos.length) { m.pagos.forEach(p => { if (p.metodo !== 'Dólares') porMet[p.metodo] = (porMet[p.metodo] || 0) + (Number(p.monto) || 0); }); return; }
         if (m.metodoPago === 'Dólares') return;
         const monto = Number(m.monto) || 0, m2 = Number(m.monto2) || 0;
         const met1 = m.metodoPago || 'Efectivo';

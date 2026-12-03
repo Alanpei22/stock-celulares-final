@@ -34,7 +34,8 @@ function _fvNro(pv, nro) { return String(pv || 0).padStart(5, '0') + '-' + Strin
 // ¿Esta venta se factura? (la misma regla que api/factura.js)
 function ventaFacturable(mov) {
   if (!mov || mov.tipo !== 'ingreso' || !(Number(mov.monto) > 0)) return false;
-  const m = [mov.metodoPago, Number(mov.monto2) > 0 ? mov.metodoPago2 : null].filter(Boolean).map(x => String(x).toLowerCase());
+  const m = (Array.isArray(mov.pagos) && mov.pagos.length ? mov.pagos.map(p => p.metodo)
+    : [mov.metodoPago, Number(mov.monto2) > 0 ? mov.metodoPago2 : null]).filter(Boolean).map(x => String(x).toLowerCase());
   return m.some(x => !FV_NO_SE_FACTURA.includes(x));
 }
 

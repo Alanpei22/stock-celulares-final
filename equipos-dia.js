@@ -17,7 +17,7 @@ function eqDiaLista(movs) {
   (Array.isArray(movs) ? movs : []).forEach(m => {
     if (!m || m.tipo !== 'ingreso') return;
     const base = {
-      metodo: m.metodoPago || '', vendedor: m.vendedor || '', hora: _eqDiaHora(m.createdAt),
+      metodo: Array.isArray(m.pagos) && m.pagos.length ? m.pagos.map(p => p.metodo).join(' + ') : (m.metodoPago || ''), vendedor: m.vendedor || '', hora: _eqDiaHora(m.createdAt),
       cliente: m.clienteNombre || '', ts: String(m.createdAt || ''),
     };
     // Venta desde la caja (ventana de venta de equipo) o desde el Stock

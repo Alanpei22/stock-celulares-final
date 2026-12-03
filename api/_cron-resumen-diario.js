@@ -60,6 +60,11 @@ export default async function handler(req, res) {
         ingresos += monto;
         ventas++;
         ganancia += Number(m.gananciaARS) || 0;
+        // 3 o más formas de pago (pagos-varios.js): la lista manda
+        if (Array.isArray(m.pagos) && m.pagos.length) {
+          m.pagos.forEach(p => { porMetodo[p.metodo] = (porMetodo[p.metodo] || 0) + (Number(p.monto) || 0); });
+          continue;
+        }
         // Split de pago: monto2 va al 2do método, el resto al 1ro
         const m2 = Number(m.monto2) || 0;
         const met1 = m.metodoPago || 'Efectivo';

@@ -57,7 +57,9 @@ function ticketVentaHtml(mov, nro) {
   const renglones = _cvRenglones(mov);
   const total = Number(mov.monto) || renglones.reduce((s, r) => s + r.total, 0);
   const pagos = [];
-  if (mov.metodoPago2 && Number(mov.monto2) > 0) {
+  if (Array.isArray(mov.pagos) && mov.pagos.length) {          // 3 o más formas (pagos-varios.js)
+    mov.pagos.forEach(p => pagos.push([p.metodo, Number(p.monto) || 0]));
+  } else if (mov.metodoPago2 && Number(mov.monto2) > 0) {
     pagos.push([mov.metodoPago, total - Number(mov.monto2)], [mov.metodoPago2, Number(mov.monto2)]);
   } else {
     pagos.push([mov.metodoPago || 'Efectivo', total]);
@@ -123,7 +125,7 @@ function ticketVentaTexto(mov, nro) {
     '',
     ...renglones.map(r => `• ${r.qty > 1 ? r.qty + ' x ' : ''}${r.nombre}: ${_cvPlata(r.total)}`),
     '',
-    `*Total: ${_cvPlata(total)}* (${mov.metodoPago || 'Efectivo'}${mov.metodoPago2 ? ' + ' + mov.metodoPago2 : ''})`,
+    `*Total: ${_cvPlata(total)}* (${Array.isArray(mov.pagos) && mov.pagos.length ? mov.pagos.map(p => p.metodo).join(' + ') : (mov.metodoPago || 'Efectivo') + (mov.metodoPago2 ? ' + ' + mov.metodoPago2 : '')})`,
     '',
     '_Documento no válido como factura._',
     '¡Gracias por tu compra!',

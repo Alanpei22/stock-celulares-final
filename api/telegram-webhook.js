@@ -118,7 +118,7 @@ async function qCaja(db) {
   const today = todayAR();
   const [movSnap, arqSnap] = await Promise.all([
     db.collection('caja_movimientos').where('fecha', '==', today)
-      .select('tipo', 'monto', 'monto2', 'metodoPago', 'metodoPago2', 'categoria', 'montoUSD', 'vueltoPesos').get(),
+      .select('tipo', 'monto', 'monto2', 'metodoPago', 'metodoPago2', 'pagos', 'categoria', 'montoUSD', 'vueltoPesos').get(),
     db.collection('caja_arqueos').doc(today).get(),
   ]);
   const movs = movSnap.docs.map(d => d.data());
@@ -130,7 +130,10 @@ async function qCaja(db) {
     const monto = Number(m.monto) || 0, m2 = Number(m.monto2) || 0;
     if (m.tipo === 'ingreso') {
       ing += monto; ventas++;
-      if (m.metodoPago === 'Dólares') { usd += Number(m.montoUSD) || 0; efec -= Number(m.vueltoPesos) || 0; }
+      if (Array.isArray(m.pagos) && m.pagos.length) {   // 3 o más formas de pago (pagos-varios.js)
+        m.pagos.forEach(p => { const n = Number(p.monto) || 0; porMet[p.metodo] = (porMet[p.metodo] || 0) + n; if (p.metodo === 'Efectivo') efec += n; });
+      }
+      else if (m.metodoPago === 'Dólares') { usd += Number(m.montoUSD) || 0; efec -= Number(m.vueltoPesos) || 0; }
       else {
         const met1 = m.metodoPago || 'Efectivo';
         porMet[met1] = (porMet[met1] || 0) + (monto - m2);
@@ -200,7 +203,7 @@ function _rangoPeriodo(tab) {
 async function _statsPeriodo(db, from, to) {
   const snap = await db.collection('caja_movimientos')
     .where('fecha', '>=', from).where('fecha', '<=', to)
-    .select('tipo', 'monto', 'monto2', 'metodoPago', 'metodoPago2', 'categoria', 'gananciaARS', 'montoUSD').get();
+    .select('tipo', 'monto', 'monto2', 'metodoPago', 'metodoPago2', 'pagos', 'categoria', 'gananciaARS', 'montoUSD').get();
   let ing = 0, gastos = 0, retiros = 0, ganancia = 0, ventas = 0, usd = 0;
   const porMet = {};
   snap.docs.forEach(doc => {
@@ -209,7 +212,8 @@ async function _statsPeriodo(db, from, to) {
     if (m.tipo === 'ingreso') {
       ing += monto; ventas++;
       ganancia += Number(m.gananciaARS) || 0;
-      if (m.metodoPago === 'Dólares') usd += Number(m.montoUSD) || 0;
+      if (Array.isArray(m.pagos) && m.pagos.length) m.pagos.forEach(p => { porMet[p.metodo] = (porMet[p.metodo] || 0) + (Number(p.monto) || 0); });
+      else if (m.metodoPago === 'Dólares') usd += Number(m.montoUSD) || 0;
       else {
         const met1 = m.metodoPago || 'Efectivo';
         porMet[met1] = (porMet[met1] || 0) + (monto - m2);

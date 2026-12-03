@@ -585,6 +585,12 @@ function cdNetoMetodo(movs, metodo) {
   (movs || []).forEach(m => {
     const monto = Number(m.monto) || 0, m2 = Number(m.monto2) || 0;
     let parte = 0;
+    // 3 o más formas de pago (pagos-varios.js): la parte de ese medio
+    if (Array.isArray(m.pagos) && m.pagos.length) {
+      parte = m.pagos.reduce((s, p) => s + (p && p.metodo === metodo ? (Number(p.monto) || 0) : 0), 0);
+      n += m.tipo === 'egreso' ? -parte : parte;
+      return;
+    }
     if (m.metodoPago === metodo) parte += m.metodoPago2 ? monto - m2 : monto;
     if (m.metodoPago2 === metodo) parte += m2;
     n += m.tipo === 'egreso' ? -parte : parte;

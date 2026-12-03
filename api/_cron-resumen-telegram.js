@@ -85,8 +85,10 @@ export function armarResumen({ dia, movs, ingresadas, entregadas }) {
     const m2   = Number(m.monto2) || 0;
     const met1 = m.metodoPago || 'Efectivo';
     const met2 = m.metodoPago2 || '';
-    const partes = [[met1, total - m2]];
+    let partes = [[met1, total - m2]];
     if (m2 > 0 && met2) partes.push([met2, m2]);
+    // 3 o más formas de pago (pagos-varios.js): la lista manda
+    if (Array.isArray(m.pagos) && m.pagos.length) partes = m.pagos.map(p => [p.metodo, Number(p.monto) || 0]);
     for (const [met, monto] of partes) {
       if (monto <= 0) continue;
       if (met === 'Dólares') { dolares += monto; continue; }   // no entra a la caja de pesos
