@@ -50,6 +50,7 @@ let CAJA_REPUESTOS = [];        // listener específico para autocomplete
 let _cajaRepuestosListener = null;
 let CAJA_STOCK = [];            // equipos (stock) para vender desde caja
 let _cajaStockListener = null;
+let _cajaStockEstado = '';       // '' = todavía no llegó · 'ok' · 'error'
 let _selectedSaleItem = null;   // (legacy — ya no se usa para guardar; ver _cart)
 let _cart = [];                 // carrito de venta: [{ source, id, nombre, qty, precio, costoUSD, costoARS, icon, stock }]
 
@@ -1363,7 +1364,18 @@ function _vsGoTo(fecha) {
 // ══════════════════════════════════════════
 //  COMPROBANTE DE VENTA — picker de equipo + prefill del generador
 // ══════════════════════════════════════════
+// Alan (04/12): "en vender equipo desde la caja no cargan los equipos". Desde
+// el 06/08 (cupo de Firebase) la caja pide el stock recién al abrir un cobro
+// (＋ Ingreso); "Vender equipo" no lo pedía, así que si no se había abierto
+// un cobro antes la lista salía vacía ("No hay equipos en stock"). Ahora lo
+// pide al abrirse, muestra "Cargando…" y se repinta sola cuando llegan.
+function _comprobanteRepintar() {
+  const m = document.getElementById('comprobante-modal');
+  if (m && !m.classList.contains('hidden')) _renderComprobanteList();
+}
+
 function openComprobanteModal() {
+  listenCajaStock();
   const inp = document.getElementById('comprobante-search');
   if (inp) inp.value = '';
   _renderComprobanteList();
@@ -1379,11 +1391,21 @@ function _renderComprobanteList() {
   const cont = document.getElementById('comprobante-list');
   if (!cont) return;
   const q = (document.getElementById('comprobante-search')?.value || '').trim().toLowerCase();
-  let items = (Array.isArray(CAJA_STOCK) ? CAJA_STOCK : []).filter(p => !p.vendido);
+  const todos = (Array.isArray(CAJA_STOCK) ? CAJA_STOCK : []).filter(p => !p.vendido);
+  if (!todos.length && !_cajaStockEstado) {
+    cont.innerHTML = '<p class="comprobante-empty">⏳ Cargando los equipos del stock…</p>';
+    return;
+  }
+  if (!todos.length && _cajaStockEstado === 'error') {
+    cont.innerHTML = '<p class="comprobante-empty">⚠️ No se pudieron traer los equipos (¿sin conexión?). Cerrá y probá de nuevo, o hacelo <b>En blanco</b>.</p>';
+    return;
+  }
+  const sinTilde = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  let items = todos;
   if (q) {
-    const terms = q.split(/\s+/).filter(Boolean);
+    const terms = sinTilde(q).split(/\s+/).filter(Boolean);
     items = items.filter(p => {
-      const hay = `${p.marca || ''} ${p.modelo || ''} ${p.almacenamiento || ''} ${p.imei || ''}`.toLowerCase();
+      const hay = sinTilde(`${p.marca || ''} ${p.modelo || ''} ${p.almacenamiento || ''} ${p.color || ''} ${p.imei || ''} ${p.codigoCorto || ''}`);
       return terms.every(t => hay.includes(t));
     });
   }
@@ -1391,22 +1413,34 @@ function _renderComprobanteList() {
     cont.innerHTML = `<p class="comprobante-empty">${q ? 'Sin equipos para esa búsqueda' : 'No hay equipos en stock'} · podés hacerlo <b>En blanco</b></p>`;
     return;
   }
-  cont.innerHTML = items.slice(0, 20).map(p => {
+  // Ordenados por marca y modelo. Antes se veían los primeros 20 sin avisar:
+  // con más equipos, los demás no aparecían aunque estuvieran en el stock.
+  items = items.slice().sort((a, b) => `${a.marca || ''} ${a.modelo || ''}`.localeCompare(`${b.marca || ''} ${b.modelo || ''}`, 'es'));
+  const MAX = 60;
+  const resto = items.length > MAX ? items.length - MAX : 0;
+  cont.innerHTML = `<p class="comprobante-cuenta">${q ? `${items.length} de ${todos.length} equipos` : `${todos.length} equipo${todos.length === 1 ? '' : 's'} en stock`}</p>` + items.slice(0, MAX).map(p => {
     const specs = [p.almacenamiento, p.ram ? p.ram + ' RAM' : '', p.bateria ? '🔋' + p.bateria + '%' : '', p.estado].filter(Boolean).join(' · ');
     const precio = p.moneda === 'usd' && p.precioUSD ? `u$${p.precioUSD.toLocaleString('es-AR')}` : (p.precio ? '$' + p.precio.toLocaleString('es-AR') : '—');
     // IMEI destacado: es lo único que diferencia dos equipos del mismo modelo
     const imei = p.imei
       ? `<span class="comprobante-item-imei">🔑 ${esc(p.imei)}</span>`
       : `<span class="comprobante-item-imei comprobante-item-imei--none">sin IMEI cargado</span>`;
+    // La foto del equipo, si tiene (la misma de la página de equipos)
+    const foto = Array.isArray(p.fotos) && p.fotos[0]
+      ? `<img class="comprobante-item-foto" src="${esc(p.fotos[0])}" alt="" loading="lazy">`
+      : '<span class="comprobante-item-foto comprobante-item-foto--no">📱</span>';
+    const marcas = [p.reservado ? '<span class="comprobante-tag">🔖 Reservado</span>' : '',
+      (p.origen === 'canje' || p.canje) ? '<span class="comprobante-tag">🔄 Canje</span>' : ''].join('');
     return `<div class="comprobante-item" onclick="_abrirComprobante('${esc(p.id)}')">
+      ${foto}
       <div class="comprobante-item-info">
-        <span class="comprobante-item-name">📱 ${esc(p.marca)} ${esc(p.modelo)}</span>
+        <span class="comprobante-item-name">${esc(p.marca)} ${esc(p.modelo)}${marcas}</span>
         ${specs ? `<span class="comprobante-item-meta">${esc(specs)}</span>` : ''}
         ${imei}
       </div>
       <span class="comprobante-item-precio">${precio}</span>
     </div>`;
-  }).join('');
+  }).join('') + (resto ? `<p class="comprobante-cuenta">…y ${resto} más: escribí arriba para encontrarlos</p>` : '');
 }
 // Anota en `actividad` (lo que lee la campanita). `logActivity` vive en
 // repairs.js, que caja.html no carga: si algún día se cargara, se usa esa.
@@ -2944,7 +2978,9 @@ function listenCajaStock() {
   // Solo equipos disponibles (no vendidos) para el autocomplete de venta
   _cajaStockListener = db.collection('stock').where('vendido', '==', false).onSnapshot(snap => {
     CAJA_STOCK = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  }, err => console.error('Stock (caja):', err));
+    _cajaStockEstado = 'ok';
+    _comprobanteRepintar();
+  }, err => { console.error('Stock (caja):', err); _cajaStockEstado = 'error'; _comprobanteRepintar(); });
 }
 
 function listenCajaRepairs() {

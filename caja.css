@@ -1839,3 +1839,23 @@ body.dark .inv-mon-btn.inv-mon-on { background: var(--accent); border-color: var
    la pantalla de Stock, que esconde la flecha: acá, que se vean como el
    desplegable de "Forma de pago" (con ▾), si no parecen casillas de texto. */
 #ventaeq-modal select.pv-met { -webkit-appearance: menulist; appearance: auto; background-image: none; }
+
+/* ── Vender un equipo (la lista para elegir) — Alan, 04/12: "el diseño está
+   feo". La casilla de búsqueda salía como un recuadrito chico adentro de la
+   barra gris (no tenía estilo propio, el de #precios-search es de otra
+   pantalla); ahora ocupa la barra. Cada equipo con su foto (si tiene) y el
+   precio a la derecha. */
+#comprobante-modal { max-height: 92vh; }
+#comprobante-modal .precios-search-wrap { border: 1.5px solid var(--border, #e3e1de); background: var(--card, #fff); padding: 0 12px; }
+#comprobante-modal .precios-search-wrap:focus-within { border-color: #C8965A; box-shadow: 0 0 0 4px rgba(200,150,90,.1); }
+#comprobante-search { flex: 1; min-width: 0; padding: 12px 4px; border: none; background: transparent; font-size: 1rem; color: var(--t1, #1a1a1a); outline: none; }
+#comprobante-modal .comprobante-list { max-height: 58vh; }
+.comprobante-cuenta { font-size: .75rem; color: var(--t3, #999); margin: 0 2px 2px; }
+.comprobante-item { justify-content: flex-start; background: var(--card, #fff); padding: 9px 12px 9px 9px; }
+.comprobante-item:hover { border-color: #C8965A; }
+.comprobante-item-info { flex: 1; }
+.comprobante-item-foto { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--bg1, #f3f3f3); }
+.comprobante-item-foto--no { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.comprobante-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: .66rem; font-weight: 700; background: rgba(200,150,90,.15); color: #9a6b2f; vertical-align: middle; }
+body.dark #comprobante-modal .precios-search-wrap { background: #1c1c1e; }
+body.dark #comprobante-search { color: #eee; }
