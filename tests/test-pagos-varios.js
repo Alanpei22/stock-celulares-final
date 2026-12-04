@@ -86,6 +86,16 @@ const run = c => vm.runInContext(c, ctx);
   ok(/if \(typeof pvPintar === 'function'\) try \{ pvPintar\(false\); \} catch/.test(leer('canje.js')), 'si cambia el valor del canje, se actualiza lo que falta');
   ok(/igual\) data\.pagos = prevMov\.pagos;\s*else data\.pagos = firebase\.firestore\.FieldValue\.delete\(\)/.test(cj), 'editar la venta sin tocar monto ni forma de pago no pierde la lista');
 
+  console.log('\n6) También en Stock → Vender (Alan, 04/12: "que se pueda hacer lo mismo")');
+  const app = leer('app.js'), idx = leer('index.html');
+  ok(/id="sell-pagos-extra"/.test(idx) && /<script defer src="pagos-varios\.js"><\/script>/.test(idx), 'el lugar abajo de "Forma de pago" y el script');
+  ok(/pvMontar\(\{ selId: 'sell-pago', boxId: 'sell-pagos-extra', metodos: PAYMENTS,/.test(app) && /canjeSaldo\(aPagar, c\.valor\)/.test(app), 'arranca al abrir, con las formas de pago de esa pantalla y restando el canje');
+  const cs = desde(app, 'async function confirmSell', 'closeSellModal();');
+  ok(/pv = pvPagos\(canje \? canjeSaldo\(aPagar, canje\.valor\) : aPagar, formaPago\)/.test(cs) && /if \(pv\.error\) \{ toast\(pv\.error, 'error'\); return; \}/.test(cs), 'al vender: si no cierran los montos, avisa y no guarda');
+  ok(/metodoPago: metodoPrincipal,/.test(cs) && cs.indexOf('pvAplicar(movData, pv.pagos)') > 0 && cs.indexOf('pvAplicar(movData, pv.pagos)') < cs.indexOf('tarjetaAplicar(movData)'), 'en la caja queda cada forma con su monto (antes de calcular Getnet)');
+  ok(/if \(pv\) formaPago = pvTexto\(pv\.pagos\)/.test(cs), 'y en el stock / comprobante, el detalle ("Efectivo $… + Transferencia $…")');
+  ok(/class="precio-input fs pv-met"/.test(leer('pagos-varios.js')) && /class="precio-input fi pv-monto"/.test(leer('pagos-varios.js')), 'con el estilo de cada pantalla (caja y Stock)');
+
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);
 })();

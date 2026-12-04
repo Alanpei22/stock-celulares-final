@@ -2127,6 +2127,17 @@ function openSellModal(id) {
     canjeEn({ caja: 'sell-canje', stock: () => STOCK, cli: ['sell-cli-nombre', 'sell-cli-dni'],
       total: () => Math.max(0, (Number(p?.precio) || 0) - (Number(p?.reservaSena) || 0)) });
   }
+  // 💳 Varias formas de pago (pagos-varios.js): la principal se lleva lo que
+  // falta (lo que queda por pagar, menos el equipo que deja si hay canje)
+  if (typeof pvMontar === 'function') {
+    const p = STOCK.find(x => x.id === id);
+    pvMontar({ selId: 'sell-pago', boxId: 'sell-pagos-extra', metodos: PAYMENTS,
+      cobrado: () => {
+        const aPagar = Math.max(0, (Number(p?.precio) || 0) - (Number(p?.reservaSena) || 0));
+        const c = (typeof canjeLeer === 'function') ? canjeLeer() : null;
+        return c && typeof canjeSaldo === 'function' ? canjeSaldo(aPagar, c.valor) : aPagar;
+      } });
+  }
   // 🧑‍💼 ¿Quién vendió? y 🌐 ¿dónde? (canal-venta.js). Reemplaza al
   // desplegable de vendedor, para no preguntarlo dos veces.
   if (typeof cvMontar === 'function' && cvMontar('sell', 'sell-canje')) {
@@ -2149,7 +2160,7 @@ async function confirmSell() {
   const p          = STOCK.find(x => x.id === id);
   // El nombre tocado en "¿Quién vendió?" es el vendedor (canal-venta.js)
   const vendedor   = (typeof cvLeer === 'function' && cvLeer('sell').vendidoPor) || document.getElementById('sell-vendedor').value;
-  const formaPago  = document.getElementById('sell-pago').value;
+  let formaPago    = document.getElementById('sell-pago').value;
   const regCaja    = document.getElementById('sell-caja-check')?.checked ?? true;
   // Comprador: opcional. Si no se carga, el comprobante sale como antes.
   const cliNombre  = (document.getElementById('sell-cli-nombre') || {}).value?.trim() || '';
@@ -2168,6 +2179,15 @@ async function confirmSell() {
     if (canje.imei && typeof imeiConfirmar === 'function' && !imeiConfirmar(canje.imei, 'IMEI del equipo que deja')) return;
     if (!canje.imeiOk && !confirm('🔄 No marcaste que consultaste el IMEI del equipo que deja.\n\nSi resulta robado, el problema es del local. ¿Seguir igual?')) return;
   }
+  // 💳 Pagó con varias formas (pagos-varios.js): la principal se lleva lo que
+  // falta. En el stock y en el comprobante queda el detalle de cada una.
+  let pv = null;
+  if (typeof pvHayVarias === 'function' && pvHayVarias()) {
+    pv = pvPagos(canje ? canjeSaldo(aPagar, canje.valor) : aPagar, formaPago);
+    if (pv.error) { toast(pv.error, 'error'); return; }
+  }
+  const metodoPrincipal = formaPago;
+  if (pv) formaPago = pvTexto(pv.pagos);
 
   const confirmBtn = document.getElementById('sell-confirm');
   if (confirmBtn) confirmBtn.disabled = true;
@@ -2225,7 +2245,7 @@ async function confirmSell() {
         descripcion: desc,
         // Con canje entra solo la diferencia (lo que se le tomó no es plata)
         monto: canje ? canjeSaldo(aCobrar, canje.valor) : aCobrar,
-        metodoPago: formaPago,
+        metodoPago: metodoPrincipal,
         fecha: todayAR(),
         createdAt: ahora,
         stockId: id,
@@ -2250,7 +2270,8 @@ async function confirmSell() {
         movData.montoCanje  = canje.valor;
         movData.canje = { equipo: canjeNombre(canje), imei: canje.imei || '', valor: canje.valor, destino: canje.destino };
       }
-      if (typeof tarjetaAplicar === 'function') tarjetaAplicar(movData);   // 💳 lo que se queda Getnet
+      if (pv && typeof pvAplicar === 'function') pvAplicar(movData, pv.pagos);   // 💳 varias formas de pago
+      if (typeof tarjetaAplicar === 'function') tarjetaAplicar(movData);   // 💳 lo que se queda Getnet (solo la parte con tarjeta)
       batch.set(movRef, movData);
     }
 

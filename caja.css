@@ -1835,3 +1835,7 @@ body.dark .inv-mon-btn.inv-mon-on { background: var(--accent); border-color: var
   background: var(--card, #fff); color: var(--t1, #1a1a1a); font-size: .95rem;
 }
 #ventaeq-modal .cv-bloque .fl { font-size: .78rem; font-weight: 700; color: var(--t2, #666); text-transform: none; letter-spacing: 0; }
+/* Las otras formas de pago (pagos-varios.js) llevan también la clase .fs de
+   la pantalla de Stock, que esconde la flecha: acá, que se vean como el
+   desplegable de "Forma de pago" (con ▾), si no parecen casillas de texto. */
+#ventaeq-modal select.pv-met { -webkit-appearance: menulist; appearance: auto; background-image: none; }

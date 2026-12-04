@@ -18,6 +18,10 @@
 // (metodoPago, y metodoPago2/monto2), para que nada cambie en las ventas de
 // todos los días. Con 3 o más, además la lista en `pagos`, que leen los
 // totales, el cierre, Getnet, los informes y Telegram (movPagos en utils.js).
+//
+// Está en los dos lugares donde se vende un equipo con canje: la caja
+// ("Vender equipo · 🔄 canje") y Stock → Vender (Alan, 04/12: "que se pueda
+// hacer lo mismo").
 'use strict';
 
 const PV_METODOS = ['Efectivo', 'Transferencia', 'MercadoPago', 'Tarjeta débito', 'Tarjeta crédito', 'Dólares'];
@@ -34,9 +38,14 @@ function pvMontar(ctx) {
   pvPintar();
 }
 
+function _pvMetodos() {
+  const l = _pvCtx && Array.isArray(_pvCtx.metodos) && _pvCtx.metodos.length ? _pvCtx.metodos : PV_METODOS;
+  return l.filter(Boolean);
+}
+
 function pvAgregar() {
   const usados = [_pvPrincipal(), ..._pvExtra.map(x => x.metodo)];
-  const libre = PV_METODOS.find(m => !usados.includes(m) && m !== 'Dólares') || 'Transferencia';
+  const libre = _pvMetodos().find(m => !usados.includes(m) && m !== 'Dólares') || 'Transferencia';
   _pvExtra.push({ metodo: libre, monto: 0 });
   pvPintar();
   try {
@@ -64,9 +73,9 @@ function pvPintar(todo = true) {
   if (!box) return;
   if (todo) {
     box.innerHTML = _pvExtra.map((x, i) => `<div class="pv-fila">
-        <select class="precio-input pv-met" onchange="pvMetodo(${i}, this.value)">${PV_METODOS.map(m =>
+        <select class="precio-input fs pv-met" onchange="pvMetodo(${i}, this.value)">${_pvMetodos().map(m =>
           `<option${m === x.metodo ? ' selected' : ''}>${_pvEsc(m)}</option>`).join('')}</select>
-        <input class="precio-input pv-monto" type="number" inputmode="numeric" placeholder="$ cuánto" value="${x.monto || ''}"
+        <input class="precio-input fi pv-monto" type="number" inputmode="numeric" placeholder="$ cuánto" value="${x.monto || ''}"
                oninput="pvMonto(${i}, this.value)">
         <button type="button" class="pv-x" title="Quitar" onclick="pvQuitar(${i})">✕</button>
       </div>`).join('')
