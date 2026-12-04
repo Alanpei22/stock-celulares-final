@@ -1592,9 +1592,9 @@ body.dark .rep-var-inline-input { color:#eee; border-color:rgba(255,255,255,.2);
 
 /* ══ Comprobante de venta — picker de equipo ══ */
 .comprobante-list { max-height:46vh; overflow-y:auto; margin-top:10px; display:flex; flex-direction:column; gap:6px; }
-.comprobante-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 13px; border:1px solid var(--border,#e3e1de); border-radius:12px; background:var(--bg1,#f7f7f7); cursor:pointer; }
+.comprobante-item { display:flex; align-items:center; justify-content:flex-start; gap:10px; padding:9px 12px 9px 9px; border:1px solid var(--border,#e3e1de); border-radius:12px; background:var(--card,#fff); cursor:pointer; }
 .comprobante-item:active { transform:scale(.99); }
-.comprobante-item-info { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.comprobante-item-info { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
 .comprobante-item-name { font-weight:700; font-size:.92rem; color:var(--t1,#1a1a1a); }
 .comprobante-item-meta { font-size:.72rem; color:var(--t3,#999); }
 .comprobante-item-precio { font-weight:800; font-size:.9rem; color:var(--accent,#C8965A); white-space:nowrap; flex-shrink:0; }
@@ -1851,9 +1851,7 @@ body.dark .inv-mon-btn.inv-mon-on { background: var(--accent); border-color: var
 #comprobante-search { flex: 1; min-width: 0; padding: 12px 4px; border: none; background: transparent; font-size: 1rem; color: var(--t1, #1a1a1a); outline: none; }
 #comprobante-modal .comprobante-list { max-height: 58vh; }
 .comprobante-cuenta { font-size: .75rem; color: var(--t3, #999); margin: 0 2px 2px; }
-.comprobante-item { justify-content: flex-start; background: var(--card, #fff); padding: 9px 12px 9px 9px; }
 .comprobante-item:hover { border-color: #C8965A; }
-.comprobante-item-info { flex: 1; }
 .comprobante-item-foto { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--bg1, #f3f3f3); }
 .comprobante-item-foto--no { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
 .comprobante-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: .66rem; font-weight: 700; background: rgba(200,150,90,.15); color: #9a6b2f; vertical-align: middle; }
