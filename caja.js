@@ -1088,8 +1088,8 @@ function toggleCajaMenu() {
       { icon: '🔎', label: 'Buscar en ventas', sub: 'Producto o reparación en todas las fechas', hide: no('reporte'), onClick: openVentasSearch },
       { icon: '📋', label: 'Reporte del día', sub: 'Compartir por WhatsApp', hide: no('reporte'), onClick: openReporteModal },
       // Alan (27/11): quién vendió cada cosa, en el local y online, y la comisión
-      // de las online (canal-venta.js)
-      { icon: '🧑‍💼', label: 'Ventas por vendedor', sub: 'Quién vendió qué, en el local y online, y la comisión', hide: !isOwner,
+      // de las online. Y (04/12) cuánto ganó cada uno, mes por mes (canal-venta.js)
+      { icon: '🧑‍💼', label: 'Ventas por vendedor', sub: 'Cuánto vendió y cuánto ganó cada uno, mes por mes', hide: !isOwner,
         onClick: () => (typeof cvAbrirComisiones === 'function') && cvAbrirComisiones() },
       { icon: '📊', label: 'Historial / Stats', hide: !isOwner, onClick: openCajaHistorial },
       { icon: '📄', label: 'Reporte financiero', sub: 'Exportar a PDF por período', hide: !isOwner, onClick: () => (typeof openFinanzasReport === 'function') && openFinanzasReport() },

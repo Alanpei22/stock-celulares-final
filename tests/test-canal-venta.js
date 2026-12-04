@@ -120,5 +120,30 @@ ok(/collection\('config'\)\.doc\('comisiones'\)/.test(cv) && /'config',/.test(le
 ok(/collection\('ajustes_venta'\)\.doc\('vendedoras'\)/.test(cv) && !/'ajustes_venta'/.test(leer('firestore.rules')), 'nombres y cuenta compartida en ajustes_venta (los lee la compu compartida)');
 ok(/where\('fecha', '>=', ini\)\.where\('fecha', '<=', fin\)/.test(cv), 'el informe lee solo las ventas del mes elegido');
 
+console.log('\n5) Historial: cuánto vendió, cuánto ganó y de qué (Alan, 04/12)');
+const MOVS2 = [
+  { tipo: 'ingreso', vendidoPor: 'Nacho', monto: 500000, gananciaARS: 80000, stockId: 'eq1', fecha: '2026-12-01' },          // equipo
+  { tipo: 'ingreso', vendidoPor: 'Nacho', monto: 30000, gananciaARS: 18000, items: [{ source: 'producto' }], fecha: '2026-12-02' }, // accesorio
+  { tipo: 'ingreso', vendidoPor: 'Nacho', monto: 20000, repairId: 'r1', esSena: true, fecha: '2026-12-02' },                 // seña: sin ganancia propia
+  { tipo: 'ingreso', vendidoPor: 'Sofi', monto: 450000, sinCosto: true, gananciaARS: 5000, stockId: 'eq2',
+    items: [{ source: 'equipo' }, { source: 'producto' }], fecha: '2026-12-03' },                                             // equipo sin costo + funda
+  { tipo: 'ingreso', monto: 60000, gananciaARS: 20000, categoria: 'Reparación', fecha: '2026-12-03' },                       // sin vendedor
+  { tipo: 'ingreso', vendidoPor: 'Nacho', monto: 999, fecha: '2026-11-30' },                                                 // otro mes
+];
+r = JSON.parse(JSON.stringify(run(`cvResumen(${JSON.stringify(MOVS2)}, '2026-12', {})`)));
+const n2 = r.find(x => x.nombre === 'Nacho'), s2 = r.find(x => x.nombre === 'Sofi');
+ok(r[0].nombre === 'Nacho' && n2.n === 3 && n2.total === 550000 && n2.ganancia === 98000 && n2.sinGanancia === 0,
+   'Nacho: 3 ventas, $550.000 vendidos, $98.000 de ganancia (la seña no cuenta como "sin costo")', n2);
+ok(n2.rubros.equipos.total === 500000 && n2.rubros.acces.total === 30000 && n2.rubros.repar.n === 1, 'separado por rubro: equipos, accesorios, reparaciones', n2.rubros);
+ok(s2.rubros.equipos.n === 1 && !s2.rubros.acces && s2.ganancia === 5000 && s2.sinGanancia === 1, 'un celu con funda va a equipos; sin costo del equipo se avisa', s2);
+const t2 = JSON.parse(JSON.stringify(run(`cvTotalesMes(${JSON.stringify(MOVS2)}, '2026-12')`)));
+ok(t2.n === 5 && t2.total === 1060000 && t2.ganancia === 123000 && t2.sinNombre.n === 1 && t2.sinNombre.total === 60000, 'arriba: el mes entero y lo que quedó sin vendedor', t2);
+ok(run("cvMesCorrido('2026-12', 1)") === '2027-01' && run("cvMesCorrido('2026-01', -1)") === '2025-12', '◀ ▶ pasan de mes (y de año)');
+const csv = run(`cvCsv(${JSON.stringify(MOVS2)}, '2026-12')`);
+ok(csv.charCodeAt(0) === 0xfeff && /^﻿Fecha;Vendió;Dónde;Rubro;Descripción;Cobrado;Ganancia\r\n/.test(csv) && /2026-12-01;Nacho;Local;Equipos;;500000;80000/.test(csv)
+   && /Sin anotar;Local;Reparaciones/.test(csv) && /2026-12-03;Sofi;Local;Equipos;;450000;5000\r/.test(csv) && !/999/.test(csv),
+   '⬇️ Excel: una fila por venta, con ; para el Excel en castellano (la misma ganancia que suma el informe)', csv);
+ok(/if \(!_cvMesesLeidos\[mes\]\)/.test(cv) && /cvMoverMes\(-1\)/.test(cv) && /cvDescargar\(\)/.test(cv), 'ir y volver de mes no vuelve a leer la caja');
+
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

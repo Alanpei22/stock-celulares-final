@@ -234,6 +234,7 @@ function cvAplicar(data, p) {
 const CV_DEF = { pct: 5, base: 'venta' };     // se cambian en el mismo informe
 let _cvCfg = Object.assign({}, CV_DEF);
 let _cvMovs = [];
+const _cvMesesLeidos = {};   // mes → movimientos (mientras la pantalla esté abierta)
 
 function cvCfgNormal(c) {
   const x = Object.assign({}, CV_DEF);
@@ -248,7 +249,26 @@ function cvBase(m, cfg) {
   return Math.max(0, Number(m.monto) || 0);
 }
 
-// Movimientos → por persona: en el local, online y la comisión (de las online)
+// De qué fue la venta. Una venta mezclada (celu + funda) va al rubro más
+// grande: equipo > reparación > accesorio.
+const CV_RUBROS = [
+  ['equipos', '📱 Equipos'], ['repar', '🔧 Reparaciones'], ['acces', '🎧 Accesorios'], ['otros', '💵 Otros'],
+];
+function cvRubro(m) {
+  const items = Array.isArray(m.items) ? m.items : [];
+  if (m.stockId || m.categoria === 'Venta equipo' || m.senaTipo === 'venta' || items.some(i => i && i.source === 'equipo')) return 'equipos';
+  if (m.repairId || m.categoria === 'Reparación' || m.categoria === 'Seña' || items.some(i => i && i.source === 'repair')) return 'repar';
+  if (items.length) return 'acces';
+  return 'otros';
+}
+
+// Movimientos → por persona: en el local, online y la comisión (de las online).
+// Alan (04/12): "llevar un historial de ventas de quién vende cada cosa,
+// cuánto vende, cuánto genera". Antes el informe mostraba solo cantidad y
+// plata cobrada; ahora también la ganancia que dejó cada uno (la que ya se
+// guarda en cada venta, gananciaARS) y de qué fueron las ventas.
+// La seña no tiene ganancia propia (la ganancia entra con el cobro final),
+// así que no cuenta como "sin costo".
 function cvResumen(movs, mes, cfg) {
   const c = cvCfgNormal(cfg);
   const porQuien = {};
@@ -259,16 +279,72 @@ function cvResumen(movs, mes, cfg) {
     const nombre = String(m.vendidoPor || (online ? m.vendedorOnline : '') || '').trim();
     if (!nombre) return;                       // ventas sin vendedor anotado (las de antes)
     const k = nombre.toLowerCase();
-    const r = porQuien[k] = porQuien[k] || { nombre, local: { n: 0, total: 0 }, online: { n: 0, total: 0 }, comision: 0, sinCosto: 0, lista: [] };
+    const r = porQuien[k] = porQuien[k] || { nombre, local: { n: 0, total: 0 }, online: { n: 0, total: 0 }, comision: 0, sinCosto: 0,
+      n: 0, total: 0, ganancia: 0, sinGanancia: 0, rubros: {}, lista: [] };
     const monto = Number(m.monto) || 0;
     if (online) {
       r.online.n++; r.online.total += monto;
       const base = cvBase(m, c);
       if (base === null) r.sinCosto++; else r.comision += Math.round(base * c.pct / 100);
     } else { r.local.n++; r.local.total += monto; }
+    r.n++; r.total += monto;
+    if (typeof m.gananciaARS === 'number') r.ganancia += m.gananciaARS;
+    if (!m.esSena && (typeof m.gananciaARS !== 'number' || m.sinCosto)) r.sinGanancia++;
+    const rb = cvRubro(m), x = r.rubros[rb] = r.rubros[rb] || { n: 0, total: 0 };
+    x.n++; x.total += monto;
     r.lista.push(m);
   });
-  return Object.values(porQuien).sort((a, b) => (b.online.total + b.local.total) - (a.online.total + a.local.total));
+  return Object.values(porQuien).sort((a, b) => b.total - a.total);
+}
+
+// El mes entero (con y sin vendedor), para los números de arriba
+function cvTotalesMes(movs, mes) {
+  const t = { n: 0, total: 0, ganancia: 0, sinNombre: { n: 0, total: 0 } };
+  (movs || []).forEach(m => {
+    if (!m || m.tipo !== 'ingreso') return;
+    if (mes && String(m.fecha || '').slice(0, 7) !== mes) return;
+    const monto = Number(m.monto) || 0;
+    t.n++; t.total += monto;
+    if (typeof m.gananciaARS === 'number') t.ganancia += m.gananciaARS;
+    if (!String(m.vendidoPor || (m.canal === 'online' ? m.vendedorOnline : '') || '').trim()) { t.sinNombre.n++; t.sinNombre.total += monto; }
+  });
+  return t;
+}
+
+// ◀ ▶ entre meses
+function cvMesCorrido(mes, d) {
+  const [y, m] = String(mes).split('-').map(Number);
+  const f = new Date(Date.UTC(y, m - 1 + d, 1));
+  return f.toISOString().slice(0, 7);
+}
+function cvMoverMes(d) {
+  const inp = document.getElementById('cv-mes');
+  if (!inp || !inp.value) return;
+  inp.value = cvMesCorrido(inp.value, d);
+  cvLeerMes();
+}
+
+// ⬇️ Las ventas del mes en una planilla (se abre con Excel)
+function cvCsv(movs, mes) {
+  const q = v => { const t = String(v == null ? '' : v); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const nom = Object.fromEntries(CV_RUBROS);
+  const filas = [['Fecha', 'Vendió', 'Dónde', 'Rubro', 'Descripción', 'Cobrado', 'Ganancia']];
+  (movs || []).filter(m => m && m.tipo === 'ingreso' && (!mes || String(m.fecha || '').slice(0, 7) === mes))
+    .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
+    .forEach(m => filas.push([m.fecha || '', String(m.vendidoPor || m.vendedorOnline || '').trim() || 'Sin anotar',
+      m.canal === 'online' ? 'Online' : 'Local', (nom[cvRubro(m)] || '').replace(/^\S+\s/, ''), m.descripcion || m.categoria || '',
+      Math.round(Number(m.monto) || 0), typeof m.gananciaARS === 'number' ? Math.round(m.gananciaARS) : '']));
+  // ; y BOM: así el Excel en castellano lo abre en columnas y con las tildes bien
+  return '﻿' + filas.map(f => f.map(q).join(';')).join('\r\n');
+}
+function cvDescargar() {
+  const mes = document.getElementById('cv-mes')?.value || '';
+  const blob = new Blob([cvCsv(_cvMovs, mes)], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ventas-por-vendedor-${mes}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function _cvMesRango(mes) {
@@ -286,10 +362,15 @@ async function cvAbrirComisiones() {
   m.className = 'modal-overlay';
   const mes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 7);
   m.innerHTML = `<div class="modal-card form-card" style="max-width:660px">
-    <div class="modal-header"><h3>🧑‍💼 Ventas por vendedor y comisiones</h3><button class="modal-close" onclick="document.getElementById('cv-modal').remove()">✕</button></div>
+    <div class="modal-header"><h3>🧑‍💼 Ventas por vendedor</h3><button class="modal-close" onclick="document.getElementById('cv-modal').remove()">✕</button></div>
     <div class="modal-body" style="gap:10px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input id="cv-mes" class="fi" type="month" value="${mes}" style="max-width:170px" onchange="cvLeerMes()">
+        <button type="button" class="btn-secondary" style="min-height:0;padding:8px 12px" title="Mes anterior" onclick="cvMoverMes(-1)">◀</button>
+        <input id="cv-mes" class="fi" type="month" value="${mes}" style="width:200px;max-width:52vw" onchange="cvLeerMes()">
+        <button type="button" class="btn-secondary" style="min-height:0;padding:8px 12px" title="Mes siguiente" onclick="cvMoverMes(1)">▶</button>
+        <button type="button" class="btn-secondary" style="min-height:0;padding:8px 12px;margin-left:auto" onclick="cvDescargar()">⬇️ Excel</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <span style="font-size:13px;color:var(--text2)">Comisión online</span>
         <input id="cv-pct" class="fi" type="number" min="0" max="100" step="0.5" style="width:80px" onchange="cvGuardarCfg()">
         <span style="font-size:13px;color:var(--text2)">% sobre</span>
@@ -321,6 +402,7 @@ async function cvAbrirComisiones() {
   document.getElementById('cv-pct').value = _cvCfg.pct;
   document.getElementById('cv-base').value = _cvCfg.base;
   _cvAj = null;
+  for (const k in _cvMesesLeidos) delete _cvMesesLeidos[k];   // cada apertura trae lo último
   await cvCargarVendedoras();
   document.getElementById('cv-nombres').value = cvVendedoras().join(', ');
   _cvPintarCompartida();
@@ -382,10 +464,13 @@ async function cvLeerMes() {
   if (!mes || !box) return;
   box.innerHTML = '<p style="color:var(--text2)">Cargando…</p>';
   try {
-    const [ini, fin] = _cvMesRango(mes);
-    const snap = await db.collection('caja_movimientos').where('fecha', '>=', ini).where('fecha', '<=', fin).get();
-    if (typeof cupoContar === 'function') cupoContar('caja (ventas por vendedor)', snap.size);
-    _cvMovs = snap.docs.map(x => ({ id: x.id, ...x.data() }));
+    if (!_cvMesesLeidos[mes]) {
+      const [ini, fin] = _cvMesRango(mes);
+      const snap = await db.collection('caja_movimientos').where('fecha', '>=', ini).where('fecha', '<=', fin).get();
+      if (typeof cupoContar === 'function') cupoContar('caja (ventas por vendedor)', snap.size);
+      _cvMesesLeidos[mes] = snap.docs.map(x => ({ id: x.id, ...x.data() }));
+    }
+    _cvMovs = _cvMesesLeidos[mes];
   } catch (e) {
     console.error('ventas por vendedor:', e);
     box.innerHTML = '<p style="color:#dc2626">No se pudieron leer las ventas (¿sin señal?)</p>';
@@ -399,22 +484,44 @@ function cvPintar() {
   if (!box) return;
   const mes = document.getElementById('cv-mes')?.value || '';
   const res = cvResumen(_cvMovs, mes, _cvCfg);
-  const $ = n => '$' + Math.round(n).toLocaleString('es-AR');
-  if (!res.length) { box.innerHTML = '<p style="color:var(--text2)">No hay ventas con vendedor anotado en ese mes.</p>'; return; }
-  box.innerHTML = res.map(r => `<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px">
+  const tot = cvTotalesMes(_cvMovs, mes);
+  const $ = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-AR');
+  const ventas = n => `${n} venta${n === 1 ? '' : 's'}`;
+  const nomRubro = Object.fromEntries(CV_RUBROS);
+  const caja = (t, v, sub) => `<div style="flex:1;min-width:130px;border:1px solid var(--border);border-radius:12px;padding:10px 12px">
+      <div style="font-size:12px;color:var(--text2)">${t}</div><div style="font-size:19px;font-weight:800">${v}</div>${sub ? `<div style="font-size:12px;color:var(--text2)">${sub}</div>` : ''}</div>`;
+  const arriba = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      ${caja('Vendido en el mes', $(tot.total), ventas(tot.n))}
+      ${caja('Ganancia', $(tot.ganancia), 'de las que tienen costo cargado')}
+      ${tot.sinNombre.n ? caja('Sin vendedor anotado', $(tot.sinNombre.total), ventas(tot.sinNombre.n)) : ''}
+    </div>`;
+  if (!res.length) { box.innerHTML = arriba + '<p style="color:var(--text2)">No hay ventas con vendedor anotado en ese mes.</p>'; return; }
+  const max = Math.max(...res.map(r => r.total), 1);
+  box.innerHTML = arriba + res.map((r, i) => `<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
-      <b style="font-size:16px">${_cvnEsc(r.nombre)}</b>
-      ${r.online.n ? `<b style="color:var(--accent)">comisión ${$(r.comision)}</b>` : ''}
+      <b style="font-size:16px">${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${_cvnEsc(r.nombre)}</b>
+      <span style="font-size:13px;color:var(--text2)">${ventas(r.n)} · promedio ${$(r.n ? r.total / r.n : 0)}</span>
+    </div>
+    <div style="height:8px;border-radius:6px;background:var(--border);margin:8px 0;overflow:hidden"><div style="height:100%;width:${Math.max(2, Math.round(r.total / max * 100))}%;background:var(--accent)"></div></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:14px">
+      <span>Vendió <b>${$(r.total)}</b>${tot.total > 0 ? ` <span style="color:var(--text2)">(${Math.round(r.total / tot.total * 100)}% del mes)</span>` : ''}</span>
+      <span>Ganancia <b style="color:#059669">${$(r.ganancia)}</b></span>
+      ${r.online.n ? `<span>Comisión <b style="color:var(--accent)">${$(r.comision)}</b></span>` : ''}
     </div>
     <div style="font-size:13px;color:var(--text2);margin-top:4px">
-      🏪 En el local: ${r.local.n} venta${r.local.n === 1 ? '' : 's'} · ${$(r.local.total)}
-      &nbsp;·&nbsp; 🌐 Online: ${r.online.n} venta${r.online.n === 1 ? '' : 's'} · ${$(r.online.total)}
+      ${CV_RUBROS.filter(([k]) => r.rubros[k]).map(([k, t]) => `${t}: ${r.rubros[k].n} · ${$(r.rubros[k].total)}`).join(' &nbsp;·&nbsp; ')}
     </div>
+    <div style="font-size:13px;color:var(--text2);margin-top:2px">
+      🏪 En el local: ${ventas(r.local.n)} · ${$(r.local.total)}
+      &nbsp;·&nbsp; 🌐 Online: ${ventas(r.online.n)} · ${$(r.online.total)}
+    </div>
+    ${r.sinGanancia ? `<div style="font-size:12px;color:#b45309;margin-top:4px">⚠️ ${r.sinGanancia === 1 ? '1 venta sin costo cargado: su ganancia no está completa' : `${r.sinGanancia} ventas sin costo cargado: su ganancia no está completa`}</div>` : ''}
     ${r.sinCosto ? `<div style="font-size:12px;color:#b45309;margin-top:4px">⚠️ ${r.sinCosto} online sin costo cargado: no entran en la comisión sobre la ganancia</div>` : ''}
     <details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:var(--text2)">Ver las ventas</summary>
       <div style="font-size:13px;margin-top:6px;display:flex;flex-direction:column;gap:4px">
-        ${r.lista.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).map(x => `<div style="display:flex;justify-content:space-between;gap:8px">
-          <span>${_cvnEsc(String(x.fecha || '').slice(8, 10) + '/' + String(x.fecha || '').slice(5, 7))} · ${x.canal === 'online' ? '🌐' : '🏪'} ${_cvnEsc(x.descripcion || x.categoria || '')}</span><b>${$(Number(x.monto) || 0)}</b></div>`).join('')}
+        ${r.lista.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).map(x => `<div style="display:flex;justify-content:space-between;gap:8px">
+          <span>${_cvnEsc(String(x.fecha || '').slice(8, 10) + '/' + String(x.fecha || '').slice(5, 7))} · ${x.canal === 'online' ? '🌐' : '🏪'} ${(nomRubro[cvRubro(x)] || '').split(' ')[0]} ${_cvnEsc(x.descripcion || x.categoria || '')}</span>
+          <span style="white-space:nowrap"><b>${$(Number(x.monto) || 0)}</b>${typeof x.gananciaARS === 'number' ? ` <span style="color:#059669">(${x.gananciaARS >= 0 ? '+' : ''}${$(x.gananciaARS)})</span>` : ''}</span></div>`).join('')}
       </div></details>
-  </div>`).join('');
+  </div>`).join('') + (tot.sinNombre.n ? `<p class="cv-aviso"><b>Sin vendedor anotado</b> (${ventas(tot.sinNombre.n)}): cobros donde no se tocó quién vendió, por ejemplo los de antes del 27/11 o algunos cobros de reparaciones. Suman en el total del mes, no en el de nadie.</p>` : '');
 }
