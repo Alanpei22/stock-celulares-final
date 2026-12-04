@@ -16,7 +16,11 @@ const db = {
   }),
 };
 const NODOS = {};
-const el = id => (NODOS[id] = NODOS[id] || { id, value: '', textContent: '', innerHTML: '', options: [], focus() {}, remove() { delete NODOS[id]; } });
+// innerHTML registra los elementos con id de adentro (como un navegador): la
+// lista de "Para arreglar" se pinta dentro de #eqa-var, abajo del buscador.
+const el = id => (NODOS[id] = NODOS[id] || { id, value: '', textContent: '', _h: '', options: [], focus() {}, remove() { delete NODOS[id]; },
+  set innerHTML(v) { this._h = v; for (const m of String(v).matchAll(/id="([\w-]+)"/g)) if (m[1] !== id) el(m[1]); },
+  get innerHTML() { return this._h + (this._h.includes('id="eqa-var"') && NODOS['eqa-var'] ? NODOS['eqa-var']._h : ''); } });
 const TOASTS = [];
 let EMPLEADO = false, PROMPT = '';
 const ctx = {
@@ -215,6 +219,39 @@ ok(/15/.test(run(`arrValidar({ marca: 'Moto', falla: 'x', imei: '123' })`)), 'un
   const reglas = leer('firestore.rules');
   const sens = (reglas.match(/function sensible\(col\) \{[\s\S]*?\];/) || [''])[0];
   ok(sens && !/equipos_arreglo/.test(sens), 'las reglas no cambian: va por la regla general del trabajo diario');
+
+  console.log('\n8) 🔍 Buscador');
+  // Alan (04/12): "en los equipos para arreglar necesito un buscador"
+  run(`ARREGLOS = [
+    { id: 'b1', activo: true, estado: 'pendiente', marca: 'Samsung', modelo: 'Galaxy A32', color: 'Negro', imei: '356111222333444', falla: 'Cambio de módulo', fecha: '2026-11-01' },
+    { id: 'b2', activo: true, estado: 'arreglando', marca: 'iPhone', modelo: '11', almacenamiento: '64GB', falla: 'Batería', notas: 'Entró por plan canje de Pérez, Juan', origen: 'canje', fecha: '2026-11-02' },
+    { id: 'b3', activo: true, estado: 'listo', marca: 'Motorola', modelo: 'G52', color: 'Azul', falla: 'Pin de carga', fecha: '2026-11-03' },
+    { id: 'b4', activo: false, estado: 'a_la_venta', marca: 'Samsung', modelo: 'A12', fecha: '2026-10-01' }]`);
+  const busca = q => run(`ARREGLOS.filter(a => a.activo && arrCoincide(a, ${JSON.stringify(q)})).map(a => a.id).join()`);
+  ok(busca('samsung') === 'b1', 'por marca (y los que ya se pusieron a la venta no aparecen)');
+  ok(busca('a32') === 'b1' && busca('64gb') === 'b2', 'por modelo y capacidad');
+  ok(busca('3444') === 'b1', 'por los últimos números del IMEI');
+  ok(busca('modulo') === 'b1' && busca('bateria') === 'b2', 'por lo que necesita, sin acentos ("modulo" encuentra "módulo")');
+  ok(busca('perez') === 'b2' && busca('canje') === 'b2', 'por el cliente del canje, o "canje" para ver los que entraron así');
+  ok(busca('azul') === 'b3' && busca('LISTO') === 'b3', 'por color y por el paso, sin importar mayúsculas');
+  ok(busca('samsung bateria') === '' && busca('iphone bateria') === 'b2', 'varias palabras: tienen que estar todas');
+  ok(busca('') === 'b1,b2,b3' && busca('   ') === 'b1,b2,b3', 'sin escribir nada, están todos');
+
+  ctx.arrAbrir();
+  ok(/id="eqa-buscar"/.test(NODOS['eqa-cuerpo'].innerHTML), 'la casilla está arriba de la lista');
+  const casilla = NODOS['eqa-buscar'];
+  ctx.arrBuscar('moto');
+  ok(NODOS['eqa-buscar'] === casilla, 'al escribir NO se vuelve a dibujar la casilla (no se pierde lo escrito ni se cierra el teclado del celu)');
+  const htmlLista = NODOS['eqa-var'].innerHTML;
+  ok(/Motorola G52/.test(htmlLista) && !/Galaxy A32/.test(htmlLista) && /1 resultado para "<b>moto<\/b>"/.test(htmlLista), 'la lista muestra solo lo que coincide y cuántos son', htmlLista.slice(htmlLista.indexOf('eqa-chips'), htmlLista.indexOf('eqa-chips') + 900));
+  ok(run('_arrFiltro') === 'pendiente' && /Motorola G52/.test(htmlLista), 'busca en TODOS los pasos aunque esté marcado "Por arreglar" (el G52 está listo)');
+  ctx.arrFiltrar('listo');
+  ok(run('_arrBusca') === '' && NODOS['eqa-buscar'].value === '', 'tocar un filtro borra lo buscado');
+  ctx.arrBuscar('xiaomi');
+  ok(/Ningún equipo coincide/.test(NODOS['eqa-var'].innerHTML), 'si no hay nada, lo dice');
+  ctx.arrBuscar('');
+  ctx.arrAbrir();
+  ok(run('_arrBusca') === '', 'al volver a abrir arranca sin buscar');
 
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);

@@ -36,6 +36,7 @@ const ARR_PASOS = ['pendiente', 'arreglando', 'listo'];
 let ARREGLOS = [];
 let _arrUnsub = null;
 let _arrFiltro = 'todos';
+let _arrBusca = '';   // 🔍 lo que se escribió en el buscador
 let _arrEditId = null;
 // El recién anotado: arriba de la lista sale "Imprimir su etiqueta" (la
 // impresión tiene que salir de un toque, y guardar ya usó el anterior)
@@ -126,6 +127,7 @@ function _arrEstilos() {
 .eqa-recien{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:rgba(34,197,94,.12);border:1.5px solid #22c55e;margin-bottom:10px;font-size:14px}
 .eqa-recien button{margin-left:auto;padding:8px 12px;border-radius:10px;border:0;background:#22c55e;color:#fff;font-weight:700;cursor:pointer}
 .eqa-nuevo{width:100%;padding:12px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:10px}
+.eqa-buscar{width:100%;box-sizing:border-box;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;margin:2px 0 10px}
 .eqa-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .eqa-chip{padding:6px 12px;border-radius:999px;border:1.5px solid rgba(128,128,128,.3);background:none;color:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .eqa-chip.on{background:#0f2b52;border-color:#0f2b52;color:#fff}
@@ -183,20 +185,57 @@ function arrCerrar() {
 // ── La lista ──────────────────────────────────────────────
 function arrAbrir() {
   if (typeof closeSheet === 'function') closeSheet();
+  _arrBusca = '';   // cada vez que se abre, arranca sin buscar
   arrEscuchar();
   _arrModal('<div id="eqa-cuerpo"></div>');
   arrPintarLista();
 }
 
-function arrFiltrar(f) { _arrFiltro = f; arrPintarLista(); }
+function arrFiltrar(f) {
+  _arrFiltro = f;
+  if (_arrBusca) { _arrBusca = ''; const inp = typeof document !== 'undefined' && document.getElementById('eqa-buscar'); if (inp) inp.value = ''; }
+  arrPintarLista();
+}
+
+// ── 🔍 Buscador ──
+// Alan (04/12): "en los equipos para arreglar necesito un buscador". Con
+// muchos equipos había que recorrer la lista a ojo. Busca en marca, modelo,
+// capacidad, color, IMEI (alcanza con los últimos números), lo que necesita y
+// las notas (ahí queda el nombre del cliente si entró por canje). Varias
+// palabras: tienen que estar todas ("samsung pantalla"). Sin acentos ni
+// mayúsculas.
+function _arrNorm(s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+function arrCoincide(a, q) {
+  const palabras = _arrNorm(q).split(/\s+/).filter(Boolean);
+  if (!palabras.length) return true;
+  const e = ARR_ESTADOS[a.estado] || {};
+  const texto = _arrNorm([a.marca, a.modelo, a.almacenamiento, a.color, a.imei, a.falla, a.notas, e.lbl,
+    a.origen === 'canje' ? 'canje' : ''].filter(Boolean).join(' '));
+  return palabras.every(p => texto.includes(p));
+}
+function arrBuscar(q) {
+  _arrBusca = String(q || '');
+  arrPintarLista();
+}
+// Los que se ven: con algo escrito en el buscador, en TODOS los pasos (si no,
+// con "Por arreglar" marcado, buscar uno que ya está listo no lo encontraba);
+// sin buscar, los del paso elegido.
+function arrVisibles() {
+  const buscando = !!_arrBusca.trim();
+  return arrOrdenar(ARREGLOS.filter(a => a.activo
+    && (buscando ? arrCoincide(a, _arrBusca) : (_arrFiltro === 'todos' || a.estado === _arrFiltro))));
+}
 
 function arrPintarLista() {
   const cuerpo = document.getElementById('eqa-cuerpo');
   if (!cuerpo) return;
   const r = arrResumen(ARREGLOS);
   const verPlata = arrVePlata();
-  const lista = arrOrdenar(ARREGLOS.filter(a => a.activo && (_arrFiltro === 'todos' || a.estado === _arrFiltro)));
-  const chip = (k, lbl, n) => `<button type="button" class="eqa-chip${_arrFiltro === k ? ' on' : ''}" onclick="arrFiltrar('${k}')">${lbl} (${n})</button>`;
+  const lista = arrVisibles();
+  const buscando = !!_arrBusca.trim();
+  const chip = (k, lbl, n) => `<button type="button" class="eqa-chip${!buscando && _arrFiltro === k ? ' on' : ''}" onclick="arrFiltrar('${k}')">${lbl} (${n})</button>`;
   const items = lista.map(a => {
     const e = ARR_ESTADOS[a.estado] || ARR_ESTADOS.pendiente;
     const id = _arrEsc(a.id);
@@ -222,15 +261,26 @@ function arrPintarLista() {
       <div class="eqa-acc">${acc}</div>
     </div>`;
   }).join('');
-  cuerpo.innerHTML = `<div class="eqa-hd"><span>🔧 Equipos para arreglar</span><button type="button" class="eqa-x" onclick="arrCerrar()">✕</button></div>
+  if (!document.getElementById('eqa-var')) {
+    cuerpo.innerHTML = `<div class="eqa-hd"><span>🔧 Equipos para arreglar</span><button type="button" class="eqa-x" onclick="arrCerrar()">✕</button></div>
+      <input id="eqa-buscar" class="eqa-buscar" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="🔍 Buscar: modelo, IMEI, color, qué necesita, cliente…" oninput="arrBuscar(this.value)">
+      <div id="eqa-var"></div>`;
+    const inp = document.getElementById('eqa-buscar');
+    if (inp) inp.value = _arrBusca;
+  }
+  const varEl = document.getElementById('eqa-var');
+  if (!varEl) return;
+  varEl.innerHTML = `
     <p class="eqa-sub">Los celus del local que necesitan un arreglo antes de venderse. No están en el stock: cuando quedan listos, los ponés a la venta desde acá.${verPlata && r.invertido ? ` Hay <b>${_arrPlata(r.invertido)}</b> invertidos esperando.` : ''}</p>
     ${(() => { const nu = _arrRecien && ARREGLOS.find(x => x.id === _arrRecien);
       return nu ? `<div class="eqa-recien"><span>✅ Anotado: <b>${_arrEsc(arrNombre(nu))}</b></span>
         <button type="button" onclick="arrEtiqueta('${_arrEsc(nu.id)}')">🏷️ Imprimir su etiqueta</button></div>` : ''; })()}
     <button type="button" class="eqa-nuevo" onclick="arrEditar()">＋ Anotar un equipo</button>
     <div class="eqa-chips">${chip('todos', 'Todos', r.total)}${chip('pendiente', '🔴 Por arreglar', r.pendiente)}${chip('arreglando', '🔧 Arreglando', r.arreglando)}${chip('listo', '✅ Listos', r.listo)}</div>
-    ${lista.length ? `<button type="button" class="eqa-chip" style="margin-bottom:10px" onclick="arrEtiquetasTodas()">🏷️ Imprimir ${lista.length === 1 ? 'la etiqueta' : `las ${lista.length} etiquetas`}${_arrFiltro === 'todos' ? '' : ' de este paso'}</button>` : ''}
-    ${items || `<div class="eqa-vacio">${r.total ? 'No hay equipos en este paso.' : 'No hay equipos para arreglar.<br>Tocá <b>＋ Anotar un equipo</b> para sumar el primero.'}</div>`}`;
+    ${_arrBusca.trim() ? `<div class="eqa-dato" style="margin:-2px 0 8px">🔍 ${lista.length ? `${lista.length} resultado${lista.length === 1 ? '' : 's'} para "<b>${_arrEsc(_arrBusca.trim())}</b>"` : `Nada para "<b>${_arrEsc(_arrBusca.trim())}</b>"`}</div>` : ''}
+    ${lista.length ? `<button type="button" class="eqa-chip" style="margin-bottom:10px" onclick="arrEtiquetasTodas()">🏷️ Imprimir ${lista.length === 1 ? 'la etiqueta' : `las ${lista.length} etiquetas`}${buscando ? ' que encontraste' : _arrFiltro === 'todos' ? '' : ' de este paso'}</button>` : ''}
+    ${items || `<div class="eqa-vacio">${_arrBusca.trim() ? 'Ningún equipo coincide con lo que buscaste.' : r.total ? 'No hay equipos en este paso.' : 'No hay equipos para arreglar.<br>Tocá <b>＋ Anotar un equipo</b> para sumar el primero.'}</div>`}`;
 }
 
 // ── Cargar / editar ───────────────────────────────────────
@@ -442,7 +492,7 @@ function arrEtiqueta(id) {
 
 // Las de la lista que se está mirando (todas, o solo "por arreglar", etc.)
 function arrEtiquetasTodas() {
-  _arrImprimir(arrOrdenar(ARREGLOS.filter(a => a.activo && (_arrFiltro === 'todos' || a.estado === _arrFiltro))));
+  _arrImprimir(arrVisibles());
 }
 
 // ── Poner a la venta ──────────────────────────────────────
