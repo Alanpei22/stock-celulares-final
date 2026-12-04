@@ -2054,6 +2054,8 @@ function openRepairForm(id) {
   if (typeof iaCargarPrecios === 'function') iaCargarPrecios();
   // 📥 Fotos de cómo ingresa: vacías si es nueva, las guardadas si se edita
   if (typeof fiReset === 'function') fiReset(id ? (REPAIRS.find(x => x.id === id) || null) : null);
+  // 📷 Fotos del equipo (rep-fotos.js), como en el stock
+  if (typeof rfReset === 'function') rfReset(id ? (REPAIRS.find(x => x.id === id) || null) : null);
   setTimeout(() => { if (typeof _repuModeloPintar === 'function') _repuModeloPintar(); }, 0);
   editingRepairId = id || null;
   const COMMON_ARREGLOS = [
@@ -2465,6 +2467,8 @@ async function _saveRepairAhora() {
       }
       // 📥 Fotos de ingreso nuevas o cambiadas (en segundo plano)
       if (typeof fiSubirIngreso === 'function') fiSubirIngreso({ ...existing, ...updateData, id: editingRepairId });
+      // 📷 Las fotos del equipo que se agregaron (rep-fotos.js)
+      if (typeof rfSubirPendientes === 'function') rfSubirPendientes({ ...existing, ...updateData, id: editingRepairId });
       // CRM: mantener ficha del cliente al día
       if (tlf && typeof upsertCliente === 'function') {
         upsertCliente({ tlf, nombre, dni });
@@ -2567,6 +2571,8 @@ async function _saveRepairAhora() {
       if (typeof iaMemorizar === 'function') iaMemorizar(newDoc);
       // 📥 Fotos de cómo ingresa: se suben en segundo plano y van al QR del cliente
       if (typeof fiSubirIngreso === 'function') fiSubirIngreso(newDoc);
+      // 📷 Las fotos del equipo que se agregaron (rep-fotos.js)
+      if (typeof rfSubirPendientes === 'function') rfSubirPendientes(newDoc);
       toast(provisorio
         ? `Reparación N°${nOrden} guardada en el celu — se sube cuando Firebase vuelva (el N° puede cambiar)`
         : 'Reparación N°' + nOrden + ' registrada', 'success');
@@ -2685,7 +2691,7 @@ function openRepairDetail(id) {
   const fotoWrap = document.getElementById('rep-det-foto-wrap');
   const fotoImg  = document.getElementById('rep-det-foto-img');
   if (fotoWrap && fotoImg) {
-    if (r.foto) {
+    if (r.foto && typeof rfFotosHtml !== 'function') {
       fotoImg.src = r.foto;
       fotoWrap.classList.remove('hidden');
     } else {
@@ -2751,6 +2757,7 @@ function openRepairDetail(id) {
   document.getElementById('rep-det-body').innerHTML = `
     ${faseBloque}
     ${typeof lqFotosHtml === 'function' ? lqFotosHtml(r) : ''}
+    ${typeof rfFotosHtml === 'function' ? rfFotosHtml(r) : ''}
     ${r.falla ? `<div class="det-row det-row--full">
       <span class="det-label">Falla declarada</span>
       <span class="det-val">${esc(r.falla)}</span>

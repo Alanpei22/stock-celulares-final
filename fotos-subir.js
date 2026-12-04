@@ -170,6 +170,11 @@ function fotoMotivo(e) {
 
 // Sube `files` al equipo `stockId`.
 //   op.storage, op.db       → firebase.storage() / firebase.firestore()
+//   op.col                  → la colección del documento ('stock'; 'repairs'
+//                             para las fotos de una reparación, rep-fotos.js)
+//   op.carpetas             → dónde va en Storage, en orden de preferencia: si
+//                             la primera no tiene permiso (regla sin publicar)
+//                             se usa la siguiente. Por defecto stock-photos/{id}.
 //   op.alProgreso({ hechas, total, pct })
 //   op.alSubir(url, i)      → cada foto ya anotada en el equipo
 // Devuelve { urls, fallas, motivo } (motivo: por qué falló la última que falló).
@@ -179,7 +184,9 @@ async function fotosSubir(stockId, files, op = {}) {
   if (!total) return { urls: [], fallas: 0 };
   const storage = op.storage || firebase.storage();
   const db = op.db || firebase.firestore();
-  const doc = db.collection('stock').doc(stockId);
+  const doc = db.collection(op.col || 'stock').doc(stockId);
+  const carpetas = (Array.isArray(op.carpetas) && op.carpetas.length) ? op.carpetas : [`stock-photos/${stockId}`];
+  let ci = 0;   // la carpeta que anda (si una no tiene permiso, se pasa a la siguiente para todas)
   const union = (...v) => firebase.firestore.FieldValue.arrayUnion(...v);
 
   // Progreso: bytes subidos / bytes a subir (los tamaños se conocen al achicar;
@@ -203,9 +210,18 @@ async function fotosSubir(stockId, files, op = {}) {
       try {
         const { blob, ext, tipo } = await fotoAchicar(files[i]);
         tam[i] = blob.size || 1;
-        const ref = storage.ref(`stock-photos/${stockId}/${base}_${i}_${intento}.${ext}`);
-        const snap = await _fotoPut(ref, blob, { contentType: tipo, cacheControl: FOTO_CACHE },
-          b => { subido[i] = b; avisar(); });
+        let snap = null;
+        for (;;) {
+          const ref = storage.ref(`${carpetas[ci]}/${base}_${i}_${intento}.${ext}`);
+          try {
+            snap = await _fotoPut(ref, blob, { contentType: tipo, cacheControl: FOTO_CACHE }, b => { subido[i] = b; avisar(); });
+            break;
+          } catch (e) {
+            const sinPermiso = /unauthori[sz]ed|permission|forbidden/i.test(String((e && (e.code || e.message)) || e));
+            if (sinPermiso && ci < carpetas.length - 1) { ci++; continue; }
+            throw e;
+          }
+        }
         subido[i] = tam[i];
         return await snap.ref.getDownloadURL();
       } catch (e) {

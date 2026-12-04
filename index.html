@@ -1114,6 +1114,11 @@
         </div>
         <!-- 📥 Fotos de cómo ingresa: el cliente las ve en su QR (listo-qr.js fiPintar) -->
         <div class="fg fg--full" id="rep-fotos-ingreso"></div>
+        <!-- 📷 Más fotos del equipo, como en el stock: varias, desde la compu o el celu (rep-fotos.js) -->
+        <div class="fg fg--full">
+          <label class="fl">📷 Fotos del equipo <span class="fl-hint">rayones, golpes, lo que convenga dejar registrado</span></label>
+          <div id="rep-fotos-mas" class="photo-gallery"></div>
+        </div>
         </div><!-- /paso 1 -->
 
         <div class="repwiz-step" data-rstep="2">
@@ -1275,7 +1280,10 @@
           </div>
         </div>
 
-        <div class="fg fg--full">
+        <!-- La foto suelta de antes (base64 adentro de la reparación). Reemplazada
+             por "📷 Fotos del equipo" (rep-fotos.js); escondida pero viva, para que
+             editar una reparación vieja no le borre la foto. -->
+        <div class="fg fg--full" style="display:none">
           <label class="fl">📷 Foto del equipo</label>
           <div class="foto-input-wrap">
             <input type="file" id="rep-fi-foto" accept="image/*" capture="environment" style="display:none" onchange="handleFotoSelect(this)">
@@ -2468,6 +2476,7 @@
 <script defer src="fotos-subir.js"></script>
 <!-- Equipo listo leyendo el QR, con foto de adelante y atrás -->
 <script defer src="listo-qr.js"></script>
+<script defer src="rep-fotos.js"></script>
 <script defer src="stock-extras.js"></script>
 <script defer src="catalogo-stock.js"></script>
 <script defer src="control-equipos.js"></script>

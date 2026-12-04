@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-rep-fotos.js': '📷 Reparaciones: varias fotos del equipo, desde la compu o con el QR del celu (como en el stock)',
   'test-vender-equipo-lista.js': '📱 Caja → Vender equipo: la lista carga los equipos al abrirse (antes salía vacía) y muestra todos, con foto',
   'test-pagos-varios.js': '💳 Venta de equipo con varias formas de pago (y canje): la principal se lleva lo que falta y todos los totales leen cada parte',
   'test-datos-local.js': '☎️ El teléfono (11 7239-2511), WhatsApp, dirección e Instagram del local son los mismos en toda la app',
