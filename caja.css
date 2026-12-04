@@ -1815,3 +1815,23 @@ body.dark .inv-mon-btn.inv-mon-on { background: var(--accent); border-color: var
   background: none; color: var(--t3); font-size: .72rem; cursor: pointer;
 }
 .cd-recalc:active { opacity: .7; }
+
+/* ── Venta de equipo: retoques (Alan, 04/12: "hay partes raras") ──
+   · En el celu la ventana ocupaba poco más de la mitad de la pantalla: la
+     lista de adentro tenía su propio tope (62vh) y quedaba una caja chica que
+     scrolleaba adentro de otra. Ahora usa casi toda la altura.
+   · El 📷 del IMEI caía abajo del campo, solo en un renglón: .precio-input
+     (width:100%) le ganaba a .fi--con-cam. Ahora va al lado.
+   · "Con Efectivo: $… (lo que falta)" quedaba pegado a "Garantía".
+   · "¿Quién vendió?" quedaba pegado al botón de "Más detalles", y su casilla
+     tenía otro estilo (gris) que el resto del formulario. */
+#ventaeq-modal { max-height: 94vh; }
+#ventaeq-modal .ventaeq-body { max-height: calc(94vh - 150px); }
+.precio-input.fi--con-cam { width: calc(100% - 58px); display: inline-block; vertical-align: middle; }
+#ventaeq-modal .pv-box { margin: -4px 0 14px; }
+#ventaeq-modal .cv-bloque { margin-top: 16px; }
+#ventaeq-modal .cv-bloque .fi {
+  padding: 11px 12px; border-radius: 11px; border: 1.5px solid var(--border, #e3e1de);
+  background: var(--card, #fff); color: var(--t1, #1a1a1a); font-size: .95rem;
+}
+#ventaeq-modal .cv-bloque .fl { font-size: .78rem; font-weight: 700; color: var(--t2, #666); text-transform: none; letter-spacing: 0; }

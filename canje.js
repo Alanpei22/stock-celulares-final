@@ -630,7 +630,7 @@ function _canjeEstilos() {
   .cj-cli { background: rgba(239,68,68,.12); color: #ef4444; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
   .cj-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
   .cj-fg { margin-bottom: 10px; min-width: 0; }
-  .cj-fg label { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; opacity: .7; margin-bottom: 4px; }
+  .cj-fg label { display: block; font-size: .78rem; font-weight: 700; color: var(--t2, #666); margin-bottom: 5px; }   /* igual que los otros campos de la venta (antes en MAYÚSCULAS y otro tamaño) */
   .cj-fg label small { text-transform: none; font-weight: 500; letter-spacing: 0; }
   .cj-in { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1.5px solid var(--border, rgba(128,128,128,.35)); border-radius: 10px;
     background: var(--card, #fff); color: var(--text, inherit); font-size: 15px; font-family: inherit; outline: none; -webkit-appearance: none; appearance: none; }

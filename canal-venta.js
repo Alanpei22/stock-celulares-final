@@ -140,9 +140,15 @@ function _cvPintarChips(p) {
   const inp = document.getElementById(p + '-cv-nombre');
   const actual = inp ? inp.value : '';
   const esOtro = !!actual && !lista.some(n => n.toLowerCase() === actual.toLowerCase());
+  const escribiendo = !!inp && inp.dataset.otro === '1';
+  // Antes, con la cuenta personal y la lista vacía, salía "Escribir el
+  // nombre…" pintado como elegido y abajo la casilla con el nombre: parecía
+  // que faltaba algo. Ahora su nombre va como pastillita elegida.
+  const propio = esOtro && !escribiendo ? actual : '';
   box.innerHTML = lista.map(n => `<button type="button" class="cv-chip${actual.toLowerCase() === n.toLowerCase() ? ' on' : ''}" onclick="cvQuien('${p}', this.textContent)">${_cvnEsc(n)}</button>`).join('')
-    + `<button type="button" class="cv-chip${esOtro || (inp && inp.dataset.otro === '1') ? ' on' : ''}" onclick="cvQuien('${p}', '')">${lista.length ? 'Otra persona…' : 'Escribir el nombre…'}</button>`;
-  if (inp) inp.classList.toggle('hidden', !esOtro && inp.dataset.otro !== '1');
+    + (propio ? `<button type="button" class="cv-chip on" onclick="cvQuien('${p}', this.textContent)">${_cvnEsc(propio)}</button>` : '')
+    + `<button type="button" class="cv-chip${escribiendo ? ' on' : ''}" onclick="cvQuien('${p}', '')">${lista.length || propio ? 'Otra persona…' : 'Escribir el nombre…'}</button>`;
+  if (inp) inp.classList.toggle('hidden', !escribiendo);
 }
 
 // Tocar un nombre ('' = escribir otro)
