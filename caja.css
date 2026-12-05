@@ -143,6 +143,8 @@ body.dark .notif-banner-compact { background:#1c1c1e; border-color:rgba(255,255,
 .mov-search-wrap {
   padding:8px 12px 6px;
   display:flex; flex-direction:column; gap:8px;
+  /* Al bajar por los movimientos, el buscador y los filtros quedan a mano */
+  position:sticky; top:0; z-index:5; background:var(--bg,#FAFAF9);
 }
 .mov-search-input-wrap {
   position:relative; display:flex; align-items:center;
@@ -342,7 +344,13 @@ body.dark .invwiz-card .fi input { background:#1c1c1e; border-color:rgba(255,255
  flex: 1; min-height: 0; overflow: hidden;
 }
 .caja-pg-tab.section-hidden { display: none; }
-#caja-tab .list-wrap { flex: 1; overflow-y: auto; min-height: 0; }
+/* En la caja se desliza la página entera, no solo la lista de movimientos.
+   Antes lo de arriba (dólar, totales, ventas del día, buscador) quedaba fijo y
+   solo la lista se movía: en el celu, con 6 equipos vendidos, el recuadro de
+   ventas no entraba, el navegador lo aplastaba y el último no se veía ni se
+   podía deslizar (Alan, 05/12). Ahora nada se achica y todo baja junto. */
+#caja-tab .list-wrap { flex: none; overflow: visible; }
+#caja-tab > * { flex-shrink: 0; }
 
 .caja-bottom-nav {
  position: fixed; bottom: 0; left: 0; right: 0;
@@ -355,7 +363,7 @@ body.dark .invwiz-card .fi input { background:#1c1c1e; border-color:rgba(255,255
 .caja-bottom-nav .active { color: #C8965A; font-weight: 700; }
 .caja-bottom-nav a, .caja-bottom-nav button { color: #8A8A8A; }
 
-#caja-tab { padding-bottom: 64px; }
+#caja-tab { padding-bottom: 64px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 #inv-tab { padding-bottom: 64px; }
 #inv-tab .list-wrap { padding-bottom: 0; }
 

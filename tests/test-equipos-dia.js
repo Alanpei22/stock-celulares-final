@@ -45,22 +45,38 @@ ok(L.find(x => /G24/.test(x.nombre)).saldo === true && L.find(x => /G24/.test(x.
 const T = run('eqDiaTotales(eqDiaLista(MOVS))');
 ok(T.cant === 4 && T.total === 1700000 && T.ganancia === 310000 && T.sinCosto === 1, 'totales: cuántos, cuánto y la ganancia de los que tienen costo', T);
 
-console.log('\n2) En pantalla');
-ctx.MOVIMIENTOS = ctx.MOVS;
+console.log('\n2) En pantalla: 🧾 Ventas del día con pestañas (Alan, 05/12)');
+ctx.MOVIMIENTOS = ctx.MOVS.concat([
+  { tipo: 'ingreso', categoria: 'Venta producto', items: [{ source: 'producto', nombre: 'Funda' }], monto: 15000, gananciaARS: 9000, vendidoPor: 'Nacho', createdAt: '2026-11-16T12:00:00Z' },
+]);
+const V = run('eqDiaVentas(MOVIMIENTOS)');
+ok(V.equipos.length === 4 && V.repar.length === 1 && V.acces.length === 1 && V.otros.length === 2 && V.cant === 8,
+   'cada cosa en su pestaña: 4 equipos, 1 reparación, 1 accesorio y en "Otros" la seña y la venta suelta', { e: V.equipos.length, r: V.repar.length, a: V.acces.length, o: V.otros.length });
+ok(V.vend[0].nombre === 'Nacho' && V.vend[0].n === 2 && V.vend[0].total === 821000 && V.vend[V.vend.length - 1].nombre === 'Sin anotar', 'por vendedor: lo de cada uno, y lo sin anotar al final', V.vend);
 ctx.tpEsDueno = () => true;
-run('_eqDiaAbierto = true; renderEquiposDia()');
+run("_eqDiaAbierto = false; renderEquiposDia()");
 let h = els['caja-equipos-dia'].innerHTML;
-ok(/4 equipos vendidos/.test(h) && /\$1\.700\.000/.test(h) && /gana \$150\.000/.test(h) && /sin costo/.test(h) && /Ganancia de los equipos/.test(h), 'el dueño ve cuántos, el total y la ganancia de cada uno');
-ctx.tpEsDueno = () => false; ctx.tpPuede = () => false;
-run('renderEquiposDia()');
+ok(/Ventas del día/.test(h) && /📱 4 equipos/.test(h) && /🔧 1 reparación/.test(h) && /🎧 1 venta/.test(h) && !/eqd-lista/.test(h), 'cerrado: cuánto de cada cosa, sin la lista');
+run("eqDiaVer('equipos')");
 h = els['caja-equipos-dia'].innerHTML;
-ok(/4 equipos vendidos/.test(h) && !/\$1\.700\.000/.test(h) && !/gana/.test(h), 'el empleado sin permiso de "plata del día" ve cuáles, pero no el total ni la ganancia');
-ctx.MOVIMIENTOS = [{ tipo: 'ingreso', categoria: 'Reparación', monto: 1 }];
+ok(/eqd-tab on[^>]*><span>📱 <b>4<\/b><\/span><small>Equipos/.test(h) && /\$1\.834\.000/.test(h) && !/eqd-resumen/.test(h) && /gana \$150\.000/.test(h) && /sin costo/.test(h) && /Ganancia de los equipos/.test(h), 'abierto: las pestañas (con cuántos), el total del día y la ganancia de cada equipo');
+run("eqDiaVer('vend')");
+h = els['caja-equipos-dia'].innerHTML;
+ok(/eqd-tab on[^>]*><span>🧑‍💼<\/span><small>Vendedores/.test(h) && /Nacho/.test(h) && /eqd-barra/.test(h) && /Sin anotar/.test(h), 'pestaña Vendedores');
+ctx.tpEsDueno = () => false; ctx.tpPuede = () => false;
+run("eqDiaVer('equipos')");
+h = els['caja-equipos-dia'].innerHTML;
+ok(/📱 <b>4<\/b><\/span><small>Equipos/.test(h) && /Samsung A54/.test(h) && !/\$1\.834\.000/.test(h) && !/gana/.test(h) && !/Ganancia/.test(h), 'el empleado sin permiso de "plata del día" ve cuáles, pero no los totales ni la ganancia');
+ctx.MOVIMIENTOS = [{ tipo: 'egreso', monto: 1 }];
 run('renderEquiposDia()');
-ok(els['caja-equipos-dia'].style.display === 'none', 'si no se vendió ningún equipo, no ocupa lugar');
+ok(els['caja-equipos-dia'].style.display === 'none', 'si no hubo ventas, no ocupa lugar');
 
 console.log('\n3) Enganchado');
 ok(/if \(typeof renderEquiposDia === 'function'\) renderEquiposDia\(\);/.test(leer('caja.js')), 'se actualiza junto con los números de la caja');
+const css = leer('caja.css');
+ok(/#caja-tab \{[^}]*overflow-y: auto/.test(css) && /#caja-tab > \* \{ flex-shrink: 0; \}/.test(css) && /#caja-tab \.list-wrap \{ flex: none; overflow: visible; \}/.test(css),
+   'en la caja se desliza la página entera: el recuadro de ventas ya no se aplasta ni se corta');
+ok(/\.mov-search-wrap \{[^}]*position:sticky/.test(css), 'el buscador queda arriba al bajar por los movimientos');
 ok(/id="caja-equipos-dia"/.test(leer('caja.html')) && /<script src="equipos-dia\.js"><\/script>/.test(leer('caja.html')), 'está en la caja');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');

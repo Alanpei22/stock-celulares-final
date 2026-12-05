@@ -60,7 +60,7 @@ const QUE_CUBRE = {
   'test-etiqueta-equipo.js': '📸 Agregar equipo escaneando la etiqueta: 📷 código de barras → IMEI, y una foto de la etiqueta completa modelo, capacidad, color, batería y grado con IA',
   'test-canje.js': '🔄 Plan canje en la venta de equipo: valor sugerido por el stock, a la caja entra solo la diferencia y el usado entra al stock o a "para arreglar"',
   'test-ventas-meses.js':   'Equipos vendidos mes a mes: si venis para arriba o para abajo',
-  'test-equipos-dia.js': '📱 Resumen de equipos vendidos en el día en la caja (desde la caja, el Stock o el carrito; sin señas), con ganancia solo para el dueño',
+  'test-equipos-dia.js': '🧾 Ventas del día en la caja, con pestañas (equipos, reparaciones, accesorios, por vendedor), ganancia solo para el dueño; la página entera se desliza',
   'test-stock-escanear.js': '📷 Escanear un celular en el Stock (etiqueta TP#####, código largo o IMEI) con la pistola o la cámara y que aparezca en la lista',
   'test-cliente-dni.js': '🪪 Poner el DNI al tomar un equipo (reparación o venta de celular) y que se carguen nombre y teléfono si el cliente ya vino',
   'test-promos.js': '🏷️ Promos automáticas por categoría (2x1, 3x2, 2 x $tanto, % llevando varias): la caja las aplica sola y el stock baja por todas las unidades',
