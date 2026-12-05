@@ -77,6 +77,10 @@ const css = leer('caja.css');
 ok(/#caja-tab \{[^}]*overflow-y: auto/.test(css) && /#caja-tab > \* \{ flex-shrink: 0; \}/.test(css) && /#caja-tab \.list-wrap \{ flex: none; overflow: visible; \}/.test(css),
    'en la caja se desliza la página entera: el recuadro de ventas ya no se aplasta ni se corta');
 ok(/\.mov-search-wrap \{[^}]*position:sticky/.test(css), 'el buscador queda arriba al bajar por los movimientos');
+ok(/\.caja-montos-ocultos \.eqd-suma,\s*\.caja-montos-ocultos \.mov-mr-item b \{ font-size: 0 !important/.test(css)
+   && (leer('equipos-dia.js').match(/class="eqd-suma"/g) || []).length >= 5, 'con el 🙈 se tapan las sumas de Ventas del día y los totales por método');
+ok(/const verPlata = \(typeof _cajaIsOwner !== 'undefined' && _cajaIsOwner\) \|\| typeof tpPuede !== 'function' \|\| tpPuede\('totales'\);\s*if \(!isFiltering && verPlata\)/.test(leer('caja.js')),
+   'los totales por método (Efectivo $…) solo con permiso de ver la plata: el que cierra a ciegas no sabe cuánto tiene que haber');
 ok(/id="caja-equipos-dia"/.test(leer('caja.html')) && /<script src="equipos-dia\.js"><\/script>/.test(leer('caja.html')), 'está en la caja');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');

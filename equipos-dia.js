@@ -170,7 +170,7 @@ function renderEquiposDia() {
 
   // Arriba: cuánto de cada cosa (tocar una abre su pestaña)
   const resumen = tabs.filter(([k]) => k !== 'vend').map(t =>
-    `<button type="button" class="eqd-res${_eqDiaAbierto && tab === t[0] ? ' on' : ''}" onclick="event.stopPropagation();eqDiaVer('${t[0]}')">${cuenta(t)}${verTotal ? ` <b>${f(totTab(t[0]))}</b>` : ''}</button>`).join('');
+    `<button type="button" class="eqd-res${_eqDiaAbierto && tab === t[0] ? ' on' : ''}" onclick="event.stopPropagation();eqDiaVer('${t[0]}')">${cuenta(t)}${verTotal ? ` <b class="eqd-suma">${f(totTab(t[0]))}</b>` : ''}</button>`).join('');
 
   const filaHtml = (x, eq) => `
     <div class="eqd-fila">
@@ -191,24 +191,24 @@ function renderEquiposDia() {
       <div class="eqd-fila">
         <div class="eqd-main" style="flex:1">
           <b>${e(v.nombre)}</b>
-          <small>${v.n} venta${v.n === 1 ? '' : 's'}${dueno && v.ganancia ? ` · <span class="eqd-gan">gana ${f(v.ganancia)}</span>` : ''}</small>
+          <small>${v.n} venta${v.n === 1 ? '' : 's'}${dueno && v.ganancia ? ` · <span class="eqd-gan">gana <span class="eqd-suma">${f(v.ganancia)}</span></span>` : ''}</small>
           ${verTotal ? `<div class="eqd-barra"><i style="width:${Math.max(3, Math.round(v.total / max * 100))}%"></i></div>` : ''}
         </div>
-        ${verTotal ? `<div class="eqd-plata"><b>${f(v.total)}</b></div>` : ''}
+        ${verTotal ? `<div class="eqd-plata"><b class="eqd-suma">${f(v.total)}</b></div>` : ''}
       </div>`).join('')
       + (V.vend.some(v => v.nombre === 'Sin anotar') ? '<div class="eqd-tot"><small>"Sin anotar": cobros donde no se tocó quién vendió.</small></div>' : '');
   } else {
     cuerpo = V[tab].map(x => filaHtml(x, tab === 'equipos')).join('');
     if (tab === 'equipos') {
       const t = eqDiaTotales(V.equipos);
-      if (dueno && V.equipos.length > 1) cuerpo += `<div class="eqd-tot">Ganancia de los equipos: <b>${f(t.ganancia)}</b>${t.sinCosto ? ` <small>(${t.sinCosto} sin costo cargado, no cuenta${t.sinCosto === 1 ? '' : 'n'})</small>` : ''}</div>`;
+      if (dueno && V.equipos.length > 1) cuerpo += `<div class="eqd-tot">Ganancia de los equipos: <b class="eqd-suma">${f(t.ganancia)}</b>${t.sinCosto ? ` <small>(${t.sinCosto} sin costo cargado, no cuenta${t.sinCosto === 1 ? '' : 'n'})</small>` : ''}</div>`;
     }
   }
 
   cont.innerHTML = `
     <button type="button" class="eqd-cab" onclick="eqDiaToggle()">
       <span>🧾 <b>Ventas del día</b> <small class="eqd-n">${V.cant}</small></span>
-      <span class="eqd-cab-der">${verTotal ? `<b>${f(V.total)}</b> ` : ''}${_eqDiaAbierto ? '▲' : '▼'}</span>
+      <span class="eqd-cab-der">${verTotal ? `<b class="eqd-suma">${f(V.total)}</b> ` : ''}${_eqDiaAbierto ? '▲' : '▼'}</span>
     </button>
     ${_eqDiaAbierto ? '' : `<div class="eqd-resumen">${resumen}</div>`}
     ${_eqDiaAbierto ? `

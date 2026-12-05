@@ -1020,8 +1020,12 @@ function renderMovimientos() {
       </div>`;
   }).join('');
 
-  // Resumen del día por método arriba de la lista (solo sin filtro activo)
-  if (!isFiltering) {
+  // Resumen del día por método arriba de la lista (solo sin filtro activo).
+  // Solo con permiso de ver la plata del día: antes lo veía cualquiera (y el
+  // modo mostrador), y "Efectivo $1.853.000" le decía al que cierra a ciegas
+  // cuánto tenía que haber en el cajón (Alan, 05/12: "¿esto lo ven los empleados?").
+  const verPlata = (typeof _cajaIsOwner !== 'undefined' && _cajaIsOwner) || typeof tpPuede !== 'function' || tpPuede('totales');
+  if (!isFiltering && verPlata) {
     const resumen = _renderMetodoResumen();
     if (resumen) list.insertAdjacentHTML('afterbegin', resumen);
   }
