@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Placa para redes con EL logo (marca/logo-techpoint.png), estilo retro.
+     Uso: reemplazar LOGO por data:image/png;base64,... del logo, FORMATO por
+     "v" (1080×1920, estados/historias) o "c" (1080×1080, publicación), y
+     poner --w/--h en <html>. Cambiar los textos del .bloque. Se usó el 06/12
+     para "Hoy abrimos 10 a 13 hs". -->
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Titan+One&family=Kaushan+Script&family=Inter:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root { --violeta: #3a1e4a; --amarillo: #f7c641; --rojo: #e14b3b; --lila: #8e6bb5; --crema: #fff4e0; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body { background: var(--crema); color: var(--violeta); font-family: 'Titan One', system-ui, sans-serif; position: relative; text-align: center; }
+/* Puntitos de trama, como las sombras del logo */
+body::before { content: ''; position: absolute; inset: 0; opacity: .22;
+  background-image: radial-gradient(var(--lila) 2px, transparent 2.4px); background-size: 26px 26px; }
+/* Rayos suaves detrás del logo */
+.sol { position: absolute; left: 50%; transform: translateX(-50%); border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(247,198,65,.30) 0deg 9deg, transparent 9deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 35%, transparent 70%); mask: radial-gradient(circle, #000 35%, transparent 70%); }
+.logo { position: absolute; left: 50%; transform: translateX(-50%); }
+.chip { display: inline-block; background: var(--rojo); color: #fff; font-family: 'Inter', sans-serif; font-weight: 800; letter-spacing: 4px;
+  border: 5px solid var(--violeta); border-radius: 999px; box-shadow: 6px 6px 0 var(--violeta); }
+.titulo, .horario { color: var(--amarillo); -webkit-text-stroke: var(--trazo) var(--violeta); paint-order: stroke fill;
+  text-shadow: var(--somb) var(--somb) 0 var(--violeta); line-height: 1; }
+.horario b { color: #fff; font-weight: 400; }
+.horario small { font-size: .45em; }
+.firma { font-family: 'Kaushan Script', cursive; color: var(--violeta); }
+.pie { position: absolute; left: 0; right: 0; font-family: 'Inter', sans-serif; font-weight: 800; letter-spacing: 4px; color: var(--violeta); opacity: .8; }
+
+/* ── Vertical 1080×1920 ── */
+.v { --trazo: 14px; --somb: 12px; }
+.v .sol { top: 10px; width: 1000px; height: 1000px; }
+.v .logo { top: 50px; width: 860px; }
+.v .bloque { position: absolute; left: 0; right: 0; top: 960px; }
+.v .chip { font-size: 34px; padding: 14px 34px; }
+.v .titulo { font-size: 122px; margin-top: 50px; white-space: nowrap; }
+.v .horario { font-size: 225px; margin-top: 30px; }
+.v .firma { font-size: 76px; margin-top: 50px; }
+.v .pie { bottom: 90px; font-size: 32px; }
+
+/* ── Cuadrada 1080×1080 ── */
+.c { --trazo: 10px; --somb: 9px; }
+.c .sol { top: -40px; width: 640px; height: 640px; }
+.c .logo { top: 0; width: 520px; }
+.c .bloque { position: absolute; left: 0; right: 0; top: 520px; }
+.c .chip { font-size: 24px; padding: 10px 26px; border-width: 4px; box-shadow: 5px 5px 0 var(--violeta); }
+.c .titulo { font-size: 96px; margin-top: 26px; }
+.c .horario { font-size: 158px; margin-top: 10px; }
+.c .firma { font-size: 50px; margin-top: 20px; }
+.c .pie { bottom: 40px; font-size: 22px; }
+</style></head>
+<body class="FORMATO">
+  <div class="sol"></div>
+  <img class="logo" src="LOGO" alt="TechPoint">
+  <div class="bloque">
+    <span class="chip">HORARIO ESPECIAL</span>
+    <div class="titulo">HOY ABRIMOS</div>
+    <div class="horario">10 <b>a</b> 13<small> HS</small></div>
+    <div class="firma">¡Te esperamos en el local!</div>
+  </div>
+  <div class="pie">@TECHPOINT.ARG</div>
+</body></html>

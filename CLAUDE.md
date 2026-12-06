@@ -44,6 +44,22 @@ usa la app en el mostrador, no un programador.
   `api/_cron-*.js` detrás de `api/cron.js?tarea=`, y `/api/accesorios` sale de
   `api/equipos.js`. Lo vigila `tests/test-vercel-funciones.js`.
 
+## El logo (marca/logo-techpoint.png)
+
+- **Cuando Alan dice "el logo", es SIEMPRE `marca/logo-techpoint.png`**: el
+  celular retro con gorra roja, zapatillas rojas y herramientas, "TECHPOINT"
+  en amarillo arriba y "Servicio técnico de celulares" en letra manuscrita.
+  PNG 750×750 con fondo transparente. Se usa tal cual, sin redibujarlo.
+  (Alan, 06/12: "siempre que te hable de logo, va a ser ese".)
+- Colores que lo acompañan: violeta `#3a1e4a`, amarillo `#f7c641`, rojo
+  `#e14b3b`, lila `#8e6bb5`, fondo crema `#fff4e0`. Letras: Titan One (los
+  títulos, amarillo con contorno y sombra violeta) y Kaushan Script (frases).
+- Las mascotas `marca/mascota-*.svg` (celular azul/blanco, estilo cartel
+  negro) son otra propuesta: no son "el logo".
+- Placas para redes (horarios, avisos): `marca/plantilla-horario.html`,
+  vertical 1080×1920 (`class="v"`) y cuadrada 1080×1080 (`class="c"`);
+  reemplazar `LOGO` por el PNG en base64 y sacar la captura con Playwright.
+
 ## Cosas que no son obvias
 
 - **Las reglas de Firebase NO viajan con el push.** Si cambiás
