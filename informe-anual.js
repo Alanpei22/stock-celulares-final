@@ -169,16 +169,21 @@ function informeAnualHtml(r, anterior) {
   const enCurso = r.hasta && r.hasta.slice(0, 4) === String(r.anio) && r.hasta < `${r.anio}-12-31`;
 
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe anual ${r.anio} · TechPoint</title>
-<link href="https://fonts.googleapis.com/css2?family=Titan+One&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Titan+One&display=swap" rel="stylesheet">
 <style>
 @page { margin: 12mm; }
 * { box-sizing: border-box; }
-body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #2a1b36; margin: 0 auto; max-width: 820px; padding: 18px; font-size: 12.5px; line-height: 1.45; }
+/* Letra del sistema para el texto: con una de Google, el PDF para Telegram
+   medía la página con una letra y la dibujaba con otra, y los títulos
+   quedaban solos al pie de la hoja. */
+body { font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; color: #2a1b36; margin: 0 auto; max-width: 820px; padding: 18px; font-size: 12.5px; line-height: 1.45; }
 .tapa { display: flex; align-items: center; gap: 18px; border-bottom: 4px solid #3a1e4a; padding-bottom: 12px; }
 .tapa img { width: 120px; }
 .tapa h1 { font-family: 'Titan One', sans-serif; font-weight: 400; font-size: 34px; margin: 0; color: #f7c641; -webkit-text-stroke: 5px #3a1e4a; paint-order: stroke fill; text-shadow: 3px 3px 0 #3a1e4a; }
 .tapa p { margin: 4px 0 0; color: #6b5a78; }
 .btns { margin: 12px 0; display: flex; gap: 8px; }
+.btns { flex-wrap: wrap; }
+.btns button:disabled { opacity: .7; cursor: default; }
 .btns button { font: inherit; font-weight: 700; padding: 8px 16px; border-radius: 10px; border: 2px solid #3a1e4a; background: #f7c641; color: #3a1e4a; cursor: pointer; }
 .hero { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
 .card { border: 1.5px solid #e6dcef; border-radius: 12px; padding: 10px 12px; }
@@ -197,15 +202,18 @@ td { padding: 4px 6px; border-bottom: 1px solid #f3eef7; vertical-align: middle;
 ul.concl { margin: 0; padding-left: 18px; } ul.concl li { margin: 4px 0; }
 .nota { font-size: 10.5px; color: #8a7b96; margin: 6px 0; }
 .pie { margin-top: 24px; padding-top: 10px; border-top: 1px dashed #d8cce3; text-align: center; font-size: 10px; color: #8a7b96; }
+.sec { break-inside: avoid; page-break-inside: avoid; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 @media print { .btns { display: none; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 @media (max-width: 640px) { .hero { grid-template-columns: 1fr 1fr; } .dos { grid-template-columns: 1fr; } }
 </style></head><body>
+<main id="ia-doc">
 <div class="tapa"><img src="${logo}" alt=""><div>
   <h1>Informe anual ${r.anio}</h1>
   <p>${r.desde ? `Del ${fecha(r.desde)} al ${fecha(r.hasta)}${enCurso ? ' · <b>año en curso</b>' : ''}` : 'Sin movimientos'} · Calculado el ${new Date(r.calculado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
 </div></div>
-<div class="btns"><button onclick="window.print()">🖨️ Imprimir / guardar PDF</button></div>
+<div class="btns"><button onclick="window.print()">🖨️ Imprimir / guardar PDF</button>
+  <button id="ia-tg" onclick="if (window.opener && window.opener.informeAnualTelegram) window.opener.informeAnualTelegram(window, ${r.anio}); else alert('Abrí el informe desde la caja para mandarlo a Telegram.')">📲 Mandar PDF a Telegram</button></div>
 
 <div class="hero">
   <div class="card"><small>Vendido</small><b class="pos">${$(r.ingresos)}</b><span>${r.n.toLocaleString('es-AR')} ventas · promedio ${$(r.n ? r.ingresos / r.n : 0)}</span></div>
@@ -215,17 +223,17 @@ ul.concl { margin: 0; padding-left: 18px; } ul.concl li { margin: 4px 0; }
 </div>
 ${r.retiros ? `<p class="nota">Retiros del dueño en el año: <b>${$(r.retiros)}</b> (no son gastos: es plata del resultado que te llevaste).</p>` : ''}
 
-<h2>💡 Conclusiones</h2>
-<ul class="concl">${concl.map(c => `<li>${c}</li>`).join('')}</ul>
+<div class="sec"><h2>💡 Conclusiones</h2>
+<ul class="concl">${concl.map(c => `<li>${c}</li>`).join('')}</ul></div>
 
-<h2>📆 Mes por mes</h2>
+<div class="sec"><h2>📆 Mes por mes</h2>
 ${tabla(['Mes', 'Vendido', '', 'Ventas', 'Gastos', 'Resultado', 'Ganancia'], r.meses.map((m, i) => m.n || m.gas ? `<tr><td>${IA_MESES[i]}</td><td class="num">${$(m.ing)}</td><td style="width:26%">${barra(m.ing, maxMes, '#f7c641')}</td><td class="num">${m.n}</td><td class="num">${$(m.gas)}</td><td class="num ${m.ing - m.gas >= 0 ? 'pos' : 'neg'}">${$(m.ing - m.gas)}</td><td class="num">${$(m.gan)}</td></tr>` : '').filter(Boolean))}
-<p class="nota">Los montos son en pesos de cada mes, sin ajustar por inflación: parte de la suba de mes a mes es inflación.</p>
+<p class="nota">Los montos son en pesos de cada mes, sin ajustar por inflación: parte de la suba de mes a mes es inflación.</p></div>
 
-<h2>🧾 Por rubro</h2>
-${tabla(['Rubro', 'Vendido', '% del total', 'Ventas', 'Ganancia'], rubros.map(([k, t]) => `<tr><td>${t}</td><td class="num">${$(r.rubros[k].total)}</td><td class="num">${pct(r.rubros[k].total, r.ingresos)}</td><td class="num">${r.rubros[k].n.toLocaleString('es-AR')}</td><td class="num">${$(r.rubros[k].gan)}</td></tr>`))}
+<div class="sec"><h2>🧾 Por rubro</h2>
+${tabla(['Rubro', 'Vendido', '% del total', 'Ventas', 'Ganancia'], rubros.map(([k, t]) => `<tr><td>${t}</td><td class="num">${$(r.rubros[k].total)}</td><td class="num">${pct(r.rubros[k].total, r.ingresos)}</td><td class="num">${r.rubros[k].n.toLocaleString('es-AR')}</td><td class="num">${$(r.rubros[k].gan)}</td></tr>`))}</div>
 
-<div class="dos">
+<div class="dos sec">
 <div><h2>💳 Formas de pago</h2>
 ${tabla(['Forma', 'Total', '%'], metodos.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${$(v)}</td><td class="num">${pct(v, totMet)}</td></tr>`))}</div>
 <div><h2>💸 En qué se gastó</h2>
@@ -233,14 +241,14 @@ ${tabla(['Categoría', 'Total', '%'], gastos.slice(0, 10).map(([k, v]) => `<tr><
 ${gastos.length > 10 ? `<p class="nota">Y ${gastos.length - 10} categorías más.</p>` : ''}</div>
 </div>
 
-<h2>🏆 Lo más vendido</h2>
-${r.productos.length ? tabla(['Producto / equipo', 'Unidades', 'Vendido'], r.productos.map(p => `<tr><td>${esc(p.nombre)}</td><td class="num">${p.n}</td><td class="num">${$(p.total)}</td></tr>`)) : '<p class="nota">Sin productos con detalle en las ventas.</p>'}
+<div class="sec"><h2>🏆 Lo más vendido</h2>
+${r.productos.length ? tabla(['Producto / equipo', 'Unidades', 'Vendido'], r.productos.map(p => `<tr><td>${esc(p.nombre)}</td><td class="num">${p.n}</td><td class="num">${$(p.total)}</td></tr>`)) : '<p class="nota">Sin productos con detalle en las ventas.</p>'}</div>
 
-${r.vendedores.length ? `<h2>🧑‍💼 Vendedores</h2>
+${r.vendedores.length ? `<div class="sec"><h2>🧑‍💼 Vendedores</h2>
 ${tabla(['Quién', 'Vendido', 'Ventas', 'Ganancia'], r.vendedores.map(v => `<tr><td>${esc(v.nombre)}</td><td class="num">${$(v.total)}</td><td class="num">${v.n}</td><td class="num">${$(v.gan)}</td></tr>`))}
-<p class="nota">Quién vendió se anota desde el 27/11: lo de antes no tiene vendedor.</p>` : ''}
+<p class="nota">Quién vendió se anota desde el 27/11: lo de antes no tiene vendedor.</p></div>` : ''}
 
-<div class="dos">
+<div class="dos sec">
 <div><h2>📅 Días de la semana</h2>
 ${tabla(['Día', 'Promedio por día', ''], diasOrden.filter(i => r.dias[i].fechas).map(i => { const p = r.dias[i].total / r.dias[i].fechas; return `<tr><td>${IA_DIAS[i]}</td><td class="num">${$(p)}</td><td style="width:40%">${barra(p, maxDia, '#8e6bb5')}</td></tr>`; }))}</div>
 <div><h2>🕐 Horarios</h2>
@@ -248,6 +256,7 @@ ${tabla(['Hora', 'Ventas', ''], horas.map(h => `<tr><td>${h.i}–${h.i + 1} hs</
 </div>
 
 <div class="pie">TechPoint · Informe anual ${r.anio} · sale de la caja de la app · documento interno</div>
+</main>
 </body></html>`;
 }
 
@@ -330,5 +339,82 @@ async function informeAnualGenerar(recalcular) {
   } catch (e) {
     console.error('informe anual:', e);
     aviso('❌ No se pudo leer la caja (¿sin señal?). Cerrá esta ventana y probá de nuevo.');
+  }
+}
+
+// ── 📲 El informe en PDF, por Telegram ─────────────────────────
+// Alan (06/12): "¿podés poner para que mande un archivo PDF por Telegram?".
+// El PDF se arma en el navegador con html2pdf (vendor/, se carga recién al
+// tocar el botón: pesa ~900 KB) a partir de la misma página del informe, y
+// se manda por /api/telegram-notify al chat del dueño (el mismo de los
+// avisos). Lo hace esta pantalla (la de la caja) porque acá está la sesión.
+const IA_H2P = '/vendor/html2pdf.bundle.min.js';
+function _iaCargarH2P(win) {
+  if (win.html2pdf) return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const sc = win.document.createElement('script');
+    sc.src = location.origin + IA_H2P;
+    sc.onload = () => ok(); sc.onerror = () => mal(new Error('no cargó el armador de PDF (¿sin señal?)'));
+    win.document.head.appendChild(sc);
+  });
+}
+// Las páginas las arma esta función, no html2pdf: html2pdf decidía bien
+// dónde cortar pero después rebanaba la "foto" de la página corrida, y los
+// títulos quedaban solos al pie de la hoja con su tabla en la siguiente. Acá
+// cada sección entra entera en una hoja A4 (si no entra, empieza hoja nueva)
+// y a html2pdf se le pasa una hoja por vez: no tiene nada que cortar.
+const IA_HOJA = { w: 733, h: 1040 };   // A4 menos los márgenes (8/8/10 mm), en px de pantalla
+async function _iaPdfPorPaginas(win, nombre) {
+  const doc = win.document, main = doc.getElementById('ia-doc') || doc.body;
+  const caja = doc.createElement('div');
+  caja.style.cssText = `position:absolute;left:-10000px;top:0;width:${IA_HOJA.w}px`;
+  doc.body.appendChild(caja);
+  const hojas = [];
+  const nueva = () => { const h = doc.createElement('div'); h.style.cssText = `width:${IA_HOJA.w}px;display:flow-root`; caja.appendChild(h); hojas.push(h); return h; };
+  let hoja = nueva();
+  try {
+    for (const b of [...main.children].filter(el => !el.classList.contains('btns'))) {
+      const c = b.cloneNode(true);
+      hoja.appendChild(c);
+      if (hoja.getBoundingClientRect().height > IA_HOJA.h && hoja.children.length > 1) { hoja.removeChild(c); hoja = nueva(); hoja.appendChild(c); }
+    }
+    // Las opciones se crean DENTRO de la ventana del informe (con su JSON):
+    // html2pdf corre allá y una lista armada en esta ventana no le parece una
+    // lista ("Invalid margin array").
+    const opts = win.JSON.parse(JSON.stringify({
+      margin: [8, 8, 10, 8], filename: nombre,
+      image: { type: 'jpeg', quality: 0.85 },
+      html2canvas: { scale: 1.6, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    }));
+    let wk = win.html2pdf().set(opts).from(hojas[0]).toPdf();
+    hojas.slice(1).forEach(h => { wk = wk.get('pdf').then(pdf => { pdf.addPage(); }).from(h).toContainer().toCanvas().toPdf(); });
+    return await wk.outputPdf('datauristring');
+  } finally { caja.remove(); }
+}
+
+async function informeAnualTelegram(win, anio) {
+  const btn = win && win.document && win.document.getElementById('ia-tg');
+  if (!btn || btn.disabled) return;
+  const est = t => { btn.textContent = t; };
+  btn.disabled = true;
+  try {
+    est('⏳ Armando el PDF…');
+    await _iaCargarH2P(win);
+    const nombre = `informe-anual-${anio}-techpoint.pdf`;
+    const uri = await _iaPdfPorPaginas(win, nombre);
+    const b64 = String(uri).split(',')[1] || '';
+    if (!b64) throw new Error('no se pudo armar el PDF');
+    if (b64.length > 4200000) throw new Error('el PDF quedó muy pesado');
+    est('⏳ Mandando a Telegram…');
+    const res = await apiFetch('/api/telegram-notify', { method: 'POST',
+      body: JSON.stringify({ documento: b64, nombre, caption: `📅 <b>Informe anual ${anio}</b> · TechPoint` }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.ok) throw new Error(j.error || (j.skipped ? 'Telegram no está configurado' : 'HTTP ' + res.status));
+    est('✅ Mandado a Telegram');
+  } catch (e) {
+    console.error('informe anual → telegram:', e);
+    est('❌ No se pudo: ' + (e.message || 'error') + ' · tocá para reintentar');
+    btn.disabled = false;
   }
 }

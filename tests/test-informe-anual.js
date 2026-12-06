@@ -63,5 +63,46 @@ ok(/label: 'Informe anual'[\s\S]{0,200}hide: !isOwner/.test(leer('caja.js')) && 
 ok(/localStorage\.setItem\(IA_LS\(anio\)/.test(ia) && !/collection\('config'\)/.test(ia), 'el resumen queda en esta compu, no en Firestore (config lo leen los empleados)');
 ok(/const w = window\.open\('', '_blank'\);[\s\S]{0,1500}await db\.collection/.test(ia), 'la ventana se abre en el toque, antes de leer (si no, Chrome la bloquea)');
 
-console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
-process.exit(fails ? 1 : 0);
+console.log('\n6) 📲 Mandar el PDF por Telegram');
+ok(/id="ia-tg"/.test(h) && /window\.opener\.informeAnualTelegram\(window, 2025\)/.test(h), 'el informe tiene el botón "📲 Mandar PDF a Telegram"');
+ok(/const IA_H2P = '\/vendor\/html2pdf\.bundle\.min\.js'/.test(ia) && fs.existsSync(DIR + 'vendor/html2pdf.bundle.min.js') && fs.existsSync(DIR + 'vendor/html2pdf.LICENSE'),
+   'el armador de PDF está en vendor/ (no depende de otro sitio) y se carga recién al tocar');
+ok(/hojas\.slice\(1\)\.forEach\(h => \{ wk = wk\.get\('pdf'\)\.then\(pdf => \{ pdf\.addPage\(\); \}\)/.test(ia) && /win\.JSON\.parse\(JSON\.stringify\(/.test(ia),
+   'las hojas las arma la app (una sección nunca queda partida) y las opciones se crean en la ventana del informe');
+ok(/apiFetch\('\/api\/telegram-notify'[\s\S]{0,200}documento: b64/.test(ia), 'lo manda por /api/telegram-notify (sin funciones nuevas en Vercel)');
+
+// El servidor, con la sesión y Telegram de mentira
+const os = require('os');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-'));
+fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+fs.copyFileSync(DIR + 'api/telegram-notify.js', path.join(tmp, 'telegram-notify.js'));
+fs.writeFileSync(path.join(tmp, '_auth.js'), `export const S = { uid: 'dueno' };
+export async function verificarSesion() { return { ok: !!S.uid, uid: S.uid }; }
+export function esDuenoUid(u) { return u === 'dueno'; }
+export async function exigirSesion() { return true; }`);
+(async () => {
+  process.env.TELEGRAM_BOT_TOKEN = 'TOKEN'; process.env.TELEGRAM_CHAT_ID = '123';
+  const LLAMADAS = [];
+  global.fetch = async (url, o) => { LLAMADAS.push({ url, body: o.body }); return { json: async () => ({ ok: true }) }; };
+  const { default: handler } = await import(path.join(tmp, 'telegram-notify.js'));
+  const auth = await import(path.join(tmp, '_auth.js'));
+  const pedir = async body => { const r = { code: 0, j: null }; await handler({ method: 'POST', body, headers: {} }, { status(c) { r.code = c; return this; }, json(j) { r.j = j; return this; } }); return r; };
+  const pdf = Buffer.from('%PDF-1.3 de prueba').toString('base64');
+  let r = await pedir({ documento: pdf, nombre: 'informe anual 2026.pdf', caption: '📅 <b>Informe</b>' });
+  const fd = LLAMADAS[0] && LLAMADAS[0].body;
+  ok(r.code === 200 && r.j.ok && /sendDocument$/.test(LLAMADAS[0].url) && fd.get('chat_id') === '123' && fd.get('document').name === 'informe-anual-2026.pdf' && fd.get('parse_mode') === 'HTML',
+     'el dueño: va a Telegram como documento, al chat de siempre', r);
+  auth.S.uid = 'empleado1';
+  r = await pedir({ documento: pdf });
+  ok(r.code === 403 && LLAMADAS.length === 1, 'un empleado no puede mandar archivos');
+  auth.S.uid = 'dueno';
+  r = await pedir({ documento: Buffer.from('<html>no soy un pdf').toString('base64') });
+  ok(r.code === 400 && /no es un PDF/.test(r.j.error), 'si no es un PDF, no se manda');
+  r = await pedir({ documento: Buffer.alloc(3300000, 37).toString('base64') });
+  ok(r.code === 413, 'uno demasiado pesado se frena (Vercel corta a los 4,5 MB)');
+  r = await pedir({ text: 'hola' });
+  ok(r.code === 200 && /sendMessage$/.test(LLAMADAS[LLAMADAS.length - 1].url), 'los avisos de texto de siempre siguen igual');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
+  process.exit(fails ? 1 : 0);
+})();

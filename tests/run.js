@@ -29,7 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
-  'test-informe-anual.js': '📅 Informe anual del dueño desde la caja: mes por mes, rubros, pagos, gastos, lo más vendido, vendedores, días y horas, conclusiones; guardado en la compu (no en Firestore)',
+  'test-informe-anual.js': '📅 Informe anual del dueño desde la caja (mes por mes, rubros, pagos, gastos, lo más vendido, vendedores, días y horas, conclusiones), guardado en la compu; y 📲 en PDF por Telegram (solo el dueño)',
   'test-imei-equipo.js': '📱 Con el IMEI tipeado o pegado (no solo escaneado) dice qué equipo es, completa marca/modelo y avisa si lo cargado es otro (canje: IMEI ajeno o piezas cambiadas)',
   'test-movimientos-protegidos.js': '🔒 Sin el permiso "Ver los movimientos", la caja no muestra la lista: queda el "¿Ya está anotado?", lo que anotó cada uno y el PIN del dueño',
   'test-rep-fotos.js': '📷 Reparaciones: varias fotos del equipo, desde la compu o con el QR del celu (como en el stock)',
