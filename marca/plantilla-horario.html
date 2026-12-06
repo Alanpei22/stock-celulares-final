@@ -28,16 +28,19 @@ body::before { content: ''; position: absolute; inset: 0; opacity: .22;
 .firma { font-family: 'Kaushan Script', cursive; color: var(--violeta); }
 .pie { position: absolute; left: 0; right: 0; font-family: 'Inter', sans-serif; font-weight: 800; letter-spacing: 4px; color: var(--violeta); opacity: .8; }
 
-/* ── Vertical 1080×1920 ── */
+/* ── Vertical 1080×1920 (estado de WhatsApp / historia) ──
+   WhatsApp tapa arriba ~250px (barrita, nombre, hora) y abajo ~280px
+   ("Responder"): todo lo importante va entre 250 y 1620 (Alan, 06/12:
+   "fijate que esté hecho como para historia de WhatsApp"). */
 .v { --trazo: 14px; --somb: 12px; }
-.v .sol { top: 10px; width: 1000px; height: 1000px; }
-.v .logo { top: 50px; width: 860px; }
-.v .bloque { position: absolute; left: 0; right: 0; top: 960px; }
+.v .sol { top: 180px; width: 860px; height: 860px; }
+.v .logo { top: 255px; width: 660px; }
+.v .bloque { position: absolute; left: 0; right: 0; top: 930px; }
 .v .chip { font-size: 34px; padding: 14px 34px; }
-.v .titulo { font-size: 122px; margin-top: 50px; white-space: nowrap; }
-.v .horario { font-size: 225px; margin-top: 30px; }
-.v .firma { font-size: 76px; margin-top: 50px; }
-.v .pie { bottom: 90px; font-size: 32px; }
+.v .titulo { font-size: 122px; margin-top: 36px; white-space: nowrap; }
+.v .horario { font-size: 205px; margin-top: 22px; }
+.v .firma { font-size: 70px; margin-top: 34px; }
+.v .pie { bottom: 300px; font-size: 32px; }
 
 /* ── Cuadrada 1080×1080 ── */
 .c { --trazo: 10px; --somb: 9px; }

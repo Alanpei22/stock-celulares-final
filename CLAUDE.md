@@ -59,6 +59,8 @@ usa la app en el mostrador, no un programador.
 - Placas para redes (horarios, avisos): `marca/plantilla-horario.html`,
   vertical 1080×1920 (`class="v"`) y cuadrada 1080×1080 (`class="c"`);
   reemplazar `LOGO` por el PNG en base64 y sacar la captura con Playwright.
+  La vertical es para el **estado de WhatsApp**: arriba (~250px) y abajo
+  (~280px) WhatsApp pone el nombre y el "Responder", ahí no va nada importante.
 
 ## Cosas que no son obvias
 
