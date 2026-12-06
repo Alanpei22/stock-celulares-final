@@ -1255,7 +1255,9 @@ function _renderGlobalSearch() {
       if (has(t)) results.reparaciones.push(r);
     });
   }
-  if (typeof MOVIMIENTOS !== 'undefined') {
+  // 🔒 Sin permiso de ver los movimientos, la búsqueda no los muestra (para
+  // eso está el "¿Ya está anotado?" de la caja)
+  if (typeof MOVIMIENTOS !== 'undefined' && (typeof cajaVerMovimientos !== 'function' || cajaVerMovimientos())) {
     MOVIMIENTOS.forEach(m => {
       const t = [m.descripcion, m.categoria, m.metodoPago, m.vendedor, m.itemNombre, m.monto].join(' ');
       if (has(t)) results.movimientos.push(m);

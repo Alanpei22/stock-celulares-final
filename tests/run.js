@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-movimientos-protegidos.js': '🔒 Sin el permiso "Ver los movimientos", la caja no muestra la lista: queda el "¿Ya está anotado?", lo que anotó cada uno y el PIN del dueño',
   'test-rep-fotos.js': '📷 Reparaciones: varias fotos del equipo, desde la compu o con el QR del celu (como en el stock)',
   'test-vender-equipo-lista.js': '📱 Caja → Vender equipo: la lista carga los equipos al abrirse (antes salía vacía) y muestra todos, con foto',
   'test-pagos-varios.js': '💳 Venta de equipo con varias formas de pago (y canje): la principal se lleva lo que falta y todos los totales leen cada parte',

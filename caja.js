@@ -945,11 +945,92 @@ function _renderMetodoResumen() {
     : '') + `</div>`;
 }
 
+// ── 🔒 Movimientos protegidos (Alan, 06/12) ─────────────────
+// Sin el permiso "Ver los movimientos de la caja" no se ve la lista. Para
+// lo que sí hace falta en el mostrador ("¿anotaste la funda de recién?"):
+//  · ¿Ya está anotado? → se busca algo puntual (producto, cliente, N° de
+//    reparación o monto) y dice si está, sin mostrar el resto;
+//  · lo que anotó esa misma persona hoy (para revisar o corregir lo suyo);
+//  · 🔑 el PIN del dueño muestra todo (como el resto del modo dueño).
+function cajaVerMovimientos() {
+  return (typeof _cajaIsOwner !== 'undefined' && _cajaIsOwner) || typeof tpPuede !== 'function' || tpPuede('movimientos');
+}
+function _movbNorm(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+// ¿Este movimiento es lo que se busca? Texto: en la descripción, los
+// productos, el cliente, la categoría o el N° de reparación. Número (3 cifras
+// o más): el monto, con o sin puntos.
+function movbCoincide(m, q) {
+  const t = _movbNorm(q).trim();
+  if (!t) return false;
+  const soloNum = t.replace(/[.\s$]/g, '');
+  if (/^\d+$/.test(soloNum)) {
+    if (soloNum.length < 3) return false;
+    const montos = [m.monto, m.monto2, ...(Array.isArray(m.pagos) ? m.pagos.map(p => p.monto) : [])].map(x => String(Math.round(Number(x) || 0)));
+    if (montos.includes(soloNum)) return true;
+    return String(m.repairNOrden || '') === soloNum;
+  }
+  if (t.length < 2) return false;
+  const texto = _movbNorm([m.descripcion, m.categoria, m.clienteNombre, m.itemNombre, m.repairNOrden ? 'N°' + m.repairNOrden : '',
+    ...(Array.isArray(m.items) ? m.items.map(i => i && i.nombre) : [])].filter(Boolean).join(' '));
+  return t.split(/\s+/).every(w => texto.includes(w));
+}
+function _movbFila(m) {
+  const hora = typeof m.createdAt === 'string'
+    ? new Date(m.createdAt).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit' }) : '';
+  const signo = m.tipo === 'ingreso' ? '+' : '−';
+  return `<div class="movb-fila" onclick="openMovForm('${esc(m.id)}')">
+      <span><b>${esc((Array.isArray(m.items) && m.items.length ? m.items.map(i => i && i.nombre).filter(Boolean).join(', ') : '') || m.descripcion || m.categoria || '—')}</b><small>${[hora, m.metodoPago].filter(Boolean).map(esc).join(' · ')}</small></span>
+      <b class="mov-${esc(m.tipo)}">${signo}${fmt(m.monto)}</b></div>`;
+}
+function movbBuscar() {
+  const q = document.getElementById('movb-q')?.value || '';
+  const box = document.getElementById('movb-res');
+  if (!box) return;
+  if (!q.trim()) { box.innerHTML = ''; return; }
+  const hay = MOVIMIENTOS.filter(m => movbCoincide(m, q));
+  const soloNum = q.replace(/[.\s$]/g, '');
+  if (!hay.length) {
+    box.innerHTML = (/^\d+$/.test(soloNum) && soloNum.length < 3) || (!/^\d+$/.test(soloNum) && q.trim().length < 2)
+      ? '<p class="movb-aviso">Escribí un poco más…</p>'
+      : `<p class="movb-no">❌ Hoy no hay nada anotado con «${esc(q.trim())}». Si se cobró, anotalo con <b>＋</b>.</p>`;
+    return;
+  }
+  // Pocos resultados: es para confirmar uno, no para recorrer la caja
+  box.innerHTML = `<p class="movb-si">✅ Sí, está anotado${hay.length > 1 ? ` (${hay.length})` : ''}:</p>`
+    + hay.slice(-5).map(_movbFila).join('')
+    + (hay.length > 5 ? '<p class="movb-aviso">Hay más: buscá con más detalle.</p>' : '');
+}
+function _renderMovsBloqueados(list, empty, searchWrap) {
+  if (searchWrap) searchWrap.style.display = 'none';
+  if (empty) empty.style.display = 'none';
+  const yo = (typeof tpUsuario === 'function' && tpUsuario()) || null;
+  const mios = yo ? MOVIMIENTOS.filter(m => m.cargadoPorUid === yo.uid).sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) : [];
+  const misHtml = mios.length ? `<details class="movb-mios"${document.querySelector('.movb-mios[open]') ? ' open' : ''}><summary>Lo que anotaste vos hoy (${mios.length})</summary>${mios.slice(-15).map(_movbFila).join('')}</details>` : '';
+  // Si ya está en pantalla (entró una venta mientras se escribe), no se toca
+  // el buscador: se pierde el cursor y lo escrito
+  const ya = document.getElementById('movb-q');
+  if (ya && list.contains(ya)) {
+    const w = document.getElementById('movb-mios-wrap'); if (w) w.innerHTML = misHtml;
+    movbBuscar();
+    return;
+  }
+  const q = '';
+  list.innerHTML = `<div class="movb-card">
+      <div class="movb-tit">🔒 Movimientos del día</div>
+      <p class="movb-sub">La lista la ve el dueño. ¿Querés saber si algo ya está anotado? Buscalo:</p>
+      <input id="movb-q" class="fi" type="search" autocomplete="off" placeholder="Producto, cliente, N° o monto" value="${esc(q)}" oninput="movbBuscar()">
+      <div id="movb-res"></div>
+      <div id="movb-mios-wrap">${misHtml}</div>
+      <button type="button" class="btn-secondary movb-pin" onclick="openCajaOwnerPin()">🔑 Ver todo con el PIN del dueño</button>
+    </div>`;
+}
+
 function renderMovimientos() {
   const list  = document.getElementById('caja-list');
   const empty = document.getElementById('caja-empty');
   const searchWrap = document.getElementById('mov-search-wrap');
   if (!list) return;
+  if (!cajaVerMovimientos()) { _renderMovsBloqueados(list, empty, searchWrap); return; }
 
   // Init search lazy
   _initMovSearch();

@@ -163,6 +163,10 @@ function renderEquiposDia() {
   // La plata del día: el empleado sin ese permiso ve cuántos y cuáles, no las
   // sumas (igual que el resto de los totales)
   const verTotal = dueno || typeof tpPuede !== 'function' || tpPuede('totales');
+  // Las listas de cada pestaña son los movimientos: sin permiso de verlos,
+  // solo cuánto de cada cosa (Alan, 06/12)
+  const verListas = typeof cajaVerMovimientos !== 'function' || cajaVerMovimientos();
+  if (!verListas) _eqDiaAbierto = false;
   const totTab = k => k === 'equipos' ? eqDiaTotales(V.equipos).total : V[k].reduce((s, x) => s + x.precio, 0);
   const tabs = EQD_TABS.filter(([k]) => k === 'vend' ? V.vend.length : V[k].length);
   const tab = tabs.some(([k]) => k === _eqDiaTab) ? _eqDiaTab : tabs[0][0];
@@ -170,7 +174,7 @@ function renderEquiposDia() {
 
   // Arriba: cuánto de cada cosa (tocar una abre su pestaña)
   const resumen = tabs.filter(([k]) => k !== 'vend').map(t =>
-    `<button type="button" class="eqd-res${_eqDiaAbierto && tab === t[0] ? ' on' : ''}" onclick="event.stopPropagation();eqDiaVer('${t[0]}')">${cuenta(t)}${verTotal ? ` <b class="eqd-suma">${f(totTab(t[0]))}</b>` : ''}</button>`).join('');
+    `<button type="button" class="eqd-res${_eqDiaAbierto && tab === t[0] ? ' on' : ''}"${verListas ? ` onclick="event.stopPropagation();eqDiaVer('${t[0]}')"` : ' disabled'}>${cuenta(t)}${verTotal ? ` <b class="eqd-suma">${f(totTab(t[0]))}</b>` : ''}</button>`).join('');
 
   const filaHtml = (x, eq) => `
     <div class="eqd-fila">
@@ -206,9 +210,9 @@ function renderEquiposDia() {
   }
 
   cont.innerHTML = `
-    <button type="button" class="eqd-cab" onclick="eqDiaToggle()">
+    <button type="button" class="eqd-cab"${verListas ? ' onclick="eqDiaToggle()"' : ''}>
       <span>🧾 <b>Ventas del día</b> <small class="eqd-n">${V.cant}</small></span>
-      <span class="eqd-cab-der">${verTotal ? `<b class="eqd-suma">${f(V.total)}</b> ` : ''}${_eqDiaAbierto ? '▲' : '▼'}</span>
+      <span class="eqd-cab-der">${verTotal ? `<b class="eqd-suma">${f(V.total)}</b> ` : ''}${verListas ? (_eqDiaAbierto ? '▲' : '▼') : ''}</span>
     </button>
     ${_eqDiaAbierto ? '' : `<div class="eqd-resumen">${resumen}</div>`}
     ${_eqDiaAbierto ? `
@@ -241,6 +245,7 @@ function _eqDiaEstilos() {
   .eqd-n { display: inline-block; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--bg1, rgba(128,128,128,.15)); font-size: 12px; font-weight: 700; text-align: center; }
   .eqd-resumen { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 12px; }
   .eqd-res { flex: none; border: 1px solid var(--border, rgba(128,128,128,.3)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .eqd-res:disabled { cursor: default; opacity: 1; color: inherit; }
   .eqd-res.on { border-color: #C8965A; background: rgba(200,150,90,.12); }
   .eqd-tabs { display: grid; gap: 2px; padding: 6px 8px 0; border-top: 1px solid var(--border, rgba(128,128,128,.3)); }
   .eqd-tab { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; border: 0; background: transparent; color: inherit; opacity: .6; padding: 6px 2px 7px; border-bottom: 2px solid transparent; font: inherit; font-size: 15px; cursor: pointer; }

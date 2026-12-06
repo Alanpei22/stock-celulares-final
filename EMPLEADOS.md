@@ -25,15 +25,20 @@ también las reglas de Firebase, no solo la pantalla.
 | Ingresar equipos al stock (uno o por lote) | Ver apertura, ingresos, egresos, desglose |
 | Cargar ventas y gastos en la caja | Abrir el reporte del día ni el cierre |
 | Cargar productos al inventario | Hacer el arqueo ni el cierre de turno |
-| Ver la lista de movimientos del día | Ver otros días |
+| Buscar si algo ya está anotado (🔒 «¿Ya está anotado?») | Ver otros días |
+| Ver y corregir lo que anotó él mismo | Ver la lista de movimientos del día (permiso aparte) |
 | Hacer el chequeo de caja obligatorio | Ver cuánto tenía que haber (cuenta a ciegas) |
 | | Configurar o saltear el chequeo |
 | Corregir un movimiento que cargó mal | **Borrar** movimientos, equipos o reparaciones |
 | | Ver el Dashboard, Estadísticas ni Configuración |
 | | Entrar en modo dueño (ver costos y ganancias) |
 
-La lista de movimientos del día **sí** se ve: es lo que evita cargar dos veces
-la misma venta. Los totales, no.
+Desde el 06/12 la lista de movimientos del día **no** se ve sin el permiso
+«Ver los movimientos de la caja» (👥 Empleados → 🔐). Para no cargar dos veces
+la misma venta queda el buscador «¿Ya está anotado?» (producto, cliente, N° de
+reparación o monto: dice si está, sin mostrar el resto), lo que anotó cada uno
+y el botón 🔑 para ver todo con el PIN del dueño. Es de pantalla: la cuenta
+igual lee la caja (la necesita para cobrar y cerrar).
 
 ## Agregar un empleado — desde la app
 

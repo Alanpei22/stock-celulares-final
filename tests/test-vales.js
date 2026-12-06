@@ -202,7 +202,7 @@ const mañana = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retur
      'y el canje de la app toca solo esos tres campos (si no, las reglas lo rechazarían)', canje);
   ok(/onclick="openTanda\(\)"/.test(h) && /class="hdr-btn req-vales" onclick="openTanda\(\)"/.test(h) && /class="v-item-btn req-vales" onclick="anular/.test(vj), 'pantalla: ＋ y "Anular" escondidos sin el permiso');
   ok(/function openTanda\(\) \{\s*\/\/[^\n]*\n\s*if \(typeof tpFrenar === 'function' && tpFrenar\('vales'/.test(vj) && /async function anular\(codigo\) \{\s*if \(typeof tpFrenar === 'function' && tpFrenar\('vales'/.test(vj), 'y si igual lo intenta, avisa que no tiene permiso');
-  ok(/k: 'vales'[^\n]*def: false/.test(leer('roles.js')) && /'borrar', 'vales'\]/.test(leer('api/usuarios.js')) && /\.req-vales \{ display: none/.test(css),
+  ok(/k: 'vales'[^\n]*def: false/.test(leer('roles.js')) && /'borrar', 'vales'[,\]]/.test(leer('api/usuarios.js')) && /\.req-vales \{ display: none/.test(css),
      'el permiso está en la lista de 👥 Empleados (apagado de entrada) y en el servidor');
 
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
