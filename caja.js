@@ -1178,6 +1178,8 @@ function toggleCajaMenu() {
         onClick: () => (typeof cvAbrirComisiones === 'function') && cvAbrirComisiones() },
       { icon: '📊', label: 'Historial / Stats', hide: !isOwner, onClick: openCajaHistorial },
       { icon: '📄', label: 'Reporte financiero', sub: 'Exportar a PDF por período', hide: !isOwner, onClick: () => (typeof openFinanzasReport === 'function') && openFinanzasReport() },
+      // Alan (06/12): el año entero, mes por mes, rubros, vendedores, días y horas (informe-anual.js)
+      { icon: '📅', label: 'Informe anual', sub: 'El año del negocio: mes por mes, rubros, lo más vendido', hide: !isOwner, onClick: () => (typeof informeAnualAbrir === 'function') && informeAnualAbrir() },
       // 📥 La caja vieja de las planillas de Drive (importar-historial.js)
       { icon: '📥', label: 'Importar historial', sub: 'La caja de las planillas de Drive (2025…)', hide: !(isOwner || (typeof tpEsDueno === 'function' && tpEsDueno())), onClick: () => (typeof impAbrir === 'function') && impAbrir() },
       { icon: '📈', label: 'Equipos vendidos por mes', sub: 'Los últimos meses juntos: si venís para arriba o para abajo', hide: !isOwner,
