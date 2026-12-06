@@ -76,6 +76,9 @@ const esc = leer('escaner.js');
 ok(/'ve-imei':\s*\{ marca: 've-marca'/.test(esc) && /'cj-imei':\s*\{ marca: 'cj-marca',\s+modelo: 'cj-modelo', canje: true \}/.test(esc), 'caja y canje en la lista de campos');
 ok(/if \(_CAMPOS_EQUIPO\[inputId\] && !campos\) imeiRevisar\(inputId\);/.test(esc), 'al escanear con la cámara pasa por el mismo camino (y pinta el cartel)');
 ok(/\.imei-equipo--ojo \{/.test(leer('style.css')), 'estilos del cartel');
+const eqa = leer('equipos-arreglar.js');
+ok(/'eqa-imei':\s*\{ marca: 'eqa-marca',\s+modelo: 'eqa-modelo' \}/.test(esc) && /imeiWatch\('eqa-imei'\)/.test(eqa) && /imeiBotonCam\('eqa-imei'\)/.test(eqa) && /if \(a && a\.imei && typeof imeiRevisar === 'function'\) imeiRevisar\('eqa-imei'\)/.test(eqa),
+   '🛠️ Equipos para arreglar: 📷, IMEI válido y "Según el IMEI" (al editar uno con IMEI, lo muestra)');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

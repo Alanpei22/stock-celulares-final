@@ -662,6 +662,7 @@ const _CAMPOS_EQUIPO = {
   'fi-imei':     { marca: 'fi-marca',     modelo: 'fi-modelo' },      // alta de stock
   'rep-fi-imei': { marca: 'rep-fi-marca', modelo: 'rep-fi-modelo' },  // ingreso de reparación
   've-imei':     { marca: 've-marca',     modelo: 've-modelo' },      // caja → vender equipo
+  'eqa-imei':    { marca: 'eqa-marca',    modelo: 'eqa-modelo' },     // 🛠️ equipos para arreglar
   'cj-imei':     { marca: 'cj-marca',     modelo: 'cj-modelo', canje: true },  // 🔄 el que deja en parte de pago
 };
 

@@ -154,6 +154,7 @@ function _arrEstilos() {
 .eqa-f label{display:block;font-size:12px;font-weight:700;opacity:.75;margin:10px 0 4px}
 .eqa-f input,.eqa-f textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1.5px solid rgba(128,128,128,.3);background:transparent;color:inherit;font-size:15px;font-family:inherit}
 .eqa-f .eqa-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.eqa-f input.fi--con-cam{width:calc(100% - 58px);display:inline-block;vertical-align:middle}
 .eqa-guardar{width:100%;margin-top:14px;padding:13px;border:0;border-radius:12px;background:#22c55e;color:#fff;font-weight:800;font-size:16px;cursor:pointer}
 .eqa-volver{width:100%;margin-top:8px;padding:10px;border:0;background:none;color:inherit;opacity:.7;cursor:pointer}`;
   document.head.appendChild(st);
@@ -297,6 +298,8 @@ function arrEditar(id) {
         <div><label>Marca</label><input id="eqa-marca" value="${v('marca')}" placeholder="Samsung" autocomplete="off"></div>
         <div><label>Modelo</label><input id="eqa-modelo" value="${v('modelo')}" placeholder="Galaxy A32" autocomplete="off"></div>
       </div>
+      <label>IMEI <small style="opacity:.7">(*#06#: completa marca y modelo)</small></label>
+      <input id="eqa-imei" value="${v('imei')}" inputmode="numeric" maxlength="15" autocomplete="off">
       ${a ? `<label>Estado</label>
       <select id="eqa-estado">${ARR_PASOS.map(k => `<option value="${k}"${a.estado === k ? ' selected' : ''}>${ARR_ESTADOS[k].ico} ${ARR_ESTADOS[k].lbl}</option>`).join('')}</select>` : ''}
       <label>¿Qué necesita? *</label>
@@ -306,7 +309,6 @@ function arrEditar(id) {
         <div><label>Color</label><input id="eqa-color" value="${v('color')}" placeholder="Negro" autocomplete="off"></div>
       </div>
       <div class="eqa-2">
-        <div><label>IMEI</label><input id="eqa-imei" value="${v('imei')}" inputmode="numeric" maxlength="15" autocomplete="off"></div>
         <div><label>Batería %</label><input id="eqa-bateria" value="${v('bateria')}" inputmode="numeric" maxlength="3" autocomplete="off"></div>
       </div>
       ${verPlata ? `<div class="eqa-2">
@@ -318,6 +320,11 @@ function arrEditar(id) {
       <button type="button" class="eqa-guardar" id="eqa-guardar" onclick="arrGuardarForm()">Guardar</button>
       <button type="button" class="eqa-volver" onclick="arrAbrir()">← Volver a la lista</button>
     </div>`);
+  // 📱 El IMEI dice qué equipo es (escaner.js): 📷 para escanearlo, el
+  // cartelito de válido y "Según el IMEI…", como en el stock (Alan, 06/12)
+  if (typeof imeiWatch === 'function') imeiWatch('eqa-imei');
+  if (typeof imeiBotonCam === 'function') imeiBotonCam('eqa-imei');
+  if (a && a.imei && typeof imeiRevisar === 'function') imeiRevisar('eqa-imei');
   setTimeout(() => document.getElementById(a ? 'eqa-falla' : 'eqa-marca')?.focus(), 50);
 }
 
