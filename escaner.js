@@ -544,7 +544,8 @@ function escanearImei(inputId, campos) {
     try { inp.focus(); } catch {}
     toast('📷 IMEI ' + imei, 'success');
     // Y de paso, qué equipo es
-    _autocompletarPorImei(imei, campos || _CAMPOS_EQUIPO[inputId]);
+    if (_CAMPOS_EQUIPO[inputId] && !campos) imeiRevisar(inputId);
+    else _autocompletarPorImei(imei, campos || _CAMPOS_EQUIPO[inputId]);
     // Alan (18/11): "fijate que lea la info completa". El código de barras
     // trae solo el IMEI; el resto de la etiqueta está escrito. Al cargar un
     // equipo, la foto del mismo escaneo va a la IA y completa lo demás.
@@ -660,7 +661,121 @@ async function _autocompletarPorImei(imei, campos) {
 const _CAMPOS_EQUIPO = {
   'fi-imei':     { marca: 'fi-marca',     modelo: 'fi-modelo' },      // alta de stock
   'rep-fi-imei': { marca: 'rep-fi-marca', modelo: 'rep-fi-modelo' },  // ingreso de reparación
+  've-imei':     { marca: 've-marca',     modelo: 've-modelo' },      // caja → vender equipo
+  'cj-imei':     { marca: 'cj-marca',     modelo: 'cj-modelo', canje: true },  // 🔄 el que deja en parte de pago
 };
+
+// ── 📱 Qué equipo es, también tipeando o pegando el IMEI ───────
+// Alan (06/12): "hay una página donde ponés el IMEI y figura el modelo
+// exacto, ¿podemos hacer algo con eso?". La app ya lo sabía hacer (la tabla
+// de arriba), pero solo al escanear con la cámara: tipeado, pegado o con la
+// pistola lectora no pasaba nada, y en la caja y el canje tampoco. Ahora,
+// apenas hay 15 dígitos que cierran, abajo del IMEI dice qué equipo es; si
+// marca o modelo están vacíos los completa, y si ya dicen otra cosa, avisa
+// (en un canje: puede ser el IMEI de otro equipo o tener piezas cambiadas).
+const _IMEI_GENERICAS = new Set(['galaxy', 'moto', 'apple', 'iphone', 'samsung', 'motorola', 'xiaomi', 'celular', 'telefono', '4g', '5g', 'lte', 'ram', 'dual', 'sim', 'ds', 'de', 'con']);
+const _IMEI_VARIANTES = new Set(['pro', 'max', 'plus', 'mini', 'ultra', 'lite', 'fe', 'e', 'edge', 'note', 'neo', 'power', 'play', 'air', 'flip', 'fold']);
+function _imeiPalabras(t, marca) {
+  const fuera = new Set(String(marca || '').toLowerCase().split(/\s+/));
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/(\d)(gb|tb)\b/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+    .filter(w => w && !_IMEI_GENERICAS.has(w) && !fuera.has(w) && !/^\d+(gb|tb)$/.test(w) && w !== 'gb' && w !== 'tb');
+}
+// ¿Lo que está cargado es el mismo equipo que dice el IMEI? (null = no hay con qué comparar)
+// Avisa si al cargado le falta algo del IMEI ("13" contra "13 PRO") o si
+// tiene una variante que el IMEI no ("13 Pro" contra "13").
+function imeiCoincide(cargado, segunImei) {
+  const mc = String(cargado.marca || '').trim().toLowerCase(), mi = String(segunImei.marca || '').trim().toLowerCase();
+  if (!String(cargado.modelo || '').trim()) return mc && mi && mc !== mi ? false : null;
+  if (mc && mi && mc !== mi && !(mc.includes(mi) || mi.includes(mc))) return false;
+  const c = _imeiPalabras(cargado.modelo, cargado.marca || segunImei.marca), t = _imeiPalabras(segunImei.modelo, segunImei.marca);
+  if (!t.length) return null;
+  if (t.some(w => !c.includes(w))) return false;
+  if (c.some(w => _IMEI_VARIANTES.has(w) && !t.includes(w))) return false;
+  return true;
+}
+function imeiNombreLindo(m) {
+  const mod = String(m.modelo || '').replace(/\b([A-Z]{3,})\b/g, w => w.charAt(0) + w.slice(1).toLowerCase());
+  const lindo = mod.replace(/\bIphone\b/g, 'iPhone').replace(/\bIpad\b/g, 'iPad');
+  return [m.marca, lindo].filter(Boolean).join(' ');
+}
+
+const _imeiVisto = {};     // campo → IMEI ya revisado (escanear y tipear no lo hacen dos veces)
+const _imeiSegun = {};     // IMEI → lo que dice la tabla (o null)
+
+function _imeiCartel(inputId) {
+  let el = document.getElementById(inputId + '-equipo');
+  if (el) return el;
+  const inp = document.getElementById(inputId);
+  if (!inp) return null;
+  el = document.createElement('div');
+  el.id = inputId + '-equipo';
+  el.className = 'imei-equipo';
+  let despues = document.getElementById(inputId + '-hint') || document.getElementById(inputId + '-cam') || inp;
+  // Si el IMEI está en una fila (campo + 📷, como en el canje), el cartel va
+  // abajo de la fila: adentro aplastaba el campo
+  const fila = inp.parentElement;
+  try {
+    const cs = fila && typeof getComputedStyle === 'function' ? getComputedStyle(fila) : null;
+    if (cs && /flex/.test(cs.display) && !/column/.test(cs.flexDirection) && !fila.contains(document.getElementById(inputId + '-hint'))) despues = fila;
+  } catch (e) {}
+  despues.insertAdjacentElement('afterend', el);
+  return el;
+}
+
+function _imeiPintarCartel(inputId) {
+  const campos = _CAMPOS_EQUIPO[inputId];
+  const inp = document.getElementById(inputId);
+  if (!campos || !inp) return;
+  const d = imeiDigitos(inp.value);
+  const m = _imeiSegun[d];
+  const el = document.getElementById(inputId + '-equipo');
+  if (!m) { if (el) { el.textContent = ''; el.className = 'imei-equipo'; } return; }
+  const cartel = _imeiCartel(inputId);
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  const ok = imeiCoincide({ marca: val(campos.marca), modelo: val(campos.modelo) }, m);
+  const nombre = imeiNombreLindo(m);
+  if (ok === false) {
+    cartel.className = 'imei-equipo imei-equipo--ojo';
+    cartel.textContent = `⚠️ Según el IMEI es un ${nombre}, no lo que está cargado. `
+      + (campos.canje ? '¿Es el IMEI de ESTE equipo? Si el celu dice otra cosa, puede tener piezas cambiadas.' : 'Fijate cuál está bien.');
+  } else {
+    cartel.className = 'imei-equipo imei-equipo--ok';
+    cartel.textContent = `📱 Según el IMEI: ${nombre}`;
+  }
+}
+
+async function imeiRevisar(inputId) {
+  const campos = _CAMPOS_EQUIPO[inputId];
+  const inp = document.getElementById(inputId);
+  if (!campos || !inp) return;
+  const d = imeiDigitos(inp.value);
+  if (!imeiLuhnOk(d)) { _imeiVisto[inputId] = ''; _imeiPintarCartel(inputId); return; }
+  if (_imeiVisto[inputId] === d) { _imeiPintarCartel(inputId); return; }
+  _imeiVisto[inputId] = d;
+  if (!(d in _imeiSegun)) _imeiSegun[d] = await modeloPorImei(d).catch(() => null);
+  if (imeiDigitos(inp.value) !== d) return;      // lo cambiaron mientras se buscaba
+  await _autocompletarPorImei(d, campos);        // completa lo vacío (no pisa)
+  _imeiPintarCartel(inputId);
+}
+
+// Un solo escuchador para todos (el campo del canje se crea después)
+if (typeof document !== 'undefined' && document.addEventListener) {
+  let _imeiTimer = null;
+  document.addEventListener('input', e => {
+    const id = e.target && e.target.id;
+    if (!id) return;
+    if (_CAMPOS_EQUIPO[id]) {
+      clearTimeout(_imeiTimer);
+      _imeiTimer = setTimeout(() => imeiRevisar(id), 250);
+      return;
+    }
+    // Si cambian la marca o el modelo, se vuelve a comparar con el IMEI
+    for (const [imeiId, c] of Object.entries(_CAMPOS_EQUIPO)) {
+      if (c.marca === id || c.modelo === id) { _imeiPintarCartel(imeiId); return; }
+    }
+  }, true);
+}
 
 // Pone el botón de cámara al lado de un campo de IMEI, sin tocar el HTML de
 // cada formulario (son cuatro: stock, reparación y los dos de la venta).
