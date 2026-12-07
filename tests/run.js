@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-arreglar-lote.js': '📦 Equipos para arreglar: cargar muchos escaneando el IMEI (cámara, pistola o pegar), modelo solo, sin repetidos, IMEI 2 del doble chip, borrador en el aparato y guardado en tanda',
   'test-costos-faltan.js': '💲 Costos de accesorios rápido (primero los que faltan, % del precio) y ganancia real: un artículo sin costo no cuenta como ganancia entera, y al cargar el costo se corrigen las ventas ya hechas',
   'test-informe-anual.js': '📅 Informe anual del dueño desde la caja (mes por mes, rubros, pagos, gastos, lo más vendido, vendedores, días y horas, conclusiones), guardado en la compu; y 📲 en PDF por Telegram (solo el dueño)',
   'test-imei-equipo.js': '📱 Con el IMEI tipeado o pegado (no solo escaneado) dice qué equipo es, completa marca/modelo y avisa si lo cargado es otro (canje: IMEI ajeno o piezas cambiadas)',

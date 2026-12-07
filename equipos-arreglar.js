@@ -277,7 +277,13 @@ function arrPintarLista() {
     ${(() => { const nu = _arrRecien && ARREGLOS.find(x => x.id === _arrRecien);
       return nu ? `<div class="eqa-recien"><span>✅ Anotado: <b>${_arrEsc(arrNombre(nu))}</b></span>
         <button type="button" onclick="arrEtiqueta('${_arrEsc(nu.id)}')">🏷️ Imprimir su etiqueta</button></div>` : ''; })()}
-    <button type="button" class="eqa-nuevo" onclick="arrEditar()">＋ Anotar un equipo</button>
+    ${(() => { const n = typeof arrlBorradorPendiente === 'function' ? arrlBorradorPendiente() : 0;
+      return n ? `<div class="eqa-recien"><span>📦 Tenés <b>${n}</b> escaneado${n === 1 ? '' : 's'} sin guardar</span><button type="button" onclick="arrLoteAbrir()">Seguir</button></div>` : ''; })()}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="eqa-nuevo" style="flex:1;width:auto;min-width:160px" onclick="arrEditar()">＋ Anotar un equipo</button>
+      <!-- Alan (07/12): entraron más de 100: escanear el IMEI de cada uno y listo (arreglar-lote.js) -->
+      <button type="button" class="eqa-nuevo" style="flex:1;width:auto;min-width:160px" onclick="arrLoteAbrir()">📦 Cargar varios (escaneando)</button>
+    </div>
     <div class="eqa-chips">${chip('todos', 'Todos', r.total)}${chip('pendiente', '🔴 Por arreglar', r.pendiente)}${chip('arreglando', '🔧 Arreglando', r.arreglando)}${chip('listo', '✅ Listos', r.listo)}</div>
     ${_arrBusca.trim() ? `<div class="eqa-dato" style="margin:-2px 0 8px">🔍 ${lista.length ? `${lista.length} resultado${lista.length === 1 ? '' : 's'} para "<b>${_arrEsc(_arrBusca.trim())}</b>"` : `Nada para "<b>${_arrEsc(_arrBusca.trim())}</b>"`}</div>` : ''}
     ${lista.length ? `<button type="button" class="eqa-chip" style="margin-bottom:10px" onclick="arrEtiquetasTodas()">🏷️ Imprimir ${lista.length === 1 ? 'la etiqueta' : `las ${lista.length} etiquetas`}${buscando ? ' que encontraste' : _arrFiltro === 'todos' ? '' : ' de este paso'}</button>` : ''}
