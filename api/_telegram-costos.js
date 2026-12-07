@@ -57,7 +57,8 @@ export function esCobro(m) {
 }
 export function gananciaPatch(mov, r, costoNuevo, costoViejo) {
   const cn = Math.max(0, Math.round(Number(costoNuevo) || 0));
-  const patch = { costoReparacionARS: cn, sinCosto: !(cn > 0) };
+  // Si en el mismo cobro hay artículos sin costo, la venta sigue "sin costo"
+  const patch = { costoReparacionARS: cn, sinCosto: !(cn > 0) || (Number(mov.itemsSinCosto) || 0) > 0 };
   const gan = typeof mov.gananciaARS === 'number' ? mov.gananciaARS : null;
   if (mov.costoReparacionARS != null) {
     const delta = cn - (Number(mov.costoReparacionARS) || 0);

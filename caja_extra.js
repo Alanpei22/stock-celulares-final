@@ -138,6 +138,10 @@ async function submitCajaOwnerPin() {
       _cajaOwnerRenovar();
       closeCajaOwnerPin();
       toast('Modo dueño activado', 'success');
+      // Si se pidió algo que necesitaba el PIN (ej. ?action=costos), sigue solo
+      if (typeof window !== 'undefined' && typeof window._tpTrasDueno === 'function') {
+        const f = window._tpTrasDueno; window._tpTrasDueno = null; setTimeout(f, 50);
+      }
       // 🙈 En modo mostrador: ahora sí se ve la plata
       if (typeof tpRepintar === 'function') tpRepintar();
     } else {

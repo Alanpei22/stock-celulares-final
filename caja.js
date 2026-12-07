@@ -251,6 +251,15 @@ function _handleUrlAction() {
           setTimeout(() => movEscanear(), 350);
         }
         else if (retry < 10) setTimeout(() => tryAct(retry + 1), 300);
+      } else if (action === 'costos') {
+        // 💲 Desde el aviso de Inicio: los accesorios sin costo (inventario.js)
+        if (typeof invCostosFaltan !== 'function') { if (retry < 10) setTimeout(() => tryAct(retry + 1), 300); return; }
+        if (typeof _invIsOwner === 'function' && _invIsOwner()) invCostosFaltan();
+        else if (typeof openCajaOwnerPin === 'function') {
+          window._tpTrasDueno = invCostosFaltan;   // al poner el PIN, sigue solo
+          openCajaOwnerPin();
+          toast('🔒 Poné el PIN de dueño para cargar los costos', 'info');
+        }
       } else if (action === 'venta' || action === 'egreso') {
         // Accesos rápidos del dashboard
         if (typeof openMovFormType === 'function') {
@@ -4314,6 +4323,7 @@ async function _saveMovInterno() {
   if (_cart.length && tipo === 'ingreso' && !editingMovId) {
     let costoTotal = 0;
     const items = [];
+    let nSinCosto = 0, ventaSinCosto = 0;   // artículos sin costo (ver abajo)
     for (const it of _cart) {
       const esLibre  = it.source === 'libre' || (it.source !== 'equipo' && !it.id);
       const esEquipo = it.source === 'equipo';
@@ -4331,7 +4341,14 @@ async function _saveMovInterno() {
       // (Distinto del repuesto USADO en una reparación, que se cuenta contra
       // la ganancia de esa orden — ver confirmarCobro en repairs.js.)
       if (it.source !== 'repuesto') costoTotal += costoARSUnit * qty;
+      // Un accesorio (o equipo) del stock SIN costo cargado: antes su precio
+      // entero contaba como ganancia (Alan, 07/12). Ahora no suma a la
+      // ganancia y la venta queda marcada para cargarle el costo; al cargarlo
+      // se corrige (invPatchVentaCosto en inventario.js).
+      const sinCostoIt = (it.source === 'producto' || esEquipo) && !!it.id && !(costoARSUnit > 0);
+      if (sinCostoIt) { nSinCosto++; ventaSinCosto += (Number(it.precio) || 0) * qty; }
       items.push({
+        ...(sinCostoIt ? { sinCosto: true } : {}),
         id: it.id || null, source: it.source, nombre: it.nombre, qty,
         precioUnit: Number(it.precio) || 0,
         costoUSDUnit: it.costoUSD || 0,
@@ -4370,7 +4387,8 @@ async function _saveMovInterno() {
     }
     // Acá la ganancia es la de los productos; la de la reparación se suma
     // abajo, en el cobro (antes no se sumaba y en el tablero contaba $0).
-    data.gananciaARS   = (Number(monto) || 0) - repAmt - costoTotal;
+    data.gananciaARS   = (Number(monto) || 0) - repAmt - costoTotal - ventaSinCosto;
+    if (nSinCosto) { data.itemsSinCosto = nSinCosto; if (!data.sinCosto) { data.sinCosto = true; data.sinCostoPorItems = true; } }
     // Compat: si es un solo producto, mantené los campos viejos (reportes/borrado legacy)
     if (items.length === 1) {
       data.itemId       = items[0].id;

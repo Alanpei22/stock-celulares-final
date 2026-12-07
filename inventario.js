@@ -733,7 +733,7 @@ function toggleInvMenu() {
       'Imprimir, códigos de barras, impresora', _invItemsEtiquetas()),
     { icon: '📉', label: 'Roturas del mes', sub: 'Lo que se rompió o vino roto',
       onClick: () => { closeInvMenu(); abrirRoturas(); } },
-    { icon: '💵', label: 'Cargar costos', sub: 'En dólares, todos en una lista (modo dueño)',
+    { icon: '💵', label: 'Cargar costos', sub: 'Primero los que faltan · en $ o u$ · con % del precio (modo dueño)',
       onClick: () => { closeInvMenu(); abrirCostosInv(); } },
     // Juntos: el menú no pasa de ocho renglones (tests/test-carga-inventario.js)
     sheetGrupo(toggleInvMenu, 'Movimientos y datos', '📜', 'Movimientos y datos', 'Qué entró y salió · control de equipos · exportar', [
@@ -1038,13 +1038,24 @@ function _invWizFinish() {
 // Antes era solo en dólares: cargando $2.550 lo tomaba como u$2.550 y decía
 // que el artículo costaba más de 3 millones de pesos.
 // Solo el dueño: el costo no lo ven los empleados.
-function abrirCostosInv() {
+// Alan (07/12): "ayudame a cargar el costo de las reparaciones y accesorios
+// de una manera práctica y ágil". De entrada se ven solo los que NO tienen
+// costo; "Completar con el X% del precio" llena los vacíos de una (para los
+// que no sabés exacto, revisás y guardás); y al guardar se ofrece corregir la
+// ganancia de las ventas que ya se hicieron con esos artículos sin costo.
+// opts.todos: todos los artículos (no solo los de la lista filtrada que se
+// está viendo), como cuando se abre desde el aviso de Inicio.
+function invSinCosto(p) { return !(invCostoUSD(p) > 0) && !(Number(p && p.precioCosto) > 0); }
+
+function abrirCostosInv(opts = {}) {
   if (!_invIsOwner()) { toast('🔒 Activá el modo dueño para cargar costos', 'error'); return; }
-  const lista = _invFiltrados().filter(p => p.activo !== false)
+  const lista = (opts.todos ? PRODUCTOS : _invFiltrados()).filter(p => p.activo !== false)
     .slice().sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
   if (!lista.length) { toast('No hay artículos en la lista', 'error'); return; }
   const d = invDolar();
   const enUSD = invMoneda() === 'usd';
+  const faltan = lista.filter(invSinCosto).length;
+  const solo = opts.soloFaltan !== false && faltan > 0;
 
   document.getElementById('inv-costos-modal')?.remove();
   const m = document.createElement('div');
@@ -1060,19 +1071,28 @@ function abrirCostosInv() {
         </span></h3>
       <button class="modal-close" onclick="cerrarCostosInv()">✕</button>
     </div>
-    <div class="modal-body" style="max-height:65vh;overflow:auto">
+    <div style="padding:8px 16px 0;font-size:12.5px;color:var(--t3);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+        <input type="checkbox" id="invc-solo" onchange="_invCostosSolo(this.checked)"${solo ? ' checked' : ''}>
+        Solo los que no tienen costo <b>(${faltan})</b></label>
+      <span style="display:inline-flex;align-items:center;gap:5px">Completar los vacíos con el
+        <input id="invc-pct" class="fi" type="number" min="1" max="100" value="${_invCostosPct()}" style="width:58px;min-height:0;padding:4px 6px">% del precio
+        <button type="button" class="btn-secondary" style="min-height:0;padding:4px 10px;font-size:12px" onclick="_invCostosCompletarPct()">Completar</button></span>
+      <span id="invc-pct-res"></span>
+    </div>
+    <div class="modal-body" style="max-height:62vh;overflow:auto">
       ${lista.map(p => {
         const usd = invCostoUSD(p), viejo = Number(p.precioCosto) || 0;
         // En pesos: lo que se pagó; si no está, los dólares al dólar de hoy
         const ars = viejo > 0 ? Math.round(viejo) : (usd && d ? Math.round(usd * d) : 0);
         const val = enUSD ? usd : ars;
-        return `<div class="invc-fila" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">
+        return `<div class="invc-fila" data-falta="${invSinCosto(p) ? '1' : '0'}" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">
           <div style="flex:1;min-width:0">
             <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nombre || '(sin nombre)')}</div>
             <div style="font-size:12px;color:var(--t3)">${esc(p.codigo || 'sin código')} · venta $${(Number(p.precioVenta) || 0).toLocaleString('es-AR')}</div>
           </div>
           <span class="invc-mon" style="font-size:13px;color:var(--t3)">${enUSD ? 'u$' : '$'}</span>
-          <input class="fi invc-usd" data-id="${esc(p.id)}" data-antes="${val || ''}" type="number" min="0" step="0.01"
+          <input class="fi invc-usd" data-id="${esc(p.id)}" data-antes="${val || ''}" data-pv="${Number(p.precioVenta) || 0}" type="number" min="0" step="0.01"
                  inputmode="decimal" value="${val || ''}" placeholder="0" style="width:90px"
                  oninput="_invCostosFila(this)">
           <span class="invc-ars" style="width:78px;font-size:12px;color:var(--t3);text-align:right">${_invCostosOtra(val, enUSD, d)}</span>
@@ -1086,12 +1106,159 @@ function abrirCostosInv() {
   </div>`;
   m.addEventListener('click', e => { if (e.target === m) cerrarCostosInv(); });
   document.body.appendChild(m);
-  // Enter pasa al siguiente: cargar 50 costos sin tocar el mouse.
+  // Enter pasa al siguiente VISIBLE: cargar 50 costos sin tocar el mouse.
   const inputs = [...m.querySelectorAll('.invc-usd')];
-  inputs.forEach((el, i) => el.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); (inputs[i + 1] || document.getElementById('inv-costos-save')).focus(); }
+  const visibles = () => inputs.filter(i => i.closest('.invc-fila').style.display !== 'none');
+  inputs.forEach(el => el.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const v = visibles();
+    (v[v.indexOf(el) + 1] || document.getElementById('inv-costos-save')).focus();
   }));
-  setTimeout(() => inputs[0]?.focus(), 100);
+  // Al entrar a un casillero queda todo marcado: escribir reemplaza (si no,
+  // el número nuevo se pegaba al que estaba)
+  m.addEventListener('focusin', e => { if (e.target.classList.contains('invc-usd')) e.target.select(); });
+  if (solo) _invCostosSolo(true);
+  setTimeout(() => visibles()[0]?.focus(), 100);
+}
+
+// "Solo sin costo" mira cómo estaba al abrir: la fila no se esconde mientras
+// le escribís el número
+function _invCostosSolo(si) {
+  document.querySelectorAll('#inv-costos-modal .invc-fila').forEach(f => { f.style.display = si && f.dataset.falta !== '1' ? 'none' : ''; });
+}
+
+// El % que se usó la última vez (en esta compu)
+function _invCostosPct() {
+  try { const v = parseFloat(localStorage.getItem('tpInvCostoPct')); return v > 0 && v <= 100 ? v : 50; } catch (e) { return 50; }
+}
+
+// Costo estimado de un precio de venta: redondeado a $10 (o a centavos en u$)
+function invCostoEstimado(precioVenta, pct, enUSD, dolar) {
+  const pv = Number(precioVenta) || 0, p = Number(pct) || 0;
+  if (!(pv > 0 && p > 0)) return 0;
+  const pesos = pv * p / 100;
+  if (enUSD) return dolar > 0 ? Math.round(pesos / dolar * 100) / 100 : 0;
+  return Math.round(pesos / 10) * 10;
+}
+
+// 🧮 Llena SOLO los casilleros vacíos (de las filas que se ven) con el % del
+// precio de venta. No guarda: quedan marcados para revisar y tocar Guardar.
+function _invCostosCompletarPct() {
+  const m = document.getElementById('inv-costos-modal');
+  if (!m) return;
+  const pct = parseFloat(document.getElementById('invc-pct')?.value) || 0;
+  const res = document.getElementById('invc-pct-res');
+  if (!(pct > 0 && pct <= 100)) { if (res) { res.style.color = '#dc2626'; res.textContent = 'Poné un % entre 1 y 100'; } return; }
+  try { localStorage.setItem('tpInvCostoPct', String(pct)); } catch (e) {}
+  const enUSD = invMoneda() === 'usd', d = invDolar();
+  if (enUSD && !(d > 0)) { if (res) { res.style.color = '#dc2626'; res.textContent = 'Sin dólar no se puede calcular en u$'; } return; }
+  let n = 0, sinPrecio = 0;
+  m.querySelectorAll('.invc-usd').forEach(el => {
+    if (el.closest('.invc-fila').style.display === 'none' || parseFloat(el.value) > 0) return;
+    const v = invCostoEstimado(el.dataset.pv, pct, enUSD, d);
+    if (!(v > 0)) { sinPrecio++; return; }
+    el.value = v; el.style.borderColor = '#f59e0b'; _invCostosFila(el); n++;
+  });
+  if (res) {
+    res.style.color = n ? '#10b981' : '#b45309';
+    res.textContent = n ? `✅ ${n} completado${n === 1 ? '' : 's'}: revisá y tocá Guardar${sinPrecio ? ` · ${sinPrecio} sin precio de venta` : ''}` : 'No había vacíos con precio de venta';
+  }
+}
+
+// Desde el aviso de Inicio (caja.html?action=costos): todos los artículos,
+// solo los que faltan. Si la lista de productos todavía no llegó, se espera.
+async function invCostosFaltan() {
+  if (typeof _listenProductos === 'function') _listenProductos();
+  for (let i = 0; i < 40 && !PRODUCTOS.length; i++) await new Promise(r => setTimeout(r, 200));
+  abrirCostosInv({ todos: true, soloFaltan: true });
+}
+
+// ── 📈 Corregir la ganancia de las ventas ya hechas ──────────────
+// Antes, un accesorio vendido sin costo contaba su precio ENTERO como
+// ganancia (una funda de $15.000 = $15.000 ganados). Las ventas nuevas ya no
+// lo cuentan (caja.js las marca: item.sinCosto). Con el costo cargado se
+// arreglan las dos: a la vieja se le resta el costo, a la nueva se le suma lo
+// que ganó. Pura (la prueba la usa sola): devuelve { patch, arreglados } o null.
+function invPatchVentaCosto(m, costos) {
+  if (!m || m.tipo !== 'ingreso' || !Array.isArray(m.items) || !costos) return null;
+  let delta = 0, costoMas = 0, arreglados = 0;
+  const items = m.items.map(it => {
+    if (!it || it.source !== 'producto' || !it.id || !(costos[it.id] > 0) || Number(it.costoARSUnit) > 0) return it;
+    const c = Math.round(costos[it.id]), q = Math.max(1, Number(it.qty) || 1), pu = Number(it.precioUnit) || 0;
+    delta += it.sinCosto ? (pu - c) * q : -(c * q);
+    costoMas += c * q; arreglados++;
+    const n = Object.assign({}, it, { costoARSUnit: c });
+    delete n.sinCosto;
+    return n;
+  });
+  if (!arreglados) return null;
+  const patch = { items, costoARSTotal: (Number(m.costoARSTotal) || 0) + costoMas };
+  if (typeof m.gananciaARS === 'number') patch.gananciaARS = m.gananciaARS + delta;
+  if (m.items.length === 1 && 'costoARSUnit' in m) patch.costoARSUnit = items[0].costoARSUnit;
+  if (m.itemsSinCosto != null) {
+    const quedan = items.filter(i => i && i.sinCosto).length;
+    patch.itemsSinCosto = quedan;
+    // La marca "sin costo" se va solo si la puso un artículo (no una reparación ni un equipo)
+    if (!quedan && m.sinCostoPorItems && !m.repairId && !m.stockId) patch.sinCosto = false;
+  }
+  return { patch, arreglados };
+}
+
+async function invCorregirVentas(costos, dias) {
+  const hoy = new Date(Date.now() - 3 * 3600 * 1000);           // hora de Argentina
+  const desde = new Date(hoy.getTime() - dias * 86400000).toISOString().slice(0, 10);
+  const snap = await db.collection('caja_movimientos').where('fecha', '>=', desde).get();
+  if (typeof cupoContar === 'function') cupoContar('caja (corregir ganancia)', snap.size);
+  const cambios = [];
+  let arts = 0;
+  snap.docs.forEach(d => { const r = invPatchVentaCosto(d.data(), costos); if (r) { cambios.push({ ref: d.ref, patch: r.patch }); arts += r.arreglados; } });
+  for (let i = 0; i < cambios.length; i += 450) {
+    const batch = db.batch();
+    cambios.slice(i, i + 450).forEach(c => batch.update(c.ref, c.patch));
+    await batch.commit();
+  }
+  return { ventas: cambios.length, arts, revisadas: snap.size };
+}
+
+function _invOfrecerCorregir(costos) {
+  const n = Object.keys(costos).length;
+  if (!n) return;
+  document.getElementById('invc-corr')?.remove();
+  const m = document.createElement('div');
+  m.id = 'invc-corr';
+  m.className = 'modal-overlay';
+  m.innerHTML = `<div class="modal-card form-card" style="max-width:440px">
+    <div class="modal-header"><h3>📈 ¿Corregir las ventas ya hechas?</h3><button class="modal-close" onclick="document.getElementById('invc-corr').remove()">✕</button></div>
+    <div class="modal-body" style="gap:10px">
+      <p style="margin:0;font-size:14px">Si esos ${n === 1 ? 'artículo se vendió' : n + ' artículos se vendieron'} antes sin costo, en la caja figuran con una ganancia que no es. Se corrige con el costo que acabás de cargar.</p>
+      <p style="margin:0;font-size:12px;color:var(--t3)">Lee los movimientos de la caja del período (más días, más lectura del cupo de Firebase).</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-primary" onclick="_invCorregirVentasYa(30)">Últimos 30 días</button>
+        <button type="button" class="btn-secondary" onclick="_invCorregirVentasYa(90)">Últimos 90 días</button>
+        <button type="button" class="btn-secondary" onclick="document.getElementById('invc-corr').remove()">Ahora no</button>
+      </div>
+      <div id="invc-corr-res" style="font-size:13px"></div>
+    </div></div>`;
+  m._costos = costos;
+  document.body.appendChild(m);
+}
+
+async function _invCorregirVentasYa(dias) {
+  const m = document.getElementById('invc-corr');
+  const res = document.getElementById('invc-corr-res');
+  if (!m) return;
+  m.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  if (res) res.textContent = '⏳ Revisando la caja…';
+  try {
+    const r = await invCorregirVentas(m._costos, dias);
+    m.remove();
+    toast(r.ventas ? `📈 Ganancia corregida en ${r.ventas} venta${r.ventas === 1 ? '' : 's'} (${r.arts} artículo${r.arts === 1 ? '' : 's'})` : 'No había ventas sin costo de esos artículos en ese período', 'success');
+  } catch (e) {
+    console.error('corregir ventas:', e);
+    if (res) { res.style.color = '#dc2626'; res.textContent = 'No se pudo (¿sin señal?). Probá de nuevo.'; }
+    m.querySelectorAll('button').forEach(b => { b.disabled = false; });
+  }
 }
 
 // Al costado de cada casillero, lo mismo en la otra moneda
@@ -1171,6 +1338,10 @@ async function guardarCostosInv() {
     }
     cerrarCostosInv();
     toast(`✅ ${cambios.length} costo${cambios.length === 1 ? '' : 's'} guardado${cambios.length === 1 ? '' : 's'}`, 'success');
+    // Los que quedaron con costo en pesos: ofrecer corregir las ventas ya hechas
+    const costos = {};
+    cambios.forEach(c => { if (Number(c.data.precioCosto) > 0) costos[c.id] = Number(c.data.precioCosto); });
+    _invOfrecerCorregir(costos);
   } catch (e) {
     console.error('costos:', e);
     toast('Error al guardar los costos', 'error');

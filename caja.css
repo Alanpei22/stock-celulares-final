@@ -592,6 +592,12 @@ body.dark .cqb-chevron { background: #D4A76A; color: #1a1a1a; }
 
 /* ── FAB ── */
 .fab-wrap { position: fixed; bottom: 24px; right: 20px; z-index: 900; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+/* Con una de estas ventanas abierta, los botones flotantes (＋, 💲, 🔍)
+   tapaban "Guardar" en el celu (Alan, 07/12, cargando costos). */
+body:has(#inv-costos-modal) .fab-wrap, body:has(#inv-costos-modal) .gsearch-fab,
+body:has(#invc-corr) .fab-wrap, body:has(#invc-corr) .gsearch-fab,
+body:has(#ia-modal) .fab-wrap, body:has(#ia-modal) .gsearch-fab,
+body:has(#cv-modal) .fab-wrap, body:has(#cv-modal) .gsearch-fab { display: none; }
 .fab-actions { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; animation: fabIn .15s ease; }
 .fab-actions.hidden { display: none; }
 @keyframes fabIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }

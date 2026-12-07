@@ -107,7 +107,8 @@ function hoyItems(ctx) {
     if (sinCosto) out.push({
       clave: 'sincosto:' + hoy + ':' + sinCosto, nivel: 'aviso', ico: '💲',
       texto: `${sinCosto} ${_hoyPlural(sinCosto, 'venta de hoy no tiene', 'ventas de hoy no tienen')} el costo cargado: no sabés cuánto ganaste.`,
-      acciones: [{ txt: 'Ver ventas', fn: 'caja', id: '' }],
+      // Lleva directo a los accesorios sin costo (caja.html?action=costos)
+      acciones: [{ txt: '💲 Cargar costos', fn: 'caja', id: 'costos' }, { txt: 'Ver ventas', fn: 'caja', id: '' }],
     });
   }
 

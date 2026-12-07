@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-costos-faltan.js': '💲 Costos de accesorios rápido (primero los que faltan, % del precio) y ganancia real: un artículo sin costo no cuenta como ganancia entera, y al cargar el costo se corrigen las ventas ya hechas',
   'test-informe-anual.js': '📅 Informe anual del dueño desde la caja (mes por mes, rubros, pagos, gastos, lo más vendido, vendedores, días y horas, conclusiones), guardado en la compu; y 📲 en PDF por Telegram (solo el dueño)',
   'test-imei-equipo.js': '📱 Con el IMEI tipeado o pegado (no solo escaneado) dice qué equipo es, completa marca/modelo y avisa si lo cargado es otro (canje: IMEI ajeno o piezas cambiadas)',
   'test-movimientos-protegidos.js': '🔒 Sin el permiso "Ver los movimientos", la caja no muestra la lista: queda el "¿Ya está anotado?", lo que anotó cada uno y el PIN del dueño',
