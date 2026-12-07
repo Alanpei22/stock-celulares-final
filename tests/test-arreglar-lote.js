@@ -10,7 +10,7 @@ const leer = f => fs.readFileSync(DIR + f, 'utf8');
 
 const LS = {}, TOASTS = [], BATCH = [];
 const els = {};
-const el = id => (els[id] = els[id] || { id, innerHTML: '', value: '' });
+const el = id => (els[id] = els[id] || { id, innerHTML: '', value: '', focus() {} });
 const ctx = { console, Math, Number, String, Array, Object, JSON, Date, Promise, Set, setTimeout: f => f(),
   localStorage: { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); }, removeItem: k => { delete LS[k]; } },
   toast: (m, t) => TOASTS.push([t, m]), confirm: () => true,
@@ -68,6 +68,39 @@ ok(docs[0].imei === A06a && docs[0].imei2 === A06b && docs[1].marca === 'Xiaomi'
 ok(!LS.tpArrLote && run('_arrlGuardados.length') === 2 && run('ARREGLOS.length') === 3, 'se borra el borrador y quedan para imprimir las etiquetas');
 const sinPlata = JSON.parse(JSON.stringify(run(`arrlDocs({ comun: { costo: '45000' }, filas: [{ imei: '${A06a}', marca: 'S' }] }, 'x', false)`)));
 ok(!('costoCompra' in sinPlata[0]) && sinPlata[0].falla === 'Revisar', 'un empleado no guarda lo pagado; sin "qué necesita" va "Revisar"');
+
+console.log('\n4b) 🏷️ Etiqueta ni bien se escanea (Alan, 07/12)');
+const IMP = [];
+ctx._arrImprimir = lista => IMP.push(lista.map(x => x.imei + ':' + x.modelo + ':' + x.falla));
+ctx.modeloPorImeiYa = i => (i.startsWith('35002084') ? { marca: 'Samsung', modelo: 'GALAXY A06' } : null);
+let QZ = false; ctx.qzActivo = () => QZ;
+run('_arrl = _arrlVacio(); _arrlGuardados = null');
+run(`arrlSetComun('falla', 'Pin de carga')`);
+LS.tpArrlImprimir = '1';
+const B1 = imei('35002084200001'), B2 = imei('35002084300001'), B3 = imei('35002084400001'), B4 = imei('35002084500001');
+// Pistola: el Enter es el toque → sale en el momento, con el modelo ya puesto
+el('arrl-txt').value = B1; run('arrlProcesarTexto()');
+ok(IMP.length === 1 && IMP[0][0] === B1 + ':Galaxy A06:Pin de carga' && run('_arrl.filas[0].impresa') === true,
+   'con la pistola sale la etiqueta en el mismo Enter (modelo al instante, con lo que necesita)', IMP);
+// Cámara sin QZ Tray: no hay toque → no imprime, queda para "Imprimir las que faltan"
+run(`arrlAgregar('${B2}') === 'ok' && _arrlImprimirNuevas([_arrlUltima()], false)`);
+ok(IMP.length === 1 && TOASTS.some(t => /falta QZ Tray/.test(t[1])), 'desde la cámara sin QZ Tray no se intenta (Chrome la bloquearía) y avisa');
+run('arrlImprimirFaltan()');
+ok(IMP.length === 2 && IMP[1].length === 1 && IMP[1][0].startsWith(B2), '"🏷️ Imprimir las que faltan" imprime solo esa');
+// Cámara CON QZ Tray: sale directo
+QZ = true;
+run(`arrlAgregar('${B3}') === 'ok' && _arrlImprimirNuevas([_arrlUltima()], false)`);
+ok(IMP.length === 3 && IMP[2][0].startsWith(B3), 'con QZ Tray sale sola también desde la cámara');
+QZ = false;
+// Apagado: no imprime
+LS.tpArrlImprimir = '0';
+el('arrl-txt').value = B4; run('arrlProcesarTexto()');
+ok(IMP.length === 3, 'con la casilla apagada no imprime nada');
+run('arrlImprimirFila(3)');
+ok(IMP.length === 4 && IMP[3][0].startsWith(B4), 'cada equipo tiene su 🏷️ para imprimirla cuando quieras');
+await run('arrlGuardarTodo()');
+ok(run('_arrlGuardados.filter(id => _arrlYaImpresos.has(id)).length') === 4, 'al guardar, las que ya tienen etiqueta no se ofrecen de nuevo');
+ok(/function modeloPorImeiYa\(imei\)/.test(leer('escaner.js')) && /_tacCargarTabla\(\);\n\}/.test(leer('arreglar-lote.js')), 'la tabla de modelos se baja al abrir (así el modelo está al escanear)');
 
 console.log('\n5) Enganchado');
 const eqa = leer('equipos-arreglar.js'), idx = leer('index.html'), al = leer('arreglar-lote.js');

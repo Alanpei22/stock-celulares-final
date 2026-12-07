@@ -636,6 +636,21 @@ async function modeloPorImei(imei) {
   return { marca: partes[0], modelo: partes[1] || '', fuente: 'tabla' };
 }
 
+// Lo mismo pero sin esperar: null si la tabla todavía no se bajó. Para
+// imprimir la etiqueta EN el Enter de la pistola (sin QZ Tray, Chrome solo
+// deja abrir la impresión en el momento del toque: no se puede esperar).
+function modeloPorImeiYa(imei) {
+  const tac = tacDe(imei);
+  if (!tac) return null;
+  const propio = _modeloEnHistorial(tac);
+  if (propio) return propio;
+  if (!_tacTabla) return null;
+  const i = _tacTabla.t[tac];
+  if (i == null) return null;
+  const partes = String(_tacTabla.m[i] || '').split('|');
+  return partes[0] ? { marca: partes[0], modelo: partes[1] || '', fuente: 'tabla' } : null;
+}
+
 // Completa marca y modelo DESPUÉS de escanear, sin pisar lo que ya escribiste.
 async function _autocompletarPorImei(imei, campos) {
   if (!campos) return;
