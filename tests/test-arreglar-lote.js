@@ -77,6 +77,7 @@ let QZ = false; ctx.qzActivo = () => QZ;
 run('_arrl = _arrlVacio(); _arrlGuardados = null');
 run(`arrlSetComun('falla', 'Pin de carga')`);
 LS.tpArrlImprimir = '1';
+LS.tpArrlDetalle = '0';   // primero sin pedir el detalle (como antes)
 const B1 = imei('35002084200001'), B2 = imei('35002084300001'), B3 = imei('35002084400001'), B4 = imei('35002084500001');
 // Pistola: el Enter es el toque → sale en el momento, con el modelo ya puesto
 el('arrl-txt').value = B1; run('arrlProcesarTexto()');
@@ -101,6 +102,35 @@ ok(IMP.length === 4 && IMP[3][0].startsWith(B4), 'cada equipo tiene su 🏷️ p
 await run('arrlGuardarTodo()');
 ok(run('_arrlGuardados.filter(id => _arrlYaImpresos.has(id)).length') === 4, 'al guardar, las que ya tienen etiqueta no se ofrecen de nuevo');
 ok(/function modeloPorImeiYa\(imei\)/.test(leer('escaner.js')) && /_tacCargarTabla\(\);\n\}/.test(leer('arreglar-lote.js')), 'la tabla de modelos se baja al abrir (así el modelo está al escanear)');
+
+console.log('\n4c) 🛠️ El detalle de cada equipo (Alan, 07/12)');
+IMP.length = 0; BATCH.length = 0;
+run('_arrl = _arrlVacio(); _arrlGuardados = null; _arrlEdit = null');
+LS.tpArrlDetalle = '1'; LS.tpArrlImprimir = '1';
+const C1 = imei('35002084600001'), C2 = imei('35002084700001'), C3 = imei('35002084800001');
+el('arrl-txt').value = C1; run('arrlProcesarTexto()');
+ok(run('_arrlEdit') === 0 && IMP.length === 0 && run('_arrl.filas[0].pendImp') === true, 'al escanear, se abre "¿qué necesita?" de ese equipo y la etiqueta espera');
+el('arrl-fd').value = 'Módulo'; run('arrlRapido(0, "Batería")');
+ok(run('_arrl.filas[0].falla') === 'Módulo + Batería', 'los botones rápidos se suman a lo escrito');
+el('arrl-fd').value = run('_arrl.filas[0].falla');   // en el navegador, el casillero se vuelve a dibujar con lo nuevo
+run('arrlRapido(0, "Batería")');
+ok(run('_arrl.filas[0].falla') === 'Módulo', 'tocar de nuevo lo saca');
+el('arrl-fd').value = 'Módulo';
+run('arrlDetalleListo(0)');
+ok(IMP.length === 1 && IMP[0][0] === C1 + ':Galaxy A06:Módulo' && run('_arrlEdit') === null, 'Enter / "✓ Listo": sale la etiqueta CON el detalle y vuelve a escanear');
+el('arrl-txt').value = C2; run('arrlProcesarTexto()');
+el('arrl-txt').value = C3; run('arrlProcesarTexto()');
+el('arrl-fd').value = 'Pin de carga';
+run('arrlMismoModelo(2)');
+ok(run('_arrl.filas[1].falla') === 'Pin de carga' && run('_arrl.filas[0].falla') === 'Módulo', '"Lo mismo a los Galaxy A06 sin detalle": solo a los que no tenían');
+run(`_arrl.filas[0].falla = 'Flex de carga'`);
+ok(run('arrlRapidos(_arrl)')[0] === 'Flex de carga', 'los botones incluyen lo que ya se escribió en la tanda (primero)');
+run(`_arrl.filas[0].falla = 'Batería + Pin de carga + Antena'`);
+ok(run('JSON.stringify(arrlRapidos(_arrl).filter(x => /\\+|Antena/.test(x)))') === '["Antena"]', 'de una combinación suma solo la parte nueva ("Antena"), no la combinación');
+run(`arrlSetComun('falla', 'Revisar')`);
+const docs2 = JSON.parse(JSON.stringify(run(`arrlDocs({ comun: { falla: 'Revisar' }, filas: [{ imei: 'a', marca: 'S', falla: 'Módulo' }, { imei: 'b', marca: 'S' }] }, 'x', true)`)));
+ok(docs2[0].falla === 'Módulo' && docs2[1].falla === 'Revisar', 'se guarda el detalle de cada uno; sin detalle, el de por defecto');
+ok(run('arrlFallaToggle("Módulo + Batería", "módulo")') === 'Batería', 'sacar un botón no depende de mayúsculas');
 
 console.log('\n5) Enganchado');
 const eqa = leer('equipos-arreglar.js'), idx = leer('index.html'), al = leer('arreglar-lote.js');

@@ -71,7 +71,7 @@ function arrlDocs(lote, ahoraIso, verPlata) {
   const costo = verPlata ? Math.max(0, Math.round(Number(String(c.costo || '').replace(/\D/g, '')) || 0)) : 0;
   return lote.filas.map(f => Object.assign({
     marca: String(f.marca || '').trim(), modelo: String(f.modelo || '').trim(),
-    falla: String(c.falla || '').trim() || 'Revisar',
+    falla: String(f.falla || '').trim() || String(c.falla || '').trim() || 'Revisar',
     imei: f.imei, notas: String(c.notas || '').trim(),
     estado: 'pendiente', activo: true, fecha: ahoraIso,
   }, f.imei2 ? { imei2: f.imei2 } : {}, costo ? { costoCompra: costo } : {}));
@@ -101,7 +101,7 @@ function arrlSetImprimir(si) { try { localStorage.setItem(ARRL_IMP_KEY, si ? '1'
 function _arrlQz() { return typeof qzActivo === 'function' && qzActivo('etiqueta'); }
 // Lo que va en la etiqueta de un equipo todavía sin guardar
 function _arrlParaEtiqueta(f) {
-  return { marca: f.marca, modelo: f.modelo, imei: f.imei, falla: (_arrl && _arrl.comun.falla) || 'Revisar', fecha: f.fecha || new Date().toISOString() };
+  return { marca: f.marca, modelo: f.modelo, imei: f.imei, falla: _arrlFallaDe(f), fecha: f.fecha || new Date().toISOString() };
 }
 // Imprime esas filas (todas en una sola tanda) y las marca como impresas
 function _arrlImprimirFilas(filas) {
@@ -125,6 +125,9 @@ function arrlImprimirFaltan() {
 // pistola o de pegar (hay toque); la cámara no.
 function _arrlImprimirNuevas(nuevas, conToque) {
   if (!nuevas.length || !arrlImprimirAlEscanear()) return;
+  // De a uno y pidiendo el detalle: la etiqueta sale cuando se confirma lo
+  // que necesita (así lleva el detalle). Desde la cámara queda para el final.
+  if (arrlPedirDetalle() && nuevas.length === 1 && (conToque || _arrlQz())) { nuevas[0].pendImp = true; return; }
   if (_arrlQz()) {
     // Directo: se puede esperar al modelo si todavía no llegó
     nuevas.forEach(f => {
@@ -142,6 +145,72 @@ function _arrlImprimirNuevas(nuevas, conToque) {
   if (conModelo.length < nuevas.length) toast('Hay uno sin modelo: escribilo y tocá su 🏷️', 'info');
 }
 let _arrlAvisoCamara = false;
+
+// ── 🛠️ El detalle de cada equipo ─────────────────────────────
+// Alan (07/12): "falta poner el detalle a reparar de cada modelo". Antes había
+// un solo "¿Qué necesitan?" para toda la tanda. Ahora cada equipo tiene el
+// suyo: ni bien se escanea, el cursor salta a "¿qué necesita?" de ESE equipo
+// (o se tocan botones rápidos), Enter, y vuelve al casillero de escanear. Si
+// la etiqueta se imprime al escanear, sale en ese Enter, ya con el detalle.
+// El de arriba queda como "si no pongo nada, va…".
+const ARRL_DET_KEY = 'tpArrlDetalle';
+const ARRL_RAPIDOS = ['Módulo', 'Batería', 'Pin de carga', 'Tapa trasera', 'Cámara', 'Vidrio de cámara', 'Botones', 'Software', 'Revisar'];
+let _arrlEdit = null;     // qué equipo se está completando (índice)
+let _arrlFoco = null;     // dónde va el cursor después de pintar: 'det' | 'txt'
+function arrlPedirDetalle() { try { return localStorage.getItem(ARRL_DET_KEY) !== '0'; } catch (e) { return true; } }
+function arrlSetPedirDetalle(si) { try { localStorage.setItem(ARRL_DET_KEY, si ? '1' : '0'); } catch (e) {} if (!si) _arrlEdit = null; _arrlPintar(); }
+function _arrlFallaDe(f) { return String((f && f.falla) || '').trim() || String((_arrl && _arrl.comun.falla) || '').trim() || 'Revisar'; }
+// Botones rápidos: los de siempre + lo que ya se escribió en esta tanda
+function arrlRapidos(lote) {
+  const propios = [];
+  // De a partes: "Módulo + Flex" suma "Flex", no la combinación entera
+  const fijos = ARRL_RAPIDOS.map(x => x.toLowerCase());
+  ((lote && lote.filas) || []).forEach(f => String(f.falla || '').split('+').map(t => t.trim()).forEach(t => {
+    if (t && !fijos.includes(t.toLowerCase()) && !propios.some(p => p.toLowerCase() === t.toLowerCase())) propios.push(t);
+  }));
+  return propios.slice(-4).concat(ARRL_RAPIDOS);
+}
+// Tocar un botón: si no estaba, se suma ("Módulo + Batería"); si estaba, se saca
+function arrlFallaToggle(actual, cual) {
+  const partes = String(actual || '').split('+').map(x => x.trim()).filter(Boolean);
+  const i = partes.findIndex(p => p.toLowerCase() === cual.toLowerCase());
+  if (i >= 0) partes.splice(i, 1); else partes.push(cual);
+  return partes.join(' + ');
+}
+function arrlEditarFalla(i) { _arrlEdit = i; _arrlFoco = 'det'; _arrlPintar(); }
+function arrlRapido(i, cual) {
+  const f = _arrl.filas[i]; if (!f) return;
+  const inp = document.getElementById('arrl-fd');
+  f.falla = arrlFallaToggle(inp ? inp.value : f.falla, cual);
+  _arrlGuardarBorrador();
+  _arrlFoco = 'det'; _arrlPintar();
+}
+function _arrlFallaEscrita(i, v) { const f = _arrl.filas[i]; if (f) { f.falla = String(v || '').trim(); _arrlGuardarBorrador(); } }
+// "✓ Listo" o Enter: queda el detalle, sale la etiqueta (si está prendido) y
+// el cursor vuelve a escanear. Es un toque: la impresión no se bloquea.
+function arrlDetalleListo(i) {
+  const f = _arrl.filas[i]; if (!f) return;
+  const inp = document.getElementById('arrl-fd');
+  if (inp) f.falla = String(inp.value || '').trim();
+  _arrlGuardarBorrador();
+  _arrlEdit = null;
+  if (f.pendImp && (f.marca || f.modelo)) { delete f.pendImp; _arrlImprimirFilas([f]); }
+  _arrlFoco = 'txt'; _arrlPintar();
+}
+function _arrlDetTecla(e, i) { if (e.key === 'Enter') { e.preventDefault(); arrlDetalleListo(i); } }
+// Lo mismo a todos los del mismo modelo que todavía no tienen detalle
+function arrlMismoModelo(i) {
+  const f = _arrl.filas[i]; if (!f) return;
+  const inp = document.getElementById('arrl-fd');
+  if (inp) f.falla = String(inp.value || '').trim();
+  if (!f.falla) { toast('Primero escribí qué necesita', 'error'); return; }
+  const k = (f.marca + ' ' + f.modelo).toLowerCase();
+  let n = 0;
+  _arrl.filas.forEach(o => { if (o !== f && !String(o.falla || '').trim() && (o.marca + ' ' + o.modelo).toLowerCase() === k) { o.falla = f.falla; n++; } });
+  _arrlGuardarBorrador();
+  toast(n ? `🛠️ "${f.falla}" en ${n} ${f.modelo || 'equipo'} más` : 'No había otros iguales sin detalle', n ? 'success' : 'info');
+  _arrlFoco = 'det'; _arrlPintar();
+}
 
 function _arrlYaCargado(imei) {
   return (typeof ARREGLOS !== 'undefined' ? ARREGLOS : []).find(a => a && a.activo && (a.imei === imei || a.imei2 === imei)) || null;
@@ -176,7 +245,11 @@ function _arrlUltima() { return _arrl.filas[_arrl.filas.length - 1]; }
 
 function arrlEscanear() {
   if (typeof abrirEscaner !== 'function') { toast('El lector no está disponible acá', 'error'); return; }
-  abrirEscaner(imei => { if (arrlAgregar(imei) === 'ok') _arrlImprimirNuevas([_arrlUltima()], false); }, {
+  abrirEscaner(imei => {
+    if (arrlAgregar(imei) !== 'ok') return;
+    _arrlImprimirNuevas([_arrlUltima()], false);
+    if (arrlPedirDetalle()) { _arrlEdit = _arrl.filas.length - 1; _arrlPintar(); }
+  }, {
     titulo: 'Escaneá los IMEI, uno atrás del otro',
     continuo: true,   // no se cierra: el próximo equipo va enseguida
     validar: raw => (typeof imeiDesdeCodigo === 'function' ? imeiDesdeCodigo(raw) : null),
@@ -195,6 +268,7 @@ function arrlProcesarTexto() {
   imeis.forEach(i => { const r = arrlAgregar(i, imeis.length > 1); res[r] = (res[r] || 0) + 1; if (r === 'ok') nuevas.push(_arrlUltima()); });
   ta.value = '';
   _arrlImprimirNuevas(nuevas, true);   // el Enter (o el pegar) es el toque
+  if (arrlPedirDetalle() && nuevas.length === 1) { _arrlEdit = _arrl.filas.length - 1; _arrlFoco = 'det'; _arrlPintar(); return; }
   if (!imeis.length) toast('No encontré ningún IMEI válido (15 números)', 'error');
   else if (imeis.length > 1) toast(`📦 ${res.ok} agregado${res.ok === 1 ? '' : 's'}${res.repetido ? ` · ${res.repetido} ya escaneado${res.repetido === 1 ? '' : 's'}` : ''}${res.yaEsta ? ` · ${res.yaEsta} ya en la lista` : ''}`, res.ok ? 'success' : 'info');
   setTimeout(() => document.getElementById('arrl-txt')?.focus(), 30);
@@ -212,7 +286,7 @@ function arrlUnir(i) {
   _arrlGuardarBorrador(); _arrlPintar();
 }
 function arrlNoUnir(i) { const f = _arrl.filas[i]; if (f) { delete f.quizas2; _arrlGuardarBorrador(); _arrlPintar(); } }
-function arrlQuitar(i) { _arrl.filas.splice(i, 1); _arrlGuardarBorrador(); _arrlPintar(); }
+function arrlQuitar(i) { _arrl.filas.splice(i, 1); if (_arrlEdit === i) _arrlEdit = null; else if (_arrlEdit > i) _arrlEdit--; _arrlGuardarBorrador(); _arrlPintar(); }
 function arrlSet(i, campo, v) { const f = _arrl.filas[i]; if (f) { f[campo] = String(v || '').trim(); _arrlGuardarBorrador(); _arrlPintar(); } }
 function arrlSetComun(campo, v) { _arrl.comun[campo] = v; _arrlGuardarBorrador(); }
 function arrlDescartar() {
@@ -239,6 +313,8 @@ function _arrlPintar() {
   }
   const f = _arrl.filas, c = _arrl.comun;
   const sinModelo = f.filter(x => !x.marca && !x.modelo).length;
+  const sinDetalle = f.filter(x => !String(x.falla || '').trim()).length;
+  const rapidos = arrlRapidos(_arrl);
   const verPlata = typeof arrVePlata !== 'function' || arrVePlata();
   // El último escaneado arriba: es el que se está mirando
   const filas = f.map((x, i) => ({ x, i })).reverse().map(({ x, i }) => `
@@ -250,6 +326,17 @@ function _arrlPintar() {
           : `<span class="arrl-falta">⚠️ No sé qué modelo es:</span>
              <input class="arrl-inp" placeholder="Marca" value="${e(x.marca)}" onchange="arrlSet(${i},'marca',this.value)">
              <input class="arrl-inp" placeholder="Modelo" value="${e(x.modelo)}" onchange="arrlSet(${i},'modelo',this.value)">`}
+        ${i === _arrlEdit ? (() => {
+          const iguales = (x.marca || x.modelo) ? f.filter(o => o !== x && !String(o.falla || '').trim() && (o.marca + ' ' + o.modelo).toLowerCase() === (x.marca + ' ' + x.modelo).toLowerCase()).length : 0;
+          return `<div class="arrl-det">
+            <input id="arrl-fd" class="arrl-inp" value="${e(x.falla)}" placeholder="¿Qué necesita? (Enter para seguir)" enterkeyhint="done"
+                   onkeydown="_arrlDetTecla(event, ${i})" onchange="_arrlFallaEscrita(${i}, this.value)">
+            <div class="arrl-rap">${rapidos.map(r => `<button type="button" class="${String(x.falla || '').split('+').map(t => t.trim().toLowerCase()).includes(r.toLowerCase()) ? 'on' : ''}" onclick="arrlRapido(${i}, '${e(r).replace(/'/g, '&#39;')}')">${e(r)}</button>`).join('')}</div>
+            <div class="arrl-rap">
+              <button type="button" class="ok" onclick="arrlDetalleListo(${i})">✓ Listo${x.pendImp ? ' e imprimir' : ''}</button>
+              ${iguales ? `<button type="button" onclick="arrlMismoModelo(${i})">Lo mismo a los ${iguales} ${e(x.modelo || x.marca)} sin detalle</button>` : ''}
+            </div></div>`; })()
+          : `<button type="button" class="arrl-fv${String(x.falla || '').trim() ? '' : ' arrl-fv--vacio'}" onclick="arrlEditarFalla(${i})">🛠️ ${String(x.falla || '').trim() ? e(x.falla) : `${e(_arrlFallaDe(x))} <i>(por defecto · tocá para cambiar)</i>`}</button>`}
         <small>IMEI ${e(x.imei)}${x.imei2 ? ` · IMEI 2 ${e(x.imei2)}` : ''}</small>
         ${x.quizas2 ? `<div class="arrl-ojo">¿Es el IMEI 2 del de abajo (n° ${i})? <button type="button" onclick="arrlUnir(${i})">🔗 Sí, unir</button> <button type="button" onclick="arrlNoUnir(${i})">No, es otro celu</button></div>` : ''}
       </div>
@@ -257,19 +344,22 @@ function _arrlPintar() {
       <button type="button" class="arrl-x" onclick="arrlQuitar(${i})" title="Sacar">✕</button>
     </div>`).join('');
   // Si el foco está en el casillero de la pistola, después de pintar vuelve ahí
-  const enTxt = document.activeElement && document.activeElement.id === 'arrl-txt';
+  const enTxt = _arrlFoco === 'txt' || (!_arrlFoco && document.activeElement && document.activeElement.id === 'arrl-txt');
+  const enDet = _arrlFoco === 'det';
+  _arrlFoco = null;
   box.innerHTML = `<div class="eqa-hd"><span>📦 Cargar varios</span><button type="button" class="eqa-x" onclick="arrCerrar()">✕</button></div>
-    <p class="eqa-sub">Lo de arriba vale para todos. Después escaneá el código de barras del <b>IMEI</b> de cada uno: marca y modelo salen solos.</p>
-    <label>¿Qué necesitan?</label>
+    <p class="eqa-sub">Escaneá el código de barras del <b>IMEI</b> de cada uno: marca y modelo salen solos. Después de cada uno, poné qué necesita (o tocá un botón) y Enter.</p>
+    <label>Si a uno no le pongo el detalle, va:</label>
     <input id="arrl-falla" value="${e(c.falla)}" placeholder="Revisar" onchange="arrlSetComun('falla', this.value)">
     <div class="eqa-2">
       ${verPlata ? `<div><label>Pagué por cada uno $</label><input id="arrl-costo" inputmode="numeric" value="${e(c.costo)}" placeholder="opcional" onchange="arrlSetComun('costo', this.value)"></div>` : ''}
       <div${verPlata ? '' : ' style="grid-column:1/-1"'}><label>Nota para todos</label><input id="arrl-notas" value="${e(c.notas)}" placeholder="Ej: lote proveedor Juan" onchange="arrlSetComun('notas', this.value)"></div>
     </div>
     <button type="button" class="eqa-nuevo" style="margin-top:12px" onclick="arrlEscanear()">📷 Escanear con la cámara</button>
-    <label class="arrl-imp"><input type="checkbox" ${arrlImprimirAlEscanear() ? 'checked' : ''} onchange="arrlSetImprimir(this.checked)"> <span>🏷️ Imprimir la etiqueta ni bien escaneo${_arrlQz() ? '<small>(sale directo por QZ Tray)</small>' : '<small>(con la pistola; desde la cámara, al final)</small>'}</span></label>
+    <label class="arrl-imp"><input type="checkbox" ${arrlPedirDetalle() ? 'checked' : ''} onchange="arrlSetPedirDetalle(this.checked)"> <span>🛠️ Pedir el detalle de cada uno al escanear</span></label>
+    <label class="arrl-imp" style="margin-top:6px!important"><input type="checkbox" ${arrlImprimirAlEscanear() ? 'checked' : ''} onchange="arrlSetImprimir(this.checked)"> <span>🏷️ Imprimir la etiqueta ni bien escaneo${_arrlQz() ? '<small>(sale directo por QZ Tray)</small>' : '<small>(con la pistola; desde la cámara, al final)</small>'}</span></label>
     <textarea id="arrl-txt" class="arrl-txt" rows="2" placeholder="🔫 Con la pistola: hacé clic acá y escaneá uno atrás del otro. O pegá una lista de IMEIs." onkeydown="_arrlTecla(event)" onpaste="_arrlPegado()"></textarea>
-    <div class="arrl-cuenta"><span><b>${f.length}</b> escaneado${f.length === 1 ? '' : 's'}${sinModelo ? ` · <span class="arrl-falta">${sinModelo} sin modelo: escribilo o sacalo</span>` : ''}</span>
+    <div class="arrl-cuenta"><span><b>${f.length}</b> escaneado${f.length === 1 ? '' : 's'}${sinModelo ? ` · <span class="arrl-falta">${sinModelo} sin modelo: escribilo o sacalo</span>` : ''}${sinDetalle && f.length ? ` · <span style="opacity:.7">${sinDetalle} sin detalle (van como «${e(c.falla || 'Revisar')}»)</span>` : ''}</span>
       ${f.length ? `<button type="button" class="arrl-faltan" onclick="arrlImprimirFaltan()">🏷️ Imprimir las que faltan (${f.filter(x => !x.impresa).length})</button>` : ''}</div>
     <div class="arrl-lista">${filas || '<div class="eqa-vacio">Todavía no escaneaste ninguno.</div>'}</div>
     <button type="button" class="eqa-guardar" id="arrl-guardar" onclick="arrlGuardarTodo()"${f.length && !sinModelo ? '' : ' disabled'}>💾 Guardar ${f.length || ''} equipo${f.length === 1 ? '' : 's'}</button>
@@ -277,7 +367,8 @@ function _arrlPintar() {
       <button type="button" class="eqa-volver" onclick="arrAbrir()">← Volver (queda guardado el borrador)</button>
       ${f.length ? '<button type="button" class="eqa-volver" style="color:#dc2626" onclick="arrlDescartar()">🗑️ Descartar todo</button>' : ''}
     </div>`;
-  if (enTxt) document.getElementById('arrl-txt')?.focus();
+  if (enDet) { const d = document.getElementById('arrl-fd'); if (d) { d.focus(); try { d.setSelectionRange(d.value.length, d.value.length); } catch (er) {} } }
+  else if (enTxt) document.getElementById('arrl-txt')?.focus();
 }
 
 async function arrlGuardarTodo() {
@@ -345,6 +436,14 @@ function arrlImprimirGuardados() {
   .arrl-imp span{flex:1}
   .arrl-faltan{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;cursor:pointer}
   .arrl-x--ok{opacity:.9!important;color:#059669}
+  .arrl-det{display:flex;flex-direction:column;gap:6px;margin:4px 0}
+  .arrl-rap{display:flex;flex-wrap:wrap;gap:5px}
+  .arrl-rap button{font:inherit;font-size:12.5px;padding:5px 10px;border-radius:999px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;cursor:pointer}
+  .arrl-rap button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+  .arrl-rap button.ok{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700}
+  .arrl-fv{font:inherit;font-size:13.5px;text-align:left;padding:2px 0;border:0;background:transparent;color:inherit;cursor:pointer}
+  .arrl-fv i{font-style:normal;opacity:.6;font-size:12px}
+  .arrl-fv--vacio{opacity:.85}
   .arrl-x{flex:none;border:0;background:transparent;color:inherit;opacity:.5;font-size:16px;cursor:pointer;padding:2px 6px}
   `;
   document.head.appendChild(s);
