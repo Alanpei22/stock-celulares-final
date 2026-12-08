@@ -1112,3 +1112,24 @@ function tpHorarioEnExtra(extra) {
   if (/\d{1,2}(?:[:.]\d{2})?\s*(?:hs?)?\s*(?:a|-)\s*\d{1,2}/i.test(s)) return null;
   return s + ' · ' + TP_HORARIO_TXT;
 }
+
+
+// ── Notas del equipo: lo que ve el cliente ───────────────────
+// Las notas del stock mezclan cosas del local con cosas para el cliente.
+// Al poner a la venta un equipo de "Equipos para arreglar" se anota
+// "Arreglado en el local: módulo · <notas del arreglo>", y el comprobante de
+// venta lo imprimía como "Observaciones" (Alan, 08/12: "hay que sacar eso").
+// Lo mismo con "Entró por plan canje de <otro cliente>" y "Lote: <proveedor>".
+// Las notas quedan como están (el que vende las ve en el stock); esto solo
+// filtra lo que sale impreso o se manda al cliente.
+//  · "Arreglado en el local": desde ahí hasta el final (detrás van las notas
+//    del arreglo, que también son internas, y el arreglo puede tener " · ").
+//  · canje y lote: solo ese pedazo.
+function tpNotasCliente(notas) {
+  let s = String(notas || '');
+  const i = s.search(/arreglado en el local/i);
+  if (i >= 0) s = s.slice(0, i);
+  return s.split('·').map(x => x.trim())
+    .filter(x => x && !/^(entr[óo] por plan canje|lote:)/i.test(x))
+    .join(' · ');
+}

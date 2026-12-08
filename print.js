@@ -1007,6 +1007,13 @@ body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;font-size:9px;line-he
 
 // Sí / No / nada. Los tildes del formulario llegan como true, false o
 // undefined: si no se contestó, el renglón no se imprime.
+// Las notas que van en el comprobante: sin lo interno del local (lo que se
+// le arregló, de quién vino por canje, el lote). Ver tpNotasCliente en utils.js.
+function _prNotas(p) {
+  const n = p && p.notas;
+  return typeof tpNotasCliente === 'function' ? tpNotasCliente(n) : String(n || '');
+}
+
 function _prSiNo(v) {
   if (v === true  || v === 'si' || v === 'sí' || v === 'Sí') return 'Sí';
   if (v === false || v === 'no' || v === 'No') return 'No';
@@ -1096,7 +1103,7 @@ function _ventaA5Body(d, label) {
     </div>
     ${accs ? `<div class="vf2"><span>Accesorios incluidos:</span> ${accs}</div>` : ''}
     ${pruebas ? `<div class="vf2"><span>Probado en el local:</span> ${pruebas}</div>` : ''}
-    ${p.notas ? `<div class="vf2"><span>Observaciones:</span> ${_pr(p.notas)}</div>` : ''}
+    ${_prNotas(p) ? `<div class="vf2"><span>Observaciones:</span> ${_pr(_prNotas(p))}</div>` : ''}
   </div>
 
   <table class="vtot">
@@ -1211,7 +1218,7 @@ function printVentaTicket(stockId, extra, formato = 'A5') {
         ${p.ram ? `<div class="prod-line">RAM: <b>${_pr(p.ram)}</b></div>` : ''}
         ${p.bateria ? `<div class="prod-line">🔋 Batería: <b>${p.bateria}%</b></div>` : ''}
         ${p.imei ? `<div class="prod-line">IMEI: <code>${_pr(p.imei)}</code></div>` : ''}
-        ${p.notas ? `<div class="prod-line obs">📝 ${_pr(p.notas)}</div>` : ''}
+        ${_prNotas(p) ? `<div class="prod-line obs">📝 ${_pr(_prNotas(p))}</div>` : ''}
       </div>
       ${Array.isArray(p.articulos) && p.articulos.length ? `
         <div class="arts-box">

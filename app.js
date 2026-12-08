@@ -2022,7 +2022,8 @@ function shareWhatsApp(id) {
     .replace(/{specs}/g, specs ? '💾 ' + specs : '')
     .replace(/{estado}/g, p.estado || '')
     .replace(/{precio}/g, precio)
-    .replace(/{notas}/g, p.notas || '');
+    // Al cliente no le va lo interno (qué se le arregló, de dónde vino)
+    .replace(/{notas}/g, typeof tpNotasCliente === 'function' ? tpNotasCliente(p.notas) : (p.notas || ''));
   waAbrir('https://wa.me/?text=' + encodeURIComponent(msg));
 }
 
