@@ -107,8 +107,9 @@ const m = await modulo(cron.replace(/^import .*$/m, 'const admin = {};'));
 const q = m.sinSalida([F('nacho', 'entrada', D, '09:00'), F('mati', 'entrada', D, '10:00'), F('mati', 'salida', D, '18:00')]
   .map(f => Object.assign({}, f, { ts: ts(f.ts) })));
 ok(q.length === 1 && q[0].nombre === 'nacho', 'avisa solo de los que siguen "adentro"', q);
-ok(/'0 23 \* \* \*'/.test(leer('.github/workflows/notifications-cron.yml')) && /"fichadas":true/.test(leer('.github/workflows/notifications-cron.yml')),
-   'lo dispara GitHub a las 20:00 (23 UTC)');
+ok(/'0 23 \* \* 0,1,2'/.test(leer('.github/workflows/notifications-cron.yml')) && /'30 23 \* \* 3-6'/.test(leer('.github/workflows/notifications-cron.yml'))
+   && /"fichadas":true/.test(leer('.github/workflows/notifications-cron.yml')),
+   'lo dispara GitHub media hora después del cierre (20:00 o 20:30)');
 
 console.log('\n8) Enganchado en la app');
 ok(/label: 'Horas del personal'/.test(leer('app.js')), 'está en el menú ☰ (solo dueño)');

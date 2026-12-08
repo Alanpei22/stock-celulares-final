@@ -472,6 +472,18 @@ async function syncConfigFromFirestore() {
       localStorage.setItem(BIZDATA_KEY, JSON.stringify(BIZ_DATA));
       if (typeof _fillBizDataForm === 'function') _fillBizDataForm();
     }
+    // Horario nuevo (08/12/2026) en el {HORARIO} de los WhatsApp: una sola vez
+    // (bizHorarioV) y solo el dueño, que es quien puede escribir la config.
+    if (typeof tpHorarioEnExtra === 'function' && !(Number(d.bizHorarioV) >= TP_HORARIO_V)
+        && typeof tpEsDueno === 'function' && tpEsDueno()) {
+      const nuevo = tpHorarioEnExtra(BIZ_DATA.extra);
+      if (nuevo != null && nuevo !== BIZ_DATA.extra) {
+        BIZ_DATA = Object.assign({}, BIZ_DATA, { extra: nuevo });
+        saveBizData();
+        if (typeof _fillBizDataForm === 'function') _fillBizDataForm();
+      }
+      db.collection('config').doc('appSettings').set({ bizHorarioV: TP_HORARIO_V }, { merge: true }).catch(() => {});
+    }
     // Los ajustes de los carteles (garantias y color) viajan con el resto:
     // se cargan en el mostrador y el celular los ve igual.
     if (d.carteles && typeof cartCfgDesdeFirestore === 'function') cartCfgDesdeFirestore(d.carteles);

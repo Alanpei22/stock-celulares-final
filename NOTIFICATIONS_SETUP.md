@@ -137,7 +137,7 @@ https://github.com/Alanpei22/stock-celulares-final/actions/workflows/notificatio
 Si todo está bien, debería completarse verde y te llega push (si es la hora apropiada).
 
 Los crons automáticos corren:
-- **19:30 AR** (22:30 UTC) → cierre pendiente
+- **19:30 AR** dom/lun/mar (22:30 UTC) y **20:00 AR** mié a sáb (23:00 UTC) → cierre pendiente
 - **10:00 AR** (13:00 UTC) → reparaciones demoradas
 
 > Nota: GitHub Actions puede tener delay de hasta ~10 min en horarios pico. No es exacto al minuto.
@@ -186,7 +186,7 @@ Los crons automáticos corren:
 ```
 api/
   send-push.js                      ← endpoint principal de envío
-  cron-cierre-pendiente.js          ← llamado por GitHub Actions 19:30
+  cron-cierre-pendiente.js          ← llamado por GitHub Actions a la hora de cierre
   cron-reparaciones-demoradas.js    ← llamado por GitHub Actions 10:00
 .github/workflows/
   notifications-cron.yml             ← cron de GH Actions

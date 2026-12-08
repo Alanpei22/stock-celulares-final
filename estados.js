@@ -33,14 +33,35 @@ const EST_DEF = {
   titulo: '¡YA ESTAMOS ABIERTOS!',
   color: '#0040FF',
   horarios: {
-    lun: '9 a 19:30', mar: '9 a 19:30', mie: '9 a 19:30',
-    jue: '9 a 19:30', vie: '9 a 19:30', sab: '9 a 13:30', dom: '',
+    lun: '9:30 a 19:30', mar: '9:30 a 19:30', mie: '9:30 a 20',
+    jue: '9:30 a 20', vie: '9:30 a 20', sab: '9:30 a 20', dom: '',
   },
   cerradoTxt: 'HOY CERRADO',
   urls: {},
 };
 
 let EST_CFG = { ...EST_DEF, horarios: { ...EST_DEF.horarios } };
+
+// El horario nuevo del 08/12/2026 (lunes y martes 9:30 a 19:30, de miércoles
+// a sábado 9:30 a 20). Lo guardado en Firestore le gana a EST_DEF, así que
+// cambiar los valores de arriba no alcanzaba: se pisa UNA vez lo guardado
+// (horariosV marca que ya se hizo) y después lo que se toque a mano queda.
+// El domingo no se toca: se abre o no según la semana.
+// OJO: horariosV no va en EST_DEF. Si fuera, lo guardado sin la marca la
+// heredaría y nunca se actualizaría.
+const EST_HORARIOS_V = 2;
+const EST_HORARIOS_NUEVOS = {
+  lun: '9:30 a 19:30', mar: '9:30 a 19:30', mie: '9:30 a 20',
+  jue: '9:30 a 20', vie: '9:30 a 20', sab: '9:30 a 20',
+};
+// true si tuvo que cambiar algo
+function estMigrarHorarios(c) {
+  if ((Number(c && c.horariosV) || 0) >= EST_HORARIOS_V) return false;
+  c.horarios = Object.assign({}, c.horarios, EST_HORARIOS_NUEVOS);
+  c.horariosV = EST_HORARIOS_V;
+  return true;
+}
+let _estMigrado = false;
 
 function estCfg() { return EST_CFG; }
 function estDiaDe(ms) { return EST_DIAS[new Date((ms || Date.now()) - 3 * 3600e3).getUTCDay()]; }
@@ -57,6 +78,10 @@ async function estCargar() {
     const snap = await db.collection('config').doc(EST_DOC).get();
     if (typeof cupoContar === 'function') cupoContar('config/estados', 1);
     EST_CFG = _estNorm(snap.exists ? snap.data() : null);
+    // Sin nada guardado ya arranca con el horario nuevo: solo se marca, para
+    // que lo que se cambie después no lo pise la migración.
+    if (snap.exists) _estMigrado = estMigrarHorarios(EST_CFG);
+    EST_CFG.horariosV = EST_HORARIOS_V;
   } catch (e) { console.error('[estados] cargar:', e); }
   return EST_CFG;
 }
@@ -216,6 +241,13 @@ async function estAbrir() {
   document.getElementById('estados-overlay')?.classList.remove('hidden');
   modal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
+  // Recién se puso el horario nuevo: las imágenes subidas todavía dicen el
+  // viejo y el aviso de cada mañana mandaría esas. Se rehacen solas.
+  if (_estMigrado) {
+    _estMigrado = false;
+    if (typeof toast === 'function') toast('🕘 Puse el horario nuevo. Rehago las 7 imágenes…', 'info');
+    estGenerar(modal.querySelector('[onclick^="estGenerar"]'));
+  }
 }
 
 function estCerrar() {

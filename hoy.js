@@ -21,7 +21,11 @@
 // abra Repuestos lo anota igual el parte de las 10:30 (cron-resumen-telegram).
 'use strict';
 
-const HOY_CIERRE = '19:30';      // el local cierra sí o sí
+// Hora de cierre por día de la semana (0 = domingo). Desde el 08/12/2026:
+// lunes y martes 19:30, de miércoles a sábado 20:00. Con un 19:30 fijo, de
+// miércoles a sábado avisaba "falta cerrar la caja" con el local abierto.
+const HOY_CIERRE_DIA = ['19:30', '19:30', '19:30', '20:00', '20:00', '20:00', '20:00'];
+function _hoyCierre(ms) { return HOY_CIERRE_DIA[new Date((ms || Date.now()) - 3 * 3600e3).getUTCDay()] || '19:30'; }
 const HOY_DIAS_RETIRO = 7;       // lista sin retirar desde hace esto → avisar
 const HOY_DIAS_QUIETO = 90;      // equipo sin venderse hace esto → avisar
 const HOY_DIAS_VIEJA = 60;       // orden abierta más vieja que esto: vieja
@@ -70,9 +74,9 @@ function hoyItems(ctx) {
   const reps = Array.isArray(ctx.repairs) ? ctx.repairs : [];
   const out = [];
 
-  // 1) La caja sin cerrar, pasadas las 19:30
+  // 1) La caja sin cerrar, pasada la hora de cierre de hoy
   const caja = ctx.caja || {};
-  if (caja.arqueo === true && caja.cierre === false && hora >= HOY_CIERRE) out.push({
+  if (caja.arqueo === true && caja.cierre === false && hora >= _hoyCierre(ahora)) out.push({
     clave: 'caja:' + hoy, nivel: 'urgente', ico: '💵',
     texto: `Son las ${hora} y falta cerrar la caja.`,
     acciones: [{ txt: 'Cerrar caja', fn: 'caja', id: 'cierre' }],

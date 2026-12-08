@@ -98,8 +98,10 @@ están cerrados **ahí**, no solo en la pantalla.
   (`fichar.html`) y toca Entrada o Salida. No hace falta prender la compu.
 - La hora la pone Firebase (las reglas exigen `ts == request.time`), no el
   celu. Se guarda dónde estaba el celu: si fichó lejos del local se marca ⚠️.
-- El local cierra a las 19:30: después no cuenta, y una entrada sin salida
-  se cuenta hasta las 19:30. A las 20:00 llega por Telegram quién no fichó la
+- El local cierra lunes y martes a las 19:30 y de miércoles a sábado a las
+  20 (desde el 08/12/2026): después no cuenta, y una entrada sin salida se
+  cuenta hasta el cierre de ese día. Media hora después del cierre llega por
+  Telegram quién no fichó la
   salida (`api/cron-cierre-pendiente.js` con `{ fichadas: true }`).
 - El dueño ve y corrige todo en ☰ → 👥 Empleados → ⏰ Horas del personal.
   Ahí se imprime el QR y se fija la ubicación del local (una vez, desde el

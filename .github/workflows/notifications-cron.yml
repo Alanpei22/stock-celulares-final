@@ -2,12 +2,17 @@ name: Notifications cron
 
 on:
   schedule:
-    # Cierre pendiente: 19:30 AR = 22:30 UTC
-    - cron: '30 22 * * *'
+    # Cierre pendiente, a la hora de cierre (horario desde el 08/12/2026):
+    # dom, lun y mar 19:30 AR = 22:30 UTC; mié a sáb 20:00 AR = 23:00 UTC.
+    # (22:30 y 23:00 UTC siguen siendo el mismo día en Argentina.)
+    - cron: '30 22 * * 0,1,2'
+    - cron: '0 23 * * 3-6'
     # Reparaciones demoradas: 10:00 AR = 13:00 UTC
     - cron: '0 13 * * *'
-    # Quién no fichó la salida (Telegram): 20:00 AR = 23:00 UTC
-    - cron: '0 23 * * *'
+    # Quién no fichó la salida (Telegram), media hora después del cierre:
+    # dom, lun y mar 20:00 AR = 23:00 UTC; mié a sáb 20:30 AR = 23:30 UTC.
+    - cron: '0 23 * * 0,1,2'
+    - cron: '30 23 * * 3-6'
     # Estado del día: cada hora en punto. La función decide si le toca, según
     # la hora configurada en la app.
     - cron: '0 * * * *'
@@ -15,7 +20,7 @@ on:
 
 jobs:
   cierre-pendiente:
-    if: github.event.schedule == '30 22 * * *' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '30 22 * * 0,1,2' || github.event.schedule == '0 23 * * 3-6' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger /api/cron-cierre-pendiente
@@ -43,7 +48,7 @@ jobs:
             --data '{}'
 
   fichadas-sin-salida:
-    if: github.event.schedule == '0 23 * * *' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '0 23 * * 0,1,2' || github.event.schedule == '30 23 * * 3-6' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger /api/cron-cierre-pendiente (fichadas)

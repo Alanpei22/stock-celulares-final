@@ -61,7 +61,7 @@ ok(pg.reduce((t, p) => t + p.usados.length, 0) === 40, 'no se pierde ninguno');
 console.log('\n3b) Emojis y fondo');
 // Alan (08/11): "¿se le puede agregar algunos emojis y cambiar el fondo?"
 const src0 = leer('lista-precios.js');
-ok(/✅ GARANTÍA.*🔄 TOMAMOS TU USADO.*💳 CUOTAS/.test(src0) && /🎁 ¡NUEVOS EN CAJA! 🎁/.test(src0) && /🕘 Lunes a sábado/.test(src0) && /`📱 \$\{o\.titulo/.test(src0),
+ok(/✅ GARANTÍA.*🔄 TOMAMOS TU USADO.*💳 CUOTAS/.test(src0) && /🎁 ¡NUEVOS EN CAJA! 🎁/.test(src0) && /🕘 Lun y mar 9:30 a 19:30 · Mié a sáb 9:30 a 20/.test(src0) && /`📱 \$\{o\.titulo/.test(src0),
    'emojis en la cinta, el título, los nuevos y el horario (y 🔋 en la batería)');
 ok(run('Object.keys(LP_FONDOS).join()') === 'foto,azul,negro,violeta,verde', 'fondos para elegir: la foto de los equipos o un color');
 ok(run('Object.values(LP_FONDOS).every(f => f.acento && (f.muestra || (f.a && f.b && f.luces.length === 2)))'), 'cada uno con su muestra y su color de acento');

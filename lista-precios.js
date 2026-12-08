@@ -266,7 +266,7 @@ async function lpDibujar(pag, opciones) {
   const lin1 = `📍 ${dir}`;
   _lpTexto(x, lin1, 1592, 800, _eeEntra(x, lin1, 800, 36, 24, 980));
   x.fillStyle = 'rgba(255,255,255,.9)';
-  const lin2 = `💬 ${tel}  ·  🕘 Lunes a sábado de 9:30 a 19:30`;
+  const lin2 = `💬 ${tel}  ·  🕘 Lun y mar 9:30 a 19:30 · Mié a sáb 9:30 a 20`;
   _lpTexto(x, lin2, 1640, 700, _eeEntra(x, lin2, 700, 32, 22, 980));
   _lpCinta(x, 1680);
 

@@ -1090,3 +1090,25 @@ function _tpListasEstilos() {
   (document.head || document.body).appendChild(st);
 }
 if (typeof document !== 'undefined' && document.readyState !== undefined) { try { _tpListasEstilos(); } catch {} }
+
+
+// ── Horario del local en "Datos del negocio → Extra" ─────────
+// Ese texto es el {HORARIO} de los WhatsApp (tp-fases.js) y sale en los
+// comprobantes. Vive en Firestore, así que cuando cambió el horario
+// (08/12/2026) no alcanzaba con tocar el código: tpHorarioEnExtra cambia el
+// pedazo del horario viejo por el nuevo y deja el resto (Instagram, CUIT).
+// Devuelve null si encontró un horario que no sabe leer: ahí mejor no tocar.
+const TP_HORARIO_TXT = 'Lun y mar 9:30 a 19:30 · Mié a sáb 9:30 a 20';
+const TP_HORARIO_V = 2;
+function tpHorarioEnExtra(extra) {
+  const s = String(extra || '').trim();
+  if (!s) return TP_HORARIO_TXT;
+  if (s.includes(TP_HORARIO_TXT)) return s;
+  const h = '\\d{1,2}(?:[:.]\\d{2})?\\s*(?:hs?\\.?)?';
+  // "Lun a Sáb 9 a 19", "Lunes a sábado de 9:30 a 19:30hs", "Lun-Sáb 9-19"
+  const rango = new RegExp('lun(?:es)?\\.?\\s*(?:a|al|-)\\s*s[áa]b(?:ados?)?\\.?\\s*(?:de\\s*)?' + h + '\\s*(?:a|-)\\s*' + h, 'i');
+  if (rango.test(s)) return s.replace(rango, TP_HORARIO_TXT).trim();
+  // Hay horas escritas de otra forma: no adivinar
+  if (/\d{1,2}(?:[:.]\d{2})?\s*(?:hs?)?\s*(?:a|-)\s*\d{1,2}/i.test(s)) return null;
+  return s + ' · ' + TP_HORARIO_TXT;
+}

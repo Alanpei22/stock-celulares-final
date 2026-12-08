@@ -12,15 +12,25 @@
 // cargadas a mano llevan `manual: true`. Las reglas no dejan que el empleado
 // toque una fichada después de hecha (firestore.rules → fichadas).
 //
-// Solo se cuentan horas (no hay horario fijo ni llegadas tarde). El local
-// cierra a las 19:30 sí o sí: lo que pase de esa hora no cuenta, y una
-// entrada sin salida se cuenta hasta las 19:30.
+// Solo se cuentan horas (no hay horario fijo ni llegadas tarde). Lo que pase
+// de la hora de cierre no cuenta, y una entrada sin salida se cuenta hasta el
+// cierre. El cierre depende del día (ver HORAS_CIERRE_DIA).
 //
 // Este archivo tiene dos partes: las cuentas (las usa también fichar.html)
 // y el panel del dueño (☰ → ⏰ Horas del personal, en index.html).
 'use strict';
 
-const HORAS_CIERRE = '19:30';      // el local cierra sí o sí
+const HORAS_CIERRE = '19:30';      // cierre de los días que no figuran abajo
+// Desde el 08/12/2026: lunes y martes cierra 19:30; de miércoles a sábado, 20.
+// Antes era 19:30 todos los días, y con el horario nuevo a quien se quedaba
+// hasta las 20 le cortaba media hora. El índice es el día de la semana
+// (0 = domingo, como getDay()).
+const HORAS_CIERRE_DIA = ['19:30', '19:30', '19:30', '20:00', '20:00', '20:00', '20:00'];
+// La hora de cierre de un día 'AAAA-MM-DD'
+function horasCierreDe(dia) {
+  const d = new Date(String(dia || '') + 'T12:00:00Z').getUTCDay();
+  return HORAS_CIERRE_DIA[d] || HORAS_CIERRE;
+}
 const HORAS_RADIO_M = 150;         // a cuántos metros del local vale la fichada
 
 // ── Fechas en hora argentina (UTC-3 todo el año, sin horario de verano) ──
@@ -40,9 +50,9 @@ function horasMs(f) {
 // Fichadas → turnos (entrada → salida), por persona y por día.
 //  · dos entradas seguidas: vale la primera (tocó dos veces);
 //  · salida sin entrada: no suma, y se marca para que el dueño la mire;
-//  · nada cuenta después de las 19:30;
-//  · entrada sin salida: si el día ya cerró, se cuenta hasta las 19:30
-//    (sinSalida); si es hoy y no son las 19:30, está trabajando (enCurso).
+//  · nada cuenta después del cierre de ese día (19:30 o 20:00);
+//  · entrada sin salida: si el día ya cerró, se cuenta hasta el cierre
+//    (sinSalida); si es hoy y no cerró, está trabajando (enCurso).
 function horasTurnos(fichadas, ahora = Date.now()) {
   const grupos = {};
   (fichadas || []).forEach(f => {
@@ -55,7 +65,7 @@ function horasTurnos(fichadas, ahora = Date.now()) {
   Object.keys(grupos).forEach(k => {
     const lista = grupos[k].sort((a, b) => a.t - b.t);
     const [uid, dia] = k.split('|');
-    const cierre = horasMsDe(dia, HORAS_CIERRE);
+    const cierre = horasMsDe(dia, horasCierreDe(dia));
     let abierto = null;
     const turno = (hasta, extra) => {
       const fin = Math.min(hasta, cierre);
@@ -171,7 +181,7 @@ function abrirHoras() {
   ov.className = 'emp-ov';
   ov.innerHTML = `<div class="emp-caja" role="dialog" aria-label="Horas del personal">
       <div class="emp-cab"><h3>⏰ Horas del personal</h3><button type="button" class="emp-x" onclick="_horasCerrar()">✕</button></div>
-      <p class="emp-ayuda">Fichan con su celu escaneando el QR del local. Lo que pasa de las ${HORAS_CIERRE} no cuenta, y si alguien no fichó la salida se cuenta hasta las ${HORAS_CIERRE}.</p>
+      <p class="emp-ayuda">Fichan con su celu escaneando el QR del local. Lo que pasa de la hora de cierre (lunes y martes 19:30, de miércoles a sábado 20:00) no cuenta, y si alguien no fichó la salida se cuenta hasta el cierre.</p>
       <div class="horas-pers" id="horas-pers">
         <button type="button" data-p="semana">Esta semana</button>
         <button type="button" data-p="semanaPasada">Semana pasada</button>
@@ -243,9 +253,9 @@ function _horasBadges(t) {
   if (t.entrada) b.push(lug(t.entrada));
   if (t.salida) b.push(lug(t.salida));
   if (t.enCurso) b.push('<span class="hb hb-ok">🟢 trabajando</span>');
-  if (t.sinSalida) b.push(`<span class="hb hb-ojo" title="No fichó la salida">🚪 sin salida: hasta las ${HORAS_CIERRE}</span>`);
+  if (t.sinSalida) b.push(`<span class="hb hb-ojo" title="No fichó la salida">🚪 sin salida: hasta las ${horasCierreDe(t.dia)}</span>`);
   if (t.sinEntrada) b.push('<span class="hb hb-mal">sin entrada: no suma</span>');
-  if (t.tope) b.push(`<span class="hb" title="El local cierra a las ${HORAS_CIERRE}">🔒 cortado a las ${HORAS_CIERRE}</span>`);
+  if (t.tope) b.push(`<span class="hb" title="Ese día el local cierra a las ${horasCierreDe(t.dia)}">🔒 cortado a las ${horasCierreDe(t.dia)}</span>`);
   if ((t.entrada && t.entrada.corregido) || (t.salida && t.salida.corregido)) b.push('<span class="hb">✏️ corregida</span>');
   return b.filter(Boolean).join(' ');
 }
@@ -336,7 +346,7 @@ async function _horasAgregar(uid, dia, tipo, hh) {
 }
 
 async function horasPonerSalida(uid, dia) {
-  const hh = _horasPedirHora(`¿A qué hora se fue? (${_horasDiaTxt(dia)})`, HORAS_CIERRE);
+  const hh = _horasPedirHora(`¿A qué hora se fue? (${_horasDiaTxt(dia)})`, horasCierreDe(dia));
   if (!hh) return;
   try { await _horasAgregar(uid, dia, 'salida', hh); if (typeof toast === 'function') toast('Salida cargada', 'success'); horasCargar(); }
   catch (e) { console.error(e); if (typeof toast === 'function') toast('No se pudo guardar', 'error'); }

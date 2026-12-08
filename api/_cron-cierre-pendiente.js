@@ -1,11 +1,12 @@
 // Tarea "cierre-pendiente" de api/cron.js (POST /api/cron?tarea=cierre-pendiente; la dirección vieja
 // /api/cron-cierre-pendiente sigue andando por vercel.json). No es una función propia por
 // el límite de 12 funciones del plan gratis de Vercel: ver api/cron.js.
-// Vercel Function — invocada por GitHub Actions a las 19:30 AR (22:30 UTC)
+// Vercel Function — invocada por GitHub Actions a la hora de cierre (19:30 AR
+// lunes, martes y domingo; 20:00 AR de miércoles a sábado)
 // Si no hay caja_cierres/{hoy}, manda push a todos los dispositivos suscritos
 // que tengan push.cierrePendiente=true.
 //
-// Con body { fichadas: true } (GitHub Actions, 20:00 AR) hace otra cosa:
+// Con body { fichadas: true } (GitHub Actions, media hora después del cierre) hace otra cosa:
 // avisa por Telegram quién no fichó la salida. Va en este mismo archivo para
 // no sumar otra función a Vercel.
 //
@@ -26,6 +27,14 @@ function todayAR() {
   return new Date().toLocaleString('en-CA', {
     timeZone: 'America/Argentina/Buenos_Aires'
   }).slice(0, 10);
+}
+
+// Hora de cierre de un día 'AAAA-MM-DD' (la misma tabla que horas.js y
+// hoy.js). Desde el 08/12/2026: lunes y martes 19:30, de miércoles a sábado
+// 20:00. GitHub dispara este cron a la hora de cierre de cada día.
+export function cierreDe(dia) {
+  const d = new Date(String(dia) + 'T12:00:00Z').getUTCDay();
+  return (d >= 3 && d <= 6) ? '20:00' : '19:30';
 }
 
 // Quiénes siguen "adentro" según las fichadas del día: su última fichada es
@@ -54,7 +63,7 @@ async function avisarSinSalida(db, today) {
   const esc = x => String(x).replace(/[<>&]/g, '');
   const texto = `🚪 <b>No ficharon la salida</b>\n` +
     quienes.map(q => `· ${esc(q.nombre)} (entró ${hora(q.desde)})`).join('\n') +
-    `\nSe cuentan hasta las 19:30. Si se fue antes, corregilo en ☰ → ⏰ Horas del personal.`;
+    `\nSe cuentan hasta las ${cierreDe(today)}. Si se fue antes, corregilo en ☰ → ⏰ Horas del personal.`;
   const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -173,7 +182,7 @@ export default async function handler(req, res) {
         targets: 'all',
         pushKey: 'cierrePendiente',
         title: '⏰ Cierre de caja pendiente',
-        body: 'Pasaron las 19:30 y todavía no cerraste la caja del día.',
+        body: `Pasaron las ${cierreDe(today)} y todavía no cerraste la caja del día.`,
         url: '/caja.html?action=cierre',
         requireInteraction: true,
       }),

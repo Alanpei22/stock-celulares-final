@@ -160,8 +160,16 @@ function dismissBanner(key, ttlHours = 4) {
 async function _checkCierrePendiente() {
   const { hora, minuto, dateStr } = _nowAR();
   const cfg = getNotifConfig();
-  const hLimit = cfg.thresholds.horaCierrePendiente;
-  const mLimit = cfg.thresholds.minutoCierrePendiente;
+  let hLimit = cfg.thresholds.horaCierrePendiente;
+  let mLimit = cfg.thresholds.minutoCierrePendiente;
+  // Desde el 08/12/2026 de miércoles a sábado se cierra a las 20. Si la hora
+  // del aviso es la de siempre (19:30), esos días se corre a las 20: si no,
+  // avisaba "cierre pendiente" con el local todavía abierto. Si el dueño
+  // eligió otra hora a mano, se respeta.
+  if (hLimit === 19 && mLimit === 30) {
+    const dow = new Date(dateStr + 'T12:00:00Z').getUTCDay();
+    if (dow >= 3 && dow <= 6) { hLimit = 20; mLimit = 0; }
+  }
   const isAfterCutoff = (hora > hLimit) || (hora === hLimit && minuto >= mLimit);
   if (!isAfterCutoff) return null;
 

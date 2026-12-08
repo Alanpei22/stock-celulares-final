@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-horario-nuevo.js':  'Horario nuevo (lun-mar 9:30-19:30, mié-sáb 9:30-20): estados, {HORARIO}, cierre por día',
   'test-arreglar-lote.js': '📦 Equipos para arreglar: cargar muchos escaneando el IMEI (cámara, pistola o pegar), modelo solo, sin repetidos, IMEI 2 del doble chip, borrador en el aparato, guardado en tanda, 🛠️ detalle de cada uno al escanear y 🏷️ etiqueta con el detalle',
   'test-costos-faltan.js': '💲 Costos de accesorios rápido (primero los que faltan, % del precio) y ganancia real: un artículo sin costo no cuenta como ganancia entera, y al cargar el costo se corrigen las ventas ya hechas',
   'test-informe-anual.js': '📅 Informe anual del dueño desde la caja (mes por mes, rubros, pagos, gastos, lo más vendido, vendedores, días y horas, conclusiones), guardado en la compu; y 📲 en PDF por Telegram (solo el dueño)',
@@ -99,7 +100,7 @@ const QUE_CUBRE = {
   'test-retiro-con-accesorio.js': 'Retirar una reparación y sumar un vidrio o funda en el mismo cobro',
   'test-movstock.js':       'Movimientos de stock: cada cambio de equipos, repuestos y accesorios queda anotado',
   'test-dash-detalle.js':   'Dashboard: tocar una tarjeta abre los movimientos que forman ese número',
-  'test-horas.js':          'Horas del personal: fichar desde el celu, cierre 19:30, sin trampas, aviso por Telegram',
+  'test-horas.js':          'Horas del personal: fichar desde el celu, cierre según el día, sin trampas, aviso por Telegram',
   'test-carteles-acc.js':   'Carteles de accesorios: apaisados, tres medidas que se mezclan en la misma hoja',
   'test-carteles.js':       'Carteles de vidriera: A7, 8 por hoja A4, con el recargo de 3 cuotas de la app',
   'test-cola-impresion.js': 'Lo que queda sin imprimir cuando cargas desde el celular',
