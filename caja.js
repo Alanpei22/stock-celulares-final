@@ -2438,6 +2438,10 @@ async function confirmVentaEquipo() {
         forma_pago: d.forma_pago || metodo, vendedor: d.vendedor || null,
       };
       if (movId) upd.ventaMovId = movId;
+      // Lo que salió en el comprobante (precio cobrado, accesorios, pruebas,
+      // permuta, garantía…): para poder volver a sacarlo igual desde 🧾 Ventas
+      // del día (reimprimirVentaA5 en print.js). Antes no quedaba en ningún lado.
+      upd.ventaComprobante = JSON.parse(JSON.stringify(d));
       // Campos del comprador: se agregan solo si se cargaron, igual que en la
       // venta desde Stock.
       if (d.clienteNombre) upd.clienteNombre = d.clienteNombre;

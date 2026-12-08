@@ -50,10 +50,33 @@ function _garantiaFin(dias) {
 }
 
 // ── Abrir ventana de impresión (un solo trabajo) ─────────────
+// Cartel abajo con "🖨 Imprimir": el toque abre la ventana que el navegador frenó.
+function _prBotonImprimir(html, title) {
+  if (typeof document === 'undefined' || !document.body) {
+    alert('Habilitá los popups para imprimir.\nAjustes del navegador → Permitir popups de este sitio.');
+    return;
+  }
+  document.getElementById('pr-imp-barra')?.remove();
+  const b = document.createElement('div');
+  b.id = 'pr-imp-barra';
+  b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:960;' +
+    'display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:14px;' +
+    'background:var(--card,#fff);border:1px solid var(--border,#ddd);box-shadow:0 8px 24px rgba(0,0,0,.18);max-width:520px;margin:0 auto';
+  b.innerHTML = `<b style="flex:1 1 100%;font-size:15px">🧾 ${String(title || 'Listo para imprimir').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}</b>
+    <button type="button" class="btn-primary" style="flex:1" data-pr="si">🖨️ Imprimir</button>
+    <button type="button" class="btn-secondary" data-pr="no">Cerrar</button>`;
+  b.querySelector('[data-pr="si"]').onclick = () => { b.remove(); _openPrint(html, title); };
+  b.querySelector('[data-pr="no"]').onclick = () => b.remove();
+  document.body.appendChild(b);
+}
+
 function _openPrint(html, title) {
   const w = window.open('', '_blank', 'width=520,height=720,scrollbars=yes');
   if (!w) {
-    alert('Habilitá los popups para imprimir.\nAjustes del navegador → Permitir popups de este sitio.');
+    // Antes era solo un aviso y el comprobante se perdía: pasa cuando se
+    // imprime después de esperar algo (guardar la venta), porque Chrome solo
+    // deja abrir ventanas en el mismo toque. Un botón para tocar lo resuelve.
+    _prBotonImprimir(html, title);
     return;
   }
   w.document.open();
@@ -1164,7 +1187,10 @@ ${_autofitJs(192)}
 }
 
 // formato: 'A5' (hoja, original + copia) o '80mm' (ticket térmico)
-function printVentaTicket(stockId, extra, formato = 'A5') {
+// `entregar(tipo, html, titulo)`: qué hacer con el comprobante armado. Por
+// defecto se imprime; reimprimirVentaA5 lo usa para llenar la ventana que
+// abrió en el toque.
+function printVentaTicket(stockId, extra, formato = 'A5', entregar = null) {
   // extra: datos de la venta recién hecha (aún no sincronizados en STOCK)
   let p = (typeof STOCK !== 'undefined') ? STOCK.find(x => x.id === stockId) : null;
   if (!p && extra) p = extra;
@@ -1195,8 +1221,9 @@ function printVentaTicket(stockId, extra, formato = 'A5') {
 
   // Hoja A5: una para el cliente y otra para el negocio
   if (formato === 'A5') {
-    _imprimirTocando('hoja', _buildVentaA5({ p, businessName, fechaVenta, horaVenta, fGarantia, qrSvgWa }),
-               `Venta ${p.marca} ${p.modelo}`);
+    const html = _buildVentaA5({ p, businessName, fechaVenta, horaVenta, fGarantia, qrSvgWa });
+    if (entregar) entregar('hoja', html, `Venta ${p.marca} ${p.modelo}`);
+    else _imprimirTocando('hoja', html, `Venta ${p.marca} ${p.modelo}`);
     return;
   }
 
@@ -1296,7 +1323,42 @@ ${block('ORIGINAL — Cliente')}
 ${block('COPIA — Negocio')}
 </body></html>`;
 
+  if (entregar) { entregar('ticket', html, `Venta ${p.marca} ${p.modelo}`); return; }
   _openPrint(html, `Venta ${p.marca} ${p.modelo}`);
+}
+
+// ── Volver a sacar el comprobante A5 de un equipo YA vendido ──
+// Alan (08/12): "después de una venta de equipo, no tengo acceso al
+// comprobante de venta hoja A5". El comprobante salía una sola vez, al
+// terminar la venta; si no se imprimió en ese momento (la ventana la frenó
+// el navegador, se cerró sin querer, se trabó la impresora) no había por dónde
+// volver a sacarlo: el equipo vendido ya no aparece en "Vender un equipo".
+// Ahora se saca desde 🧾 Ventas del día. Los datos de la venta (precio
+// cobrado, accesorios, pruebas, garantía…) quedan guardados en el equipo
+// (`ventaComprobante`, caja.js); en las ventas de antes se arma con lo que
+// tiene el equipo y el movimiento.
+// Sin QZ la ventana se abre YA, en el toque, y se llena cuando llega el equipo
+// de Firestore: si se abriera después de esperar, Chrome la bloquea.
+function reimprimirVentaA5(stockId, extra) {
+  if (!stockId) { if (typeof toast === 'function') toast('Esa venta no tiene el equipo vinculado', 'error'); return; }
+  const conQz = typeof qzActivo === 'function' && qzActivo('hoja');
+  const w = conQz ? null : window.open('', '_blank', 'width=520,height=720,scrollbars=yes');
+  if (!conQz && !w) { alert('Habilitá los popups para imprimir.\nAjustes del navegador → Permitir popups de este sitio.'); return; }
+  if (w) w.document.write('<p style="font:16px sans-serif;padding:20px">Preparando el comprobante…</p>');
+  db.collection('stock').doc(stockId).get().then(snap => {
+    if (!snap.exists) throw new Error('no está el equipo');
+    const d = snap.data() || {};
+    const p = Object.assign({ id: snap.id }, d, extra || {}, d.ventaComprobante || {});
+    printVentaTicket(null, p, 'A5', (tipo, html) => {
+      if (!w) { _imprimirTocando(tipo, html); return; }
+      w.document.open(); w.document.write(html); w.document.close();
+      w.addEventListener('load', () => { w.focus(); setTimeout(() => w.print(), 350); });
+    });
+  }).catch(e => {
+    console.error('reimprimir comprobante:', e);
+    if (w) w.close();
+    if (typeof toast === 'function') toast('No pude traer el equipo (¿sin conexión?)', 'error');
+  });
 }
 
 // ╔══════════════════════════════════════════════════════════════╗

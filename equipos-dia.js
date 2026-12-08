@@ -19,6 +19,8 @@ function eqDiaLista(movs) {
     const base = {
       metodo: Array.isArray(m.pagos) && m.pagos.length ? m.pagos.map(p => p.metodo).join(' + ') : (m.metodoPago || ''), vendedor: m.vendedor || '', hora: _eqDiaHora(m.createdAt),
       cliente: m.clienteNombre || '', ts: String(m.createdAt || ''),
+      // Para volver a sacar el comprobante A5 (reimprimirVentaA5)
+      stockId: m.stockId || (m.itemSource === 'equipo' ? m.itemId : '') || '',
     };
     // Venta desde la caja (ventana de venta de equipo) o desde el Stock
     if (m.categoria === 'Venta equipo' || (m.categoria === 'Venta' && m.stockId)) {
@@ -40,7 +42,7 @@ function eqDiaLista(movs) {
       const precio = (Number(it.precioUnit) || 0) * Math.max(1, Number(it.qty) || 1);
       const costo = Number(it.costoARSUnit) || 0;
       out.push(Object.assign({}, base, {
-        nombre: it.nombre || 'Equipo', precio, cobrado: precio,
+        nombre: it.nombre || 'Equipo', precio, cobrado: precio, stockId: it.id || '',
         ganancia: costo > 0 ? precio - costo : null, saldo: false,
       }));
     });
@@ -182,6 +184,7 @@ function renderEquiposDia() {
         <b>${eq ? '📱 ' : ''}${e(x.nombre)}</b>
         <small>${[x.hora, x.metodo, x.vendedor && 'vendió ' + x.vendedor, x.cliente].filter(Boolean).map(e).join(' · ')}${x.saldo ? ' · <i>saldo de una seña</i>' : ''}${x.sena ? ' · <i>seña</i>' : ''}${x.canje ? ` · 🔄 canje ${f(x.canje)}` : ''}</small>
       </div>
+      ${eq && x.stockId ? `<button type="button" class="eqd-comp" title="Volver a sacar el comprobante de venta" onclick="event.stopPropagation();eqDiaComprobante('${e(x.stockId)}', ${Number(x.precio) || 0})">🧾 A5</button>` : ''}
       <div class="eqd-plata">
         <b>${f(x.precio)}</b>
         ${dueno && !x.sena ? (x.ganancia !== null ? `<small class="${x.ganancia >= 0 ? 'eqd-gan' : 'eqd-per'}">${x.ganancia >= 0 ? 'gana' : 'pierde'} ${f(Math.abs(x.ganancia))}</small>` : '<small class="eqd-sc">sin costo</small>') : ''}
@@ -234,7 +237,8 @@ function _eqDiaEstilos() {
   .eqd-lista { padding: 4px 14px 10px; }
   .eqd-fila { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px dashed var(--border, rgba(128,128,128,.25)); }
   .eqd-fila:last-of-type { border-bottom: 0; }
-  .eqd-main { min-width: 0; }
+  .eqd-main { min-width: 0; flex: 1; }
+  .eqd-comp { flex: none; align-self: center; border: 1px solid var(--border, rgba(128,128,128,.35)); background: transparent; color: inherit; border-radius: 10px; padding: 6px 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .eqd-main b { display: block; font-size: 14px; }
   .eqd-main small, .eqd-plata small { display: block; font-size: 12px; opacity: .75; }
   .eqd-plata { text-align: right; white-space: nowrap; }
@@ -254,4 +258,13 @@ function _eqDiaEstilos() {
   .eqd-barra { height: 5px; border-radius: 4px; background: var(--bg1, rgba(128,128,128,.15)); margin-top: 5px; overflow: hidden; }
   .eqd-barra i { display: block; height: 100%; background: #C8965A; }`;
   document.head.appendChild(s);
+}
+
+
+// 🧾 El comprobante A5 de un equipo vendido hoy. Con el precio del
+// movimiento, por si es una venta de antes de que se guardara el comprobante
+// entero (el precio del equipo en el stock puede no ser el cobrado).
+function eqDiaComprobante(stockId, precio) {
+  if (typeof reimprimirVentaA5 !== 'function') { if (typeof toast === 'function') toast('No se pudo abrir el comprobante', 'error'); return; }
+  reimprimirVentaA5(stockId, precio > 0 ? { precio } : null);
 }

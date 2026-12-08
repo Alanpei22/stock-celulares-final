@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-reimprimir-venta.js': 'Volver a sacar el comprobante A5 de un equipo vendido (Ventas del día) y botón si el navegador frena la ventana',
   'test-notas-cliente.js':  'Comprobante de venta sin lo interno de las notas (qué se arregló, canje, lote)',
   'test-horario-nuevo.js':  'Horario nuevo (lun-mar 9:30-19:30, mié-sáb 9:30-20): estados, {HORARIO}, cierre por día',
   'test-arreglar-lote.js': '📦 Equipos para arreglar: cargar muchos escaneando el IMEI (cámara, pistola o pegar), modelo solo, sin repetidos, IMEI 2 del doble chip, borrador en el aparato, guardado en tanda, 🛠️ detalle de cada uno al escanear y 🏷️ etiqueta con el detalle',
