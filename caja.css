@@ -189,6 +189,10 @@ body.dark .mov-search-input-wrap { background:#1c1c1e; border-color:rgba(255,255
 body.dark .mov-search-clear { background:rgba(255,255,255,.1); color:#f2f2f7; }
 body.dark .mov-fchip { background:#1c1c1e; border-color:rgba(255,255,255,.1); color:#aaa; }
 body.dark .mov-fchip.mov-fchip-active { background:#C8965A; color:#fff; }
+/* La fila de medios de pago, abajo de "💳 Digital": un poco más chica */
+.mov-filter-metodo { margin-top:6px; }
+.mov-filter-metodo.hidden { display:none; }
+.mov-fchip--sub { font-size:.78rem; padding:5px 11px; }
 
 /* ── UNDO TOAST ─────────────────────────────────────────── */
 .undo-toast {

@@ -839,10 +839,46 @@ let _movFilterType  = 'all'; // all | ingreso | egreso | efectivo | digital
 
 function _setMovFilter(filter) {
   _movFilterType = filter;
+  if (filter !== 'digital') _movFilterMetodo = '';
   document.querySelectorAll('.mov-fchip').forEach(b => {
     b.classList.toggle('mov-fchip-active', b.dataset.f === filter);
   });
+  _pintarFiltroMetodo();
   renderMovimientos();
+}
+
+// ── 💳 Digital, por medio de pago (Alan, 09/12: "agregame un filtro en las
+// ventas digitales: MercadoPago, débito, crédito, transferencia") ──
+// Al tocar "💳 Digital" aparece una segunda fila para quedarse con uno solo.
+// Una venta pagada con dos medios (parte MP y parte débito) aparece en los dos.
+const MOV_METODOS_DIG = [
+  ['MercadoPago', 'MercadoPago'], ['Tarjeta débito', 'Débito'],
+  ['Tarjeta crédito', 'Crédito'], ['Transferencia', 'Transferencia'],
+];
+let _movFilterMetodo = '';    // '' = todos los digitales
+function _setMovMetodo(metodo) {
+  _movFilterMetodo = metodo || '';
+  _pintarFiltroMetodo();
+  renderMovimientos();
+}
+function _pintarFiltroMetodo() {
+  const box = document.getElementById('mov-filter-metodo');
+  if (!box) return;
+  if (_movFilterType !== 'digital') { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = [['', 'Todos los digitales'], ...MOV_METODOS_DIG].map(([k, lbl]) =>
+    `<button type="button" class="mov-fchip mov-fchip--sub${_movFilterMetodo === k ? ' mov-fchip-active' : ''}" onclick="_setMovMetodo('${k}')">${lbl}</button>`).join('');
+}
+// Los medios de pago de un movimiento, con lo que entró por cada uno
+function _movMetodos(m) {
+  const out = {};
+  const sumar = (met, monto) => { const k = metodoCanonico(met); out[k] = (out[k] || 0) + (Number(monto) || 0); };
+  if (Array.isArray(m.pagos) && m.pagos.length) m.pagos.forEach(p => sumar(p.metodo, p.monto));
+  else if (m.metodoPago2 && m.monto2) {
+    sumar(m.metodoPago, (Number(m.monto) || 0) - (Number(m.monto2) || 0));
+    sumar(m.metodoPago2, m.monto2);
+  } else sumar(m.metodoPago, m.monto);
+  return out;
 }
 
 function _clearMovSearch() {
@@ -872,7 +908,10 @@ function _movMatchesFilter(m) {
   if (_movFilterType === 'ingreso') return m.tipo === 'ingreso';
   if (_movFilterType === 'egreso')  return m.tipo === 'egreso';
   if (_movFilterType === 'efectivo') return _efecMonto(m) > 0;
-  if (_movFilterType === 'digital')  return ((Number(m.monto) || 0) - _efecMonto(m)) > 0;
+  if (_movFilterType === 'digital') {
+    if (_movFilterMetodo) return (_movMetodos(m)[_movFilterMetodo] || 0) > 0;
+    return ((Number(m.monto) || 0) - _efecMonto(m)) > 0;
+  }
   return true;
 }
 
