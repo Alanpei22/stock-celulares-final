@@ -62,7 +62,40 @@ function cvAjustes() {
   try { const a = JSON.parse(localStorage.getItem(_CV_LS) || 'null'); if (a && Array.isArray(a.nombres)) return a; } catch (e) {}
   return { nombres: [], compartidas: [] };
 }
-function cvVendedoras() { return cvAjustes().nombres || []; }
+// ── El orden de la lista (Alan, 09/12: "cuando se pone quién vendió, se está
+// complicando mantener el orden") ──
+// Los nombres se suman solos al escribir "Otra persona…", así que la lista
+// juntaba "nacho", "Nacho " y "NACHO" como tres personas, en el orden en que
+// fueron apareciendo. Ahora:
+//  · un nombre es el mismo sin importar mayúsculas, tildes ni espacios
+//    (_cvClave): "sofia" y "Sofía" son una sola pastillita;
+//  · se guarda prolijo: "nacho garcia" → "Nacho Garcia" (cvNombreLindo);
+//  · las pastillitas van por orden alfabético, siempre en el mismo lugar;
+//  · si escriben a mano un nombre que ya está, se usa el de la lista: la
+//    venta queda a nombre de esa persona y no aparece otra pastillita;
+//  · en el informe, las ventas viejas con el nombre escrito distinto se
+//    suman a la misma persona.
+function _cvClave(n) {
+  return String(n == null ? '' : n).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function cvNombreLindo(n) {
+  return String(n == null ? '' : n).trim().replace(/\s+/g, ' ').slice(0, 30).split(' ')
+    .map(w => (w === w.toLowerCase() || w === w.toUpperCase()) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w)
+    .join(' ');
+}
+function cvVendedoras() {
+  const vistos = new Set();
+  return (cvAjustes().nombres || []).map(cvNombreLindo).filter(n => {
+    const k = _cvClave(n); if (!k || vistos.has(k)) return false; vistos.add(k); return true;
+  }).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+// El nombre como está en la lista (si está); si no, escrito prolijo
+function cvNombreDeLista(n) {
+  const k = _cvClave(n);
+  if (!k) return '';
+  return cvVendedoras().find(x => _cvClave(x) === k) || cvNombreLindo(n);
+}
 // Una lectura por apertura de la pantalla (y queda guardada en el aparato)
 async function cvCargarVendedoras() {
   if (_cvAj || typeof db === 'undefined' || !db) return cvAjustes();
@@ -77,8 +110,8 @@ async function cvCargarVendedoras() {
 }
 function cvNombresDeTexto(t) {
   const vistos = new Set();
-  return String(t || '').split(/[,\n]+/).map(x => x.trim().replace(/\s+/g, ' ').slice(0, 30)).filter(x => {
-    const k = x.toLowerCase(); if (!x || vistos.has(k)) return false; vistos.add(k); return true;
+  return String(t || '').split(/[,\n]+/).map(cvNombreLindo).filter(x => {
+    const k = _cvClave(x); if (!k || vistos.has(k)) return false; vistos.add(k); return true;
   }).slice(0, 20);
 }
 
@@ -94,7 +127,7 @@ function cvCuentaCompartida() {
 function _cvNombreSolo() {
   if (cvCuentaCompartida()) return '';
   const yo = _cvYo();
-  const enLista = cvVendedoras().find(n => n.toLowerCase() === yo.toLowerCase());
+  const enLista = cvVendedoras().find(n => _cvClave(n) === _cvClave(yo));
   return enLista || yo;
 }
 
@@ -139,13 +172,13 @@ function _cvPintarChips(p) {
   const lista = cvVendedoras();
   const inp = document.getElementById(p + '-cv-nombre');
   const actual = inp ? inp.value : '';
-  const esOtro = !!actual && !lista.some(n => n.toLowerCase() === actual.toLowerCase());
+  const esOtro = !!actual && !lista.some(n => _cvClave(n) === _cvClave(actual));
   const escribiendo = !!inp && inp.dataset.otro === '1';
   // Antes, con la cuenta personal y la lista vacía, salía "Escribir el
   // nombre…" pintado como elegido y abajo la casilla con el nombre: parecía
   // que faltaba algo. Ahora su nombre va como pastillita elegida.
   const propio = esOtro && !escribiendo ? actual : '';
-  box.innerHTML = lista.map(n => `<button type="button" class="cv-chip${actual.toLowerCase() === n.toLowerCase() ? ' on' : ''}" onclick="cvQuien('${p}', this.textContent)">${_cvnEsc(n)}</button>`).join('')
+  box.innerHTML = lista.map(n => `<button type="button" class="cv-chip${_cvClave(actual) === _cvClave(n) ? ' on' : ''}" onclick="cvQuien('${p}', this.textContent)">${_cvnEsc(n)}</button>`).join('')
     + (propio ? `<button type="button" class="cv-chip on" onclick="cvQuien('${p}', this.textContent)">${_cvnEsc(propio)}</button>` : '')
     + `<button type="button" class="cv-chip${escribiendo ? ' on' : ''}" onclick="cvQuien('${p}', '')">${lista.length || propio ? 'Otra persona…' : 'Escribir el nombre…'}</button>`;
   if (inp) inp.classList.toggle('hidden', !escribiendo);
@@ -179,7 +212,7 @@ function cvLeer(p) {
   if (!b || b.style.display === 'none') return { canal: 'local', vendidoPor: '', visible: false };
   const n = document.getElementById(p + '-cv-nombre');
   return { canal: b.dataset.canal === 'online' ? 'online' : 'local',
-           vendidoPor: String((n && n.value) || '').trim().slice(0, 40), visible: true };
+           vendidoPor: cvNombreDeLista((n && n.value) || '').slice(0, 40), visible: true };
 }
 
 // Antes de guardar: sin decir quién vendió no se guarda (en la cuenta
@@ -202,11 +235,11 @@ function cvFalta(p) {
 // mal escrito, se corrige desde 💸 Comisiones → ⚙️ Vendedores.
 const CV_MAX_NOMBRES = 20;
 function cvRecordarNombre(nombre) {
-  const n = String(nombre || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  const n = cvNombreLindo(nombre);
   if (!n) return false;
   const aj = cvAjustes();
   const lista = aj.nombres || [];
-  if (lista.some(x => x.toLowerCase() === n.toLowerCase()) || lista.length >= CV_MAX_NOMBRES) return false;
+  if (lista.some(x => _cvClave(x) === _cvClave(n)) || cvVendedoras().length >= CV_MAX_NOMBRES) return false;
   _cvAj = Object.assign({}, aj, { nombres: lista.concat(n) });
   try { localStorage.setItem(_CV_LS, JSON.stringify(_cvAj)); } catch (e) {}
   try {
@@ -276,9 +309,10 @@ function cvResumen(movs, mes, cfg) {
     if (!m || m.tipo !== 'ingreso') return;
     if (mes && String(m.fecha || '').slice(0, 7) !== mes) return;
     const online = m.canal === 'online';
-    const nombre = String(m.vendidoPor || (online ? m.vendedorOnline : '') || '').trim();
-    if (!nombre) return;                       // ventas sin vendedor anotado (las de antes)
-    const k = nombre.toLowerCase();
+    const escrito = String(m.vendidoPor || (online ? m.vendedorOnline : '') || '').trim();
+    if (!escrito) return;                      // ventas sin vendedor anotado (las de antes)
+    // "nacho" y "Nacho " son la misma persona, con el nombre de la lista
+    const k = _cvClave(escrito), nombre = cvNombreDeLista(escrito);
     const r = porQuien[k] = porQuien[k] || { nombre, local: { n: 0, total: 0 }, online: { n: 0, total: 0 }, comision: 0, sinCosto: 0,
       n: 0, total: 0, ganancia: 0, sinGanancia: 0, rubros: {}, lista: [] };
     const monto = Number(m.monto) || 0;
@@ -404,6 +438,16 @@ async function cvAbrirComisiones() {
   _cvAj = null;
   for (const k in _cvMesesLeidos) delete _cvMesesLeidos[k];   // cada apertura trae lo último
   await cvCargarVendedoras();
+  // Si la lista guardada quedó desprolija (repetidos escritos distinto, de
+  // antes de ordenarla), el informe la deja limpia una vez: lo abre el dueño.
+  const crudos = cvAjustes().nombres || [], limpios = cvVendedoras();
+  if (crudos.length && JSON.stringify(crudos) !== JSON.stringify(limpios)) {
+    try {
+      await db.collection('ajustes_venta').doc('vendedoras').set({ nombres: limpios }, { merge: true });
+      _cvAj = Object.assign({}, cvAjustes(), { nombres: limpios });
+      try { localStorage.setItem(_CV_LS, JSON.stringify(_cvAj)); } catch (e) {}
+    } catch (e) { /* queda para la próxima */ }
+  }
   document.getElementById('cv-nombres').value = cvVendedoras().join(', ');
   _cvPintarCompartida();
   await cvLeerMes();

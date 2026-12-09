@@ -85,7 +85,23 @@ ok(ESCRITO_NOM.length === 1 && (run('cvVendedoras()').filter(n => n.toLowerCase(
 delete ctx.db; delete ctx.firebase;
 run("cvMostrar('mov', false)");
 ok(JSON.stringify(run("cvAplicar({}, 'mov')")) === '{}' && run("cvFalta('mov')") === false, 'escondido (un gasto, o al editar una venta): no anota nada ni frena');
-ok(JSON.stringify(run("cvNombresDeTexto('Sofi, caro,  Caro ,\\nNacho')")) === '["Sofi","caro","Nacho"]', 'la lista de nombres se arma separando por comas (sin repetidos)');
+ok(JSON.stringify(run("cvNombresDeTexto('Sofi, caro,  Caro ,\\nNacho')")) === '["Sofi","Caro","Nacho"]', 'la lista de nombres se arma separando por comas (sin repetidos, prolija)');
+
+console.log('\n2b) El orden de la lista (Alan, 09/12: "se está complicando mantener el orden")');
+ctx.localStorage.setItem('cvAjustesVenta', JSON.stringify({ nombres: ['nacho', 'Sofía', 'MATI', 'Nacho ', 'sofia', 'caro', 'Juan pablo'], compartidas: [] }));
+run('_cvAj = null');
+ok(JSON.stringify(run('cvVendedoras()')) === '["Caro","Juan Pablo","Mati","Nacho","Sofía"]', 'sin repetidos (mayúsculas, tildes, espacios), prolijos y por orden alfabético', run('cvVendedoras()'));
+run("cvMostrar('mov', true); cvMontar('mov', 'mov-cliente-section')");
+const chipsOrd = (els["mov-cv-chips"].innerHTML.match(/>([^<]+)<\/button>/g) || []).map(x => x.slice(1, -9));
+ok(JSON.stringify(chipsOrd.slice(0, 5)) === '["Caro","Juan Pablo","Mati","Nacho","Sofía"]' && /Otra persona/.test(chipsOrd[chipsOrd.length - 1]), 'las pastillitas salen en ese orden (después va la de su propia cuenta) y "Otra persona…" al final', chipsOrd);
+run("cvQuien('mov', '')"); els['mov-cv-nombre'].value = '  sofia ';
+ok(run("cvLeer('mov')").vendidoPor === 'Sofía', 'escrito a mano un nombre que ya está ("sofia"): la venta queda a nombre de "Sofía"');
+els['mov-cv-nombre'].value = 'pedro gomez';
+ok(run("cvLeer('mov')").vendidoPor === 'Pedro Gomez', 'uno nuevo se guarda prolijo ("Pedro Gomez")');
+const rs = run(`cvResumen(${JSON.stringify([{ tipo: 'ingreso', vendidoPor: 'nacho', monto: 100, fecha: '2026-12-09' }, { tipo: 'ingreso', vendidoPor: 'Nacho ', monto: 200, fecha: '2026-12-09' }, { tipo: 'ingreso', vendidoPor: 'NACHO', monto: 300, fecha: '2026-12-09' }])}, '2026-12')`);
+ok(rs.length === 1 && rs[0].nombre === 'Nacho' && rs[0].total === 600, 'en el informe, las ventas con el nombre escrito distinto son de la misma persona', rs.map(r => [r.nombre, r.total]));
+ok(/JSON\.stringify\(crudos\) !== JSON\.stringify\(limpios\)/.test(leer('canal-venta.js')), 'al abrir el informe, el dueño deja la lista guardada limpia');
+run('_cvAj = null'); ctx.localStorage.setItem('cvAjustesVenta', 'null');
 
 console.log('\n3) El informe: cuánto vendió cada uno y la comisión de las online');
 const MOVS = [
