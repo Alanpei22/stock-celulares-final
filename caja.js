@@ -954,13 +954,33 @@ function _renderMetodoResumen() {
     : '') + `</div>`;
 }
 
-// ── Movimientos: se ven enteros, con sus montos ─────────────
-// Historia: el 06/12 se le escondió la lista al empleado y el 09/12 se le
-// taparon los montos de cada movimiento. Alan (09/12, con una foto de cómo
-// estaba): "quiero que vuelva a estar así". La lista va completa, con la
-// plata de cada movimiento; lo que sigue tapado son los TOTALES (efectivo en
-// caja, neto, ingresos, egresos, los medios de pago), que dependen del
-// permiso "totales" y del 🙈 de cada compu, como siempre.
+// ── Movimientos: la lista entera, los números solo en modo dueño ──
+// Historia: el 06/12 se le escondió la lista al empleado; el 09/12 se probó
+// tapar los montos con un permiso y después volver a como estaba. Alan
+// (09/12, con una foto de la caja): la lista como en la foto (qué se vendió,
+// con qué medio, a qué hora) pero "que se tapen los números, solo se pueden
+// ver con el modo dueño". Sin permisos de por medio: la plata de cada
+// movimiento se ve con el PIN del dueño en esa compu (_cajaIsOwner) o con la
+// cuenta del dueño fuera del modo mostrador (tpEsDueno). Si no, cada monto
+// sale 🤫, como los totales de arriba.
+function cajaVerMontos() {
+  return (typeof _cajaIsOwner !== 'undefined' && _cajaIsOwner) || (typeof tpEsDueno === 'function' ? tpEsDueno() : true);
+}
+// Tapa todo lo que sea plata en un pedazo de HTML ya armado: "+$7.000",
+// "−$2.500", "u$100", lo de cada medio de pago, lo de la descripción
+// ("canje: … ($200.000)") y los cortes de turno. Se pasa sobre el texto
+// entero para que no se escape ninguno que se agregue a la tarjeta después.
+function cajaTaparMontos(html) {
+  if (cajaVerMontos()) return html;
+  return String(html).replace(/(u\$|\$)\s?\d[\d.,]*/g, '🤫');
+}
+// El detalle de un movimiento muestra el monto para editarlo: sin modo
+// dueño, cada uno abre solo lo que anotó él (para corregir lo suyo).
+function cajaPuedeAbrirMov(m) {
+  if (!m || cajaVerMontos()) return true;
+  const yo = (typeof tpUsuario === 'function' && tpUsuario()) || null;
+  return !!(yo && m.cargadoPorUid && m.cargadoPorUid === yo.uid);
+}
 
 function renderMovimientos() {
   const list  = document.getElementById('caja-list');
@@ -1017,7 +1037,7 @@ function renderMovimientos() {
     return (ka || '').localeCompare(kb || '');
   });
 
-  list.innerHTML = items.map(item => {
+  list.innerHTML = cajaTaparMontos(items.map(item => {
     if (item._type === 'turno') return _renderTurnoSep(item);
     const m = item;
     const hora = typeof m.createdAt === 'string'
@@ -1035,7 +1055,7 @@ function renderMovimientos() {
           <span class="caja-monto mov-${esc(m.tipo)}">${signo}${fmt(m.monto)}</span>
         </div>
       </div>`;
-  }).join('');
+  }).join(''));
 
   // Resumen del día por método arriba de la lista (solo sin filtro activo).
   // Solo con permiso de ver la plata del día: antes lo veía cualquiera (y el
@@ -2630,6 +2650,10 @@ function openMovForm(id) {
   // Si se abre el modal de cobro es porque se va a vender: acá ya hacen falta
   // los productos y equipos para el buscador.
   _asegurarDatosVenta();
+  if (id && !cajaPuedeAbrirMov(MOVIMIENTOS.find(x => x.id === id))) {
+    toast('🔒 Ese movimiento lo abre el dueño. Podés abrir lo que anotaste vos.', 'info');
+    return;
+  }
   editingMovId = id || null;
   const overlay = document.getElementById('mov-overlay');
   const modal   = document.getElementById('mov-modal');

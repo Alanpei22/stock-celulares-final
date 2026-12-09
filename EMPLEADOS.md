@@ -25,7 +25,7 @@ también las reglas de Firebase, no solo la pantalla.
 | Ingresar equipos al stock (uno o por lote) | Ver apertura, ingresos, egresos, desglose |
 | Cargar ventas y gastos en la caja | Abrir el reporte del día ni el cierre |
 | Cargar productos al inventario | Hacer el arqueo ni el cierre de turno |
-| Ver la lista de movimientos del día, con sus montos | Ver otros días |
+| Ver la lista de movimientos del día (sin los montos) | Ver otros días |
 | Ver y corregir lo que anotó él mismo | Ver los totales (efectivo, neto, medios de pago) |
 | Hacer el chequeo de caja obligatorio | Ver cuánto tenía que haber (cuenta a ciegas) |
 | | Configurar o saltear el chequeo |
@@ -33,11 +33,12 @@ también las reglas de Firebase, no solo la pantalla.
 | | Ver el Dashboard, Estadísticas ni Configuración |
 | | Entrar en modo dueño (ver costos y ganancias) |
 
-La lista de movimientos del día se ve entera, con el monto de cada uno (Alan,
-09/12, con una foto: "quiero que vuelva a estar así"). Lo que el empleado no ve
-son los totales: efectivo en caja, neto, ingresos, egresos y lo de cada medio
-de pago salen tapados (🤫 «¿QUÉ MIRÁS?»). Del 06/12 al 09/12 se probó esconder
-la lista y después tapar cada monto; se volvió atrás.
+La lista de movimientos del día se ve entera (qué se vendió, con qué medio, a
+qué hora), pero los números solo en **modo dueño** (Alan, 09/12): con el PIN del
+dueño en esa compu o con la cuenta del dueño fuera del modo mostrador. Si no,
+cada monto sale 🤫, igual que los totales («¿QUÉ MIRÁS?», «BOBO»). El detalle
+de un movimiento (muestra el monto para editarlo) cada uno lo abre solo para
+lo que anotó él. No hay permiso para esto: es el modo dueño.
 
 ## Agregar un empleado — desde la app
 
