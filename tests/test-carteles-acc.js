@@ -306,5 +306,34 @@ ok(/cartAccAbrir\(_invSelLista\(\)\)/.test(inv), 'y desde "seleccionar varios", 
 ok(!/onSnapshot|collection\('productos'\)/.test(leer('carteles-acc.js')),
    'no lee Firestore: usa el inventario que ya está en memoria');
 
+console.log('\n9) Estilo "Oferta": el cartel de Canva de Alan, con los datos del inventario');
+// Alan (09/12): "quiero usarlo para poner automáticamente en los carteles,
+// título y precios de los accesorios". En Canva había que escribir cada
+// nombre y precio a mano (y le habían quedado dos vinchas con precios distintos).
+run("CART_CFG = { ...CART_CFG, estiloAcc: 'oferta' }");
+ok(run('cartAccEstilo()') === 'oferta' && run('cartAccEsOferta()'), 'el estilo se guarda como "oferta"');
+const OF = [P.funda, P.vidrio, P.cable, { id: 'x', nombre: 'Auriculares gamer', precioVenta: 30000 }, { id: 'y', nombre: 'Cargador portátil', precioVenta: 10000 }];
+ctx.__of = OF;
+const docOf = run('cartAccDocumento(__of)');
+ok((docOf.match(/class="hojaO"/g) || []).length === 2 && (docOf.match(/class="of"/g) || []).length === 5, '4 por hoja: 5 artículos son 2 hojas');
+ok(/@page\{size:A4 landscape/.test(docOf), 'hoja A4 apaisada, como en Canva');
+ok(/FUNDA SILICONA IPHONE 13/.test(docOf) && /\$\s?15\.500/.test(docOf), 'el nombre y el precio salen del inventario', (docOf.match(/of-precio[^>]*>([^<]*)/) || [])[1]);
+ok(/\$\s?2\.950/.test(docOf), 'el precio exacto, sin redondear');
+ok((docOf.match(/>OFERTA</g) || []).length === 5 && /marca\/logo-techpoint\.png/.test(docOf), 'cada uno con "OFERTA" y el logo');
+ok(/#3d1259/.test(docOf) && /#f7c641/.test(docOf) && /Alfa\+Slab\+One/.test(docOf), 'violeta, amarillo y la letra slab gruesa del diseño');
+const tCorto = run("cartAccOfertaTam({ nombre: 'Cable', precioVenta: 4500 })");
+const tLargo = run("cartAccOfertaTam({ nombre: 'Funda silicona iPhone 13 Pro Max con MagSafe', precioVenta: 8500 })");
+ok(tCorto.tamNombre > tLargo.tamNombre && tLargo.tamNombre >= 14, 'un nombre largo se achica (y pasa a dos renglones) para entrar', [tCorto, tLargo]);
+ok(run("cartAccOfertaTam({ nombre: 'X', precioVenta: 1250000 })").tamPrecio < run("cartAccOfertaTam({ nombre: 'X', precioVenta: 4500 })").tamPrecio,
+   'un precio más largo, letra más chica (no se sale de la tarjeta)');
+ok(!/<img src=x/i.test(run("cartelOfertaHtml({ nombre: '<img src=x onerror=alert(1)>', precioVenta: 100 })")), 'el nombre va escapado');
+// Al abrir el cuadro se relee la config guardada: se elige con el botón, como Alan
+call('cartAccAbrir'); call('accEstilo', 'oferta'); call('accTocar', 'f1');
+ok(!/accMedida\(/.test(els['cartacc-lista'].innerHTML), 'en la lista no aparecen las medidas (salen todos iguales)');
+ok(/1 hoja/.test(els['cartacc-cuenta'].textContent) && /class="hojaO"/.test(els['cartacc-preview'].srcdoc), 'la cuenta de hojas y la vista previa usan el de oferta');
+ok(/id="acc-estilo-oferta"/.test(leer('caja.html')), 'el botón "🏷️ Oferta" en ⚙️ de los carteles de accesorios');
+run("CART_CFG = { ...CART_CFG, estiloAcc: 'liviano' }");
+ok(!/hojaO/.test(run('cartAccDocumento(__of)')), 'los otros estilos siguen como estaban');
+
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

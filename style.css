@@ -6527,6 +6527,10 @@ body.dark .rep-pend-barra { background: #1a1d21; border-top-color: #2a2e34; }
 }
 .acc-med--on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .acc-barra-med { font-size: .74rem; }
+/* Con el estilo "Oferta" no se eligen medidas (salen 4 iguales por hoja):
+   queda solo el ⚙️ para volver a cambiar el estilo */
+.acc-barra-med.acc-of > span:first-child,
+.acc-barra-med.acc-of .lwa-barra-btns button:not(:last-child) { display: none; }
 /* ── Etiqueta en blanco ── */
 .etql-modal { max-width: 420px; }
 .etql-fila { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .8rem; }

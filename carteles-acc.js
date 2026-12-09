@@ -160,7 +160,125 @@ function cartAccPrecioTxt(it) {
 // bloque lleno es mucha tinta, y el liviano se lee igual de lejos.
 function cartAccEstilo() {
   const e = (typeof CART_CFG !== 'undefined' && CART_CFG.estiloAcc) || 'liviano';
-  return e === 'lleno' ? 'lleno' : 'liviano';
+  return e === 'lleno' || e === 'oferta' ? e : 'liviano';
+}
+function cartAccEsOferta() { return cartAccEstilo() === 'oferta'; }
+
+// ══════════════════════════════════════════════════════════
+//  ESTILO "OFERTA" — el cartel que Alan armó en Canva
+// ══════════════════════════════════════════════════════════
+// Alan (09/12): "quiero usarlo para poner automáticamente en los carteles,
+// título y precios de los accesorios". Es su diseño de Canva ("Cartel Precio
+// de Oferta"): tarjeta violeta torcida con una forma amarilla atrás, "OFERTA"
+// grande en blanco con sombra roja, el nombre del producto, el precio enorme
+// y el muñequito del logo al costado. Cuatro por hoja A4 apaisada, como en
+// Canva. En Canva había que escribir cada nombre y precio a mano (y quedaban
+// precios viejos); acá salen del inventario en el momento.
+// No usa las medidas chico/mediano/grande: siempre 4 por hoja, iguales.
+const CART_OF_X_HOJA = 4;
+// Medidas de adentro de la tarjeta, en px (A4 apaisada a 96 dpi, partida en 4):
+// el texto tiene ~430 de ancho; el precio, lo que deja libre el logo.
+const _OF_W = 430;
+const _OF_W_PRECIO = 340;
+
+function cartAccOfertaHojas(items) {
+  const hojas = [];
+  for (let i = 0; i < (items || []).length; i += CART_OF_X_HOJA) hojas.push(items.slice(i, i + CART_OF_X_HOJA));
+  return hojas;
+}
+
+// Las letras se achican solas para que entren: la fuente es una slab gruesa,
+// cada mayúscula ocupa ~0,7 de su alto (medido en la vista previa: con menos,
+// el precio se salía de la tarjeta y pisaba el logo).
+function cartAccOfertaTam(it) {
+  const nombre = String(it.nombre || '').trim().toUpperCase() || 'PRODUCTO';
+  const precio = cartAccPrecioTxt(it);
+  const n = nombre.length || 1;
+  // Un renglón si entra a 26px o más; si no, dos renglones.
+  const una = Math.floor(_OF_W / (0.72 * n));
+  const tamNombre = una >= 24 ? Math.min(38, una) : Math.max(14, Math.min(28, Math.floor((_OF_W * 1.7) / (0.72 * n))));
+  const tamPrecio = Math.max(36, Math.min(96, Math.floor(_OF_W_PRECIO / (0.74 * (precio.length || 1)))));
+  return { nombre, precio, tamNombre, tamPrecio };
+}
+
+// El logo va por dirección completa: la ventana de impresión y la vista
+// previa son documentos aparte y una ruta relativa podría no encontrarlo.
+function _cartOfLogo() {
+  try { return (location && location.origin ? location.origin : '') + '/marca/logo-techpoint.png'; }
+  catch { return '/marca/logo-techpoint.png'; }
+}
+
+function cartelOfertaHtml(it) {
+  const t = cartAccOfertaTam(it);
+  const esc = (typeof _cartEsc === 'function') ? _cartEsc : (x => String(x == null ? '' : x));
+  return `<article class="of">
+    <div class="of-amarillo"></div>
+    <div class="of-chispas"><i></i><i></i><i></i></div>
+    <div class="of-card">
+      <div class="of-puntos of-puntos--a"></div><div class="of-puntos of-puntos--b"></div>
+      <img class="of-logo" src="${_cartOfLogo()}" alt="">
+      <div class="of-tit">OFERTA</div>
+      <div class="of-nom" style="font-size:${t.tamNombre}px">${esc(t.nombre)}</div>
+      <div class="of-precio" style="font-size:${t.tamPrecio}px">${esc(t.precio)}</div>
+    </div>
+  </article>`;
+}
+
+function _cartOfertaCss() {
+  return `
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:'Alfa Slab One',Rockwell,'Arial Black',serif;background:#fff;
+  print-color-adjust:exact;-webkit-print-color-adjust:exact}
+/* La hoja apaisada: 297×210mm, un pelo corta para que Chrome no mande una
+   hoja en blanco atrás. Cuatro carteles, con línea de corte punteada. */
+.hojaO{width:297mm;height:209.5mm;padding:10px;overflow:hidden;display:grid;
+  grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;break-after:page;page-break-after:always}
+.hojaO:last-child{break-after:auto;page-break-after:auto}
+.celdaO{border:1px dashed #b9b2c4;position:relative;overflow:hidden;min-width:0;min-height:0}
+.of{position:absolute;inset:0}
+/* La forma amarilla de atrás, torcida para el otro lado */
+.of-amarillo{position:absolute;left:7%;right:3%;top:13%;bottom:6%;background:#f7c641;border-radius:34px;transform:rotate(4deg)}
+.of-chispas{position:absolute;right:20%;top:2%;width:70px;height:44px}
+.of-chispas i{position:absolute;bottom:0;width:7px;height:30px;background:#f7c641;border-radius:4px;transform-origin:50% 100%}
+.of-chispas i:nth-child(1){left:6px;transform:rotate(-38deg)}
+.of-chispas i:nth-child(2){left:31px;height:38px}
+.of-chispas i:nth-child(3){left:56px;transform:rotate(38deg)}
+/* La tarjeta violeta */
+.of-card{position:absolute;left:4%;right:6%;top:9%;bottom:12%;background:#3d1259;border-radius:30px;
+  transform:rotate(-3deg);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:10px 26px 10px 26px;text-align:center;color:#fff;overflow:hidden}
+.of-puntos{position:absolute;width:90px;height:50px;opacity:.9;
+  background-image:radial-gradient(#f7c641 2.2px,transparent 2.6px);background-size:12px 12px}
+.of-puntos--a{right:16px;top:12px}
+.of-puntos--b{left:120px;bottom:12px}
+/* El muñequito del logo, al costado del precio */
+.of-logo{position:absolute;left:2px;bottom:4%;height:34%;transform:rotate(3deg)}
+.of-tit{font-size:78px;line-height:1;letter-spacing:.02em;
+  text-shadow:4px 4px 0 #e14b3b,-1px -1px 0 #e14b3b,1px -1px 0 #e14b3b,-1px 1px 0 #e14b3b}
+.of-nom{line-height:1.08;margin-top:8px;max-width:100%;letter-spacing:.01em;
+  -webkit-text-stroke:1.2px #e14b3b;paint-order:stroke fill;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.of-precio{line-height:1;margin-top:12px;padding-left:84px;white-space:nowrap;
+  text-shadow:5px 5px 0 #e14b3b,-1px -1px 0 #e14b3b,1px -1px 0 #e14b3b,-1px 1px 0 #e14b3b}
+@media screen{
+  body{background:#e9e9ee}
+  .hojaO{background:#fff;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+}`;
+}
+
+function cartAccOfertaDocumento(items) {
+  const cuerpo = cartAccOfertaHojas(items).map(h =>
+    `<section class="hojaO">${h.map(it => `<div class="celdaO">${cartelOfertaHtml(it)}</div>`).join('')}</section>`).join('\n');
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<title>Carteles de oferta — TechPoint</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&display=swap">
+<style>${_cartOfertaCss()}</style></head><body>
+${cuerpo}
+</body></html>`;
 }
 
 function cartelAccHtml(it) {
@@ -223,6 +341,7 @@ body{font-family:${f.fam},'Segoe UI',system-ui,sans-serif;color:#16161D;backgrou
 
 // El documento entero, el mismo para la vista previa y para la impresora.
 function cartAccDocumento(items, cfg) {
+  if (cartAccEsOferta()) return cartAccOfertaDocumento(items);
   const c = cfg || (typeof CART_CFG !== 'undefined' ? CART_CFG : { color: '#0040FF' });
   const hojas = cartAccHojas(items);
   const cuerpo = hojas.map(hoja => {
@@ -323,18 +442,21 @@ function accAjustesToggle() {
 
 function accPintarEstilo() {
   const act = cartAccEstilo();
-  ['liviano', 'lleno'].forEach(k => {
+  ['liviano', 'lleno', 'oferta'].forEach(k => {
     const b = document.getElementById('acc-estilo-' + k);
     if (b) b.classList.toggle('acc-estilo--on', k === act);
   });
+  // Con "Oferta" no hay medidas: salen 4 iguales por hoja
+  const med = document.querySelector && document.querySelector('.acc-barra-med');
+  if (med && med.classList) med.classList.toggle('acc-of', act === 'oferta');
 }
 
 function accEstilo(k) {
   if (typeof CART_CFG === 'undefined') return;
-  CART_CFG.estiloAcc = k === 'lleno' ? 'lleno' : 'liviano';
+  CART_CFG.estiloAcc = k === 'lleno' || k === 'oferta' ? k : 'liviano';
   if (typeof cartGuardarCfg === 'function') cartGuardarCfg();
   accPintarEstilo();
-  accPintarPreview();
+  accRender();
 }
 
 function accTocar(id) {
@@ -372,7 +494,7 @@ function accRender() {
     cont.innerHTML = vis.length ? vis.map(p => {
       const on = _accSel.includes(p.id);
       const med = _accMedidas[p.id] || 'chico';
-      const botones = CART_ACC_ORDEN.map(k => {
+      const botones = cartAccEsOferta() ? '' : CART_ACC_ORDEN.map(k => {
         const m = CART_ACC_MEDIDAS[k];
         return `<button type="button" class="acc-med${on && med === k ? ' acc-med--on' : ''}"
           title="${m.lbl} · ${m.mm}" onclick="event.stopPropagation();accMedida('${_accEsc(p.id)}','${k}')">${m.lbl[0]}</button>`;
@@ -391,7 +513,7 @@ function accRender() {
 
   const cuenta = document.getElementById('cartacc-cuenta');
   if (cuenta) {
-    const hojas = cartAccHojas(_accElegidos()).length;
+    const hojas = cartAccEsOferta() ? cartAccOfertaHojas(_accElegidos()).length : cartAccHojas(_accElegidos()).length;
     cuenta.textContent = _accSel.length
       ? `${_accSel.length} elegido${_accSel.length !== 1 ? 's' : ''} · ${hojas} hoja${hojas !== 1 ? 's' : ''}`
       : `0 elegidos de ${vis.length}`;
@@ -401,7 +523,8 @@ function accRender() {
   if (nota) {
     nota.textContent = _accFuera.length
       ? `${_accFuera.length} artículo${_accFuera.length !== 1 ? 's' : ''} sin precio cargado queda${_accFuera.length !== 1 ? 'n' : ''} afuera.`
-      : 'Tildá los artículos y elegí la medida de cada uno. Las medidas se mezclan en la misma hoja.';
+      : (cartAccEsOferta() ? 'Tildá los artículos: salen como tu cartel de Oferta, 4 por hoja A4 apaisada.'
+        : 'Tildá los artículos y elegí la medida de cada uno. Las medidas se mezclan en la misma hoja.');
   }
 
   const btn = document.getElementById('cartacc-imprimir');
@@ -417,12 +540,15 @@ function accPintarPreview() {
   if (!marco || !wrap) return;
   const elegidos = _accElegidos();
   if (!elegidos.length) { marco.removeAttribute('srcdoc'); wrap.style.height = '0px'; return; }
-  const hojas = cartAccHojas(elegidos).length;
-  const anchoHoja = 794;                              // 210mm a 96 dpi
+  const of = cartAccEsOferta();
+  const hojas = of ? cartAccOfertaHojas(elegidos).length : cartAccHojas(elegidos).length;
+  // A4 a 96 dpi: 794 × 1123 parada; la de "Oferta" va acostada
+  const anchoHoja = of ? 1123 : 794, altoHoja = of ? 794 : 1123;
   const esc = Math.min(1, (wrap.clientWidth || 320) / anchoHoja);
   marco.style.transform = `scale(${esc})`;
-  marco.style.height = (1123 * hojas + 14 * hojas + 10) + 'px';
-  wrap.style.height = Math.round((1123 * hojas + 14 * hojas + 10) * esc) + 'px';
+  marco.style.width = anchoHoja + 'px';
+  marco.style.height = (altoHoja * hojas + 14 * hojas + 10) + 'px';
+  wrap.style.height = Math.round((altoHoja * hojas + 14 * hojas + 10) * esc) + 'px';
   marco.srcdoc = cartAccDocumento(elegidos);
 }
 
