@@ -23,7 +23,7 @@ const DOMINIO = 'techpoint.local';   // "nacho" → nacho@techpoint.local
 
 // Las mismas claves que TP_PERMISOS en roles.js (tests/test-permisos.js).
 // Lo que no esté acá no se guarda: nadie puede inventarse un permiso.
-export const PERMISOS = ['caja', 'gastos', 'totales', 'cierre', 'reporte', 'stock', 'reparaciones', 'inventario', 'borrar', 'vales', 'movimientos'];
+export const PERMISOS = ['caja', 'gastos', 'totales', 'cierre', 'reporte', 'stock', 'reparaciones', 'inventario', 'borrar', 'vales'];
 export function limpiarPermisos(lista) {
   if (!Array.isArray(lista)) return null;
   return PERMISOS.filter(p => lista.includes(p));

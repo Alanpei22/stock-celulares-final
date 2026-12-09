@@ -25,22 +25,19 @@ también las reglas de Firebase, no solo la pantalla.
 | Ingresar equipos al stock (uno o por lote) | Ver apertura, ingresos, egresos, desglose |
 | Cargar ventas y gastos en la caja | Abrir el reporte del día ni el cierre |
 | Cargar productos al inventario | Hacer el arqueo ni el cierre de turno |
-| Ver la lista de movimientos del día (sin los montos) | Ver otros días |
-| Ver y corregir lo que anotó él mismo | Ver los montos de los movimientos (permiso aparte) |
+| Ver la lista de movimientos del día, con sus montos | Ver otros días |
+| Ver y corregir lo que anotó él mismo | Ver los totales (efectivo, neto, medios de pago) |
 | Hacer el chequeo de caja obligatorio | Ver cuánto tenía que haber (cuenta a ciegas) |
 | | Configurar o saltear el chequeo |
 | Corregir un movimiento que cargó mal | **Borrar** movimientos, equipos o reparaciones |
 | | Ver el Dashboard, Estadísticas ni Configuración |
 | | Entrar en modo dueño (ver costos y ganancias) |
 
-Desde el 09/12 la lista de movimientos del día se ve como siempre (qué se
-vendió, a qué hora, con qué medio, y las «Ventas del día»), pero **sin la
-plata**: cada monto sale «$ •••». Con el permiso «Ver los montos de los
-movimientos» (👥 Empleados → 🔐) o el PIN del dueño se ve todo. El detalle de
-un movimiento (que muestra el monto para editarlo) cada uno lo abre solo para
-lo que anotó él. Es de pantalla: la cuenta igual lee la caja (la necesita para
-cobrar y cerrar). (Del 06/12 al 09/12 la lista estaba escondida entera y había
-un buscador «¿Ya está anotado?»; Alan prefirió volver a la vista de antes.)
+La lista de movimientos del día se ve entera, con el monto de cada uno (Alan,
+09/12, con una foto: "quiero que vuelva a estar así"). Lo que el empleado no ve
+son los totales: efectivo en caja, neto, ingresos, egresos y lo de cada medio
+de pago salen tapados (🤫 «¿QUÉ MIRÁS?»). Del 06/12 al 09/12 se probó esconder
+la lista y después tapar cada monto; se volvió atrás.
 
 ## Agregar un empleado — desde la app
 

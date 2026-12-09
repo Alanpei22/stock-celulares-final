@@ -6352,7 +6352,6 @@ body.rol-empleado:not(.p-reporte) .req-reporte { display: none !important; }
 body.rol-empleado:not(.p-stock) .req-stock { display: none !important; }
 body.rol-empleado:not(.p-reparaciones) .req-reparaciones { display: none !important; }
 body.rol-empleado:not(.p-vales) .req-vales { display: none !important; }
-body.rol-empleado:not(.p-movimientos) .req-movimientos { display: none !important; }
 body.rol-empleado:not(.p-inventario) .req-inventario { display: none !important; }
 body.rol-empleado:not(.p-borrar) .req-borrar { display: none !important; }
 /* 🔐 Permisos de cada empleado (usuarios.js) */

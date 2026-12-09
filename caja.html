@@ -1259,12 +1259,9 @@ function _renderGlobalSearch() {
       if (has(t)) results.reparaciones.push(r);
     });
   }
-  // 🔒 Sin permiso de ver los montos, los movimientos se encuentran igual pero
-  // sin la plata (ni se busca por monto: sería adivinarlo)
-  const _gsMontos = typeof cajaVerMontos !== 'function' || cajaVerMontos();
   if (typeof MOVIMIENTOS !== 'undefined') {
     MOVIMIENTOS.forEach(m => {
-      const t = [m.descripcion, m.categoria, m.metodoPago, m.vendedor, m.itemNombre, _gsMontos ? m.monto : ''].join(' ');
+      const t = [m.descripcion, m.categoria, m.metodoPago, m.vendedor, m.itemNombre, m.monto].join(' ');
       if (has(t)) results.movimientos.push(m);
     });
   }
@@ -1301,7 +1298,7 @@ function _renderGlobalSearch() {
       </div>`},
     { items: results.movimientos, label: '💰 Movimientos del día', render: m => `
       <div class="gsearch-result" onclick="_gsClickMovimiento('${_esc(m.id)}')">
-        <span class="gsr-title ${m.tipo === 'ingreso' ? 'gsr-pos' : 'gsr-neg'}">${(typeof cajaTaparMontos === 'function' ? cajaTaparMontos : (x => x))(`${m.tipo === 'ingreso' ? '+' : '−'}$${Number(m.monto||0).toLocaleString('es-AR')} · ${_esc(m.descripcion || m.categoria || '')}`)}</span>
+        <span class="gsr-title ${m.tipo === 'ingreso' ? 'gsr-pos' : 'gsr-neg'}">${m.tipo === 'ingreso' ? '+' : '−'}$${Number(m.monto||0).toLocaleString('es-AR')} · ${_esc(m.descripcion || m.categoria || '')}</span>
         <span class="gsr-sub">${_esc(m.categoria || '')}${m.metodoPago ? ' · ' + _esc(m.metodoPago) : ''}${m.vendedor ? ' · ' + _esc(m.vendedor) : ''}</span>
       </div>`},
     { items: results.productos, label: '🏷️ Accesorios', render: p => `

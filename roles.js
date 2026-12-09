@@ -63,12 +63,6 @@ const TP_PERMISOS = [
   // Alan (03/12): cargar tandas de vales y anularlos, solo el dueño (o a quien
   // se lo dé). Canjear un vale en el mostrador lo puede hacer cualquiera.
   { k: 'vales',        nombre: 'Cargar y anular vales',      desc: 'Vales de protector (canjear lo puede cualquiera)', def: false },
-  // Alan (06/12): "proteger la vista de movimientos en la caja, que no la vean
-  // los empleados, pero a veces hay que chequear si falta anotar algo". Sin
-  // este permiso la lista no se ve: queda el "¿Ya está anotado?" (busca uno
-  // puntual), lo que anotó esa persona y el PIN del dueño para ver todo.
-  // Es de pantalla: la caja igual se lee para cobrar y cerrar.
-  { k: 'movimientos',  nombre: 'Ver los montos de los movimientos', desc: 'La plata de cada movimiento (sin esto: la lista se ve, con los montos tapados)', def: false },
 ];
 const TP_PERMISOS_DEF = TP_PERMISOS.filter(p => p.def).map(p => p.k);
 
