@@ -25,20 +25,22 @@ también las reglas de Firebase, no solo la pantalla.
 | Ingresar equipos al stock (uno o por lote) | Ver apertura, ingresos, egresos, desglose |
 | Cargar ventas y gastos en la caja | Abrir el reporte del día ni el cierre |
 | Cargar productos al inventario | Hacer el arqueo ni el cierre de turno |
-| Buscar si algo ya está anotado (🔒 «¿Ya está anotado?») | Ver otros días |
-| Ver y corregir lo que anotó él mismo | Ver la lista de movimientos del día (permiso aparte) |
+| Ver la lista de movimientos del día (sin los montos) | Ver otros días |
+| Ver y corregir lo que anotó él mismo | Ver los montos de los movimientos (permiso aparte) |
 | Hacer el chequeo de caja obligatorio | Ver cuánto tenía que haber (cuenta a ciegas) |
 | | Configurar o saltear el chequeo |
 | Corregir un movimiento que cargó mal | **Borrar** movimientos, equipos o reparaciones |
 | | Ver el Dashboard, Estadísticas ni Configuración |
 | | Entrar en modo dueño (ver costos y ganancias) |
 
-Desde el 06/12 la lista de movimientos del día **no** se ve sin el permiso
-«Ver los movimientos de la caja» (👥 Empleados → 🔐). Para no cargar dos veces
-la misma venta queda el buscador «¿Ya está anotado?» (producto, cliente, N° de
-reparación o monto: dice si está, sin mostrar el resto), lo que anotó cada uno
-y el botón 🔑 para ver todo con el PIN del dueño. Es de pantalla: la cuenta
-igual lee la caja (la necesita para cobrar y cerrar).
+Desde el 09/12 la lista de movimientos del día se ve como siempre (qué se
+vendió, a qué hora, con qué medio, y las «Ventas del día»), pero **sin la
+plata**: cada monto sale «$ •••». Con el permiso «Ver los montos de los
+movimientos» (👥 Empleados → 🔐) o el PIN del dueño se ve todo. El detalle de
+un movimiento (que muestra el monto para editarlo) cada uno lo abre solo para
+lo que anotó él. Es de pantalla: la cuenta igual lee la caja (la necesita para
+cobrar y cerrar). (Del 06/12 al 09/12 la lista estaba escondida entera y había
+un buscador «¿Ya está anotado?»; Alan prefirió volver a la vista de antes.)
 
 ## Agregar un empleado — desde la app
 

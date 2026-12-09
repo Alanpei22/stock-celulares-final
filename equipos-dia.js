@@ -165,10 +165,12 @@ function renderEquiposDia() {
   // La plata del día: el empleado sin ese permiso ve cuántos y cuáles, no las
   // sumas (igual que el resto de los totales)
   const verTotal = dueno || typeof tpPuede !== 'function' || tpPuede('totales');
-  // Las listas de cada pestaña son los movimientos: sin permiso de verlos,
-  // solo cuánto de cada cosa (Alan, 06/12)
-  const verListas = typeof cajaVerMovimientos !== 'function' || cajaVerMovimientos();
-  if (!verListas) _eqDiaAbierto = false;
+  // Las listas se ven siempre (qué se vendió y quién); sin permiso de ver los
+  // montos, la plata de cada renglón sale "$ •••". Antes (06/12) al empleado
+  // ni se le abrían; Alan (09/12): "dejar la visual como estaba antes, solo
+  // ocultando los números $$ a los empleados".
+  const verListas = true;
+  const tapar = typeof cajaTaparMontos === 'function' ? cajaTaparMontos : (x => x);
   const totTab = k => k === 'equipos' ? eqDiaTotales(V.equipos).total : V[k].reduce((s, x) => s + x.precio, 0);
   const tabs = EQD_TABS.filter(([k]) => k === 'vend' ? V.vend.length : V[k].length);
   const tab = tabs.some(([k]) => k === _eqDiaTab) ? _eqDiaTab : tabs[0][0];
@@ -220,7 +222,7 @@ function renderEquiposDia() {
     ${_eqDiaAbierto ? '' : `<div class="eqd-resumen">${resumen}</div>`}
     ${_eqDiaAbierto ? `
       <div class="eqd-tabs" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k, ic, nom]) => `<button type="button" class="eqd-tab${k === tab ? ' on' : ''}" onclick="eqDiaVer('${k}')"><span>${ic}${k === 'vend' ? '' : ` <b>${V[k].length}</b>`}</span><small>${nom}</small></button>`).join('')}</div>
-      <div class="eqd-lista">${cuerpo}</div>` : ''}`;
+      <div class="eqd-lista">${tapar(cuerpo)}</div>` : ''}`;
 }
 
 function _eqDiaEstilos() {

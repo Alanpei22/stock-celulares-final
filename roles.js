@@ -68,7 +68,7 @@ const TP_PERMISOS = [
   // este permiso la lista no se ve: queda el "¿Ya está anotado?" (busca uno
   // puntual), lo que anotó esa persona y el PIN del dueño para ver todo.
   // Es de pantalla: la caja igual se lee para cobrar y cerrar.
-  { k: 'movimientos',  nombre: 'Ver los movimientos de la caja', desc: 'La lista del día (sin esto: solo buscar si algo está anotado)', def: false },
+  { k: 'movimientos',  nombre: 'Ver los montos de los movimientos', desc: 'La plata de cada movimiento (sin esto: la lista se ve, con los montos tapados)', def: false },
 ];
 const TP_PERMISOS_DEF = TP_PERMISOS.filter(p => p.def).map(p => p.k);
 
