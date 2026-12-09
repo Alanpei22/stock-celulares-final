@@ -488,6 +488,161 @@ function tpWaCopiar(id, btn) {
 }
 
 // ══════════════════════════════════════════════════════════════
+//  💬 MENSAJES PRECARGADOS — elegir qué mandarle, con pastillitas
+//  ─────────────────────────────────────────────────────────────
+//  Alan (09/12, con una captura de otro sistema): "son como mensajes ya
+//  puestos con pastillitas y un acceso directo a hablarle con un mensaje
+//  precargado a los equipos para reparar". Antes el botón de WhatsApp
+//  mandaba SOLO el mensaje del estado actual: para avisar otra cosa (que
+//  sigue esperando el repuesto, un recordatorio, una consulta) había que
+//  escribirlo a mano.
+//  Ahora el botón abre un cartel: el cliente arriba, una pastillita por
+//  mensaje (arranca marcada la del estado de la orden), el texto para
+//  retocar, y "Copiar" / "Abrir WhatsApp". Elegir otro mensaje NO cambia el
+//  estado de la orden: solo el texto. Los textos son las mismas plantillas
+//  de cada fase (las que se editan con ✏️), así que todo dice lo mismo.
+// ══════════════════════════════════════════════════════════════
+const TP_WA_PILLS = [
+  ['ingresado', 'Orden recibida'], ['diagnostico', 'En diagnóstico'], ['presupuestado', 'Presupuesto'],
+  ['aprobado', 'Presupuesto aprobado'], ['repuesto', 'Esperando repuesto'], ['reparacion', 'En reparación'],
+  ['listo', 'Listo para retirar'], ['entregado', 'Entregado'], ['irreparable', 'Sin reparación'],
+  ['rechazado', 'Presupuesto rechazado'], ['abandonado', 'Recordatorio de retiro'], ['seguimiento', 'Consulta de seguimiento'],
+];
+// Las que no son una fase de la orden
+const TP_WA_EXTRA = {
+  seguimiento: 'Hola {nombre}! 👋 Te escribo de {NEGOCIO} por tu *{MODELO}* (orden N°{ORDEN}).\n¿Cómo anda el equipo? Cualquier cosa escribinos por acá 🙌',
+};
+const TP_WA_MAX = 2000;
+let _tpWaSel = { id: null, k: null, r: null };
+
+// El texto de una pastillita para esa orden (con sus datos ya puestos)
+function tpWaTextoDe(r, k) {
+  const tpls = (typeof WA_TEMPLATES !== 'undefined' && WA_TEMPLATES) || {};
+  const raw = tpls['fase_' + k] || (TP_FASES[k] && TP_FASES[k].wa) || TP_WA_EXTRA[k] || '';
+  return raw ? (tpWaTexto(r, raw) || '') : '';
+}
+
+function _tpWaBuscar(id) {
+  const listas = [typeof REPAIRS !== 'undefined' ? REPAIRS : [], typeof CAJA_REPAIRS !== 'undefined' ? CAJA_REPAIRS : []];
+  for (const l of listas) { const r = (l || []).find(x => x && x.id === id); if (r) return r; }
+  return null;
+}
+
+function _tpWaEstilos() {
+  if (typeof document === 'undefined' || document.getElementById('tpwa-css')) return;
+  const st = document.createElement('style');
+  st.id = 'tpwa-css';
+  st.textContent = `
+  .tpwa-modal{max-width:560px}
+  .tpwa-tit{font-size:12px;font-weight:800;letter-spacing:.08em;color:#1f9d55;text-transform:uppercase}
+  .tpwa-orden{font-size:20px;font-weight:800;margin-top:2px}
+  .tpwa-sub{font-size:13px;color:var(--text2,#777)}
+  .tpwa-cli{display:flex;align-items:center;gap:12px;border:1px solid var(--border,#e3e3e3);border-radius:14px;padding:10px 12px;margin:12px 0}
+  .tpwa-av{width:40px;height:40px;border-radius:50%;background:#e7f7ee;color:#1f9d55;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+  .tpwa-cli b{display:block}
+  .tpwa-cli small{color:var(--text2,#777)}
+  .tpwa-lbl{font-weight:700;font-size:14px;margin:10px 0 6px}
+  .tpwa-pills{display:flex;flex-wrap:wrap;gap:6px}
+  .tpwa-pill{border:1px solid var(--border,#ddd);background:var(--bg,#fff);color:inherit;border-radius:10px;padding:7px 11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .tpwa-pill.on{background:#1f9d55;border-color:#1f9d55;color:#fff}
+  .tpwa-pill.actual:not(.on){border-color:#1f9d55}
+  .tpwa-txt{width:100%;min-height:170px;resize:vertical;border:1px solid var(--border,#ddd);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.4;background:var(--bg,#fff);color:inherit;box-sizing:border-box}
+  .tpwa-pie{display:flex;justify-content:space-between;font-size:12px;color:var(--text2,#777);margin-top:4px}
+  .tpwa-nota{font-size:12px;color:var(--text2,#777);margin-top:6px}
+  .tpwa-btns{display:flex;gap:8px;margin-top:12px;justify-content:flex-end;flex-wrap:wrap}
+  .tpwa-btns button{border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--border,#ddd);background:var(--bg,#fff);color:inherit}
+  .tpwa-btns .tpwa-wa{background:#1f9d55;border-color:#1f9d55;color:#fff}
+  `;
+  document.head.appendChild(st);
+}
+
+function tpWaElegir(id) {
+  const r = _tpWaBuscar(id);
+  if (!r) return;
+  if (!r.tlf) { if (typeof toast === 'function') toast('No hay teléfono registrado', 'error'); return; }
+  _tpWaEstilos();
+  tpWaCerrarElegir();
+  const fase = tpFaseDe(r);
+  const k = TP_WA_PILLS.some(([x]) => x === fase) ? fase : 'seguimiento';
+  _tpWaSel = { id, k, r, fase };
+  const e = (typeof esc === 'function') ? esc : (x => String(x == null ? '' : x).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'));
+  const nom = String(r.nombre || 'Sin nombre').trim();
+  const ini = nom.split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+  const ov = document.createElement('div');
+  ov.id = 'tpwa-overlay'; ov.className = 'tpent-overlay'; ov.onclick = tpWaCerrarElegir;
+  const m = document.createElement('div');
+  m.id = 'tpwa-modal'; m.className = 'tpent-modal tpwa-modal';
+  m.innerHTML = `
+    <button class="tpent-x" onclick="tpWaCerrarElegir()">✕</button>
+    <div class="tpwa-tit">💬 WhatsApp · Orden de servicio</div>
+    <div class="tpwa-orden">Orden N°${e(r.nOrden || '?')}</div>
+    <div class="tpwa-sub">${e(`${r.marca || ''} ${r.modelo || ''}`.trim() || 'Equipo')} · ${e(TP_FASES[fase] ? TP_FASES[fase].nombre : '')}</div>
+    <div class="tpwa-cli"><span class="tpwa-av">${e(ini)}</span><span><b>${e(nom)}</b><small>+${e(tpWaFono(r.tlf))}</small></span></div>
+    <div class="tpwa-lbl">Mensaje</div>
+    <div class="tpwa-pills" id="tpwa-pills"></div>
+    <div class="tpwa-lbl">Texto</div>
+    <textarea id="tpwa-txt" class="tpwa-txt" maxlength="${TP_WA_MAX}" oninput="_tpWaContar()"></textarea>
+    <div class="tpwa-pie"><span>Podés retocarlo antes de copiarlo o abrir WhatsApp.</span><span id="tpwa-cuenta"></span></div>
+    <div class="tpwa-nota">Elegir otro mensaje solo cambia el texto, nunca el estado de la orden.</div>
+    <div class="tpwa-btns">
+      <button type="button" onclick="tpWaCerrarElegir()">Cerrar</button>
+      <button type="button" onclick="tpWaElegidoCopiar(this)">📋 Copiar mensaje</button>
+      <button type="button" class="tpwa-wa" onclick="tpWaElegidoAbrir()">🟢 Abrir WhatsApp</button>
+    </div>`;
+  document.body.appendChild(ov);
+  document.body.appendChild(m);
+  tpWaPill(k);
+}
+
+function tpWaPill(k) {
+  const s = _tpWaSel;
+  if (!s.r) return;
+  s.k = k;
+  const box = document.getElementById('tpwa-pills');
+  if (box) box.innerHTML = TP_WA_PILLS.map(([x, lbl]) =>
+    `<button type="button" class="tpwa-pill${x === k ? ' on' : ''}${x === s.fase ? ' actual' : ''}" onclick="tpWaPill('${x}')"${x === s.fase ? ' title="El estado de la orden"' : ''}>${lbl}</button>`).join('');
+  const t = document.getElementById('tpwa-txt');
+  if (t) t.value = tpWaTextoDe(s.r, k).slice(0, TP_WA_MAX);
+  _tpWaContar();
+}
+
+function _tpWaContar() {
+  const t = document.getElementById('tpwa-txt'), c = document.getElementById('tpwa-cuenta');
+  if (t && c) c.textContent = `${t.value.length} / ${TP_WA_MAX}`;
+}
+
+function tpWaCerrarElegir() {
+  document.getElementById('tpwa-overlay')?.remove();
+  document.getElementById('tpwa-modal')?.remove();
+}
+
+function _tpWaElegidoTexto() {
+  return String(document.getElementById('tpwa-txt')?.value || '').trim();
+}
+
+function tpWaElegidoCopiar(btn) {
+  const msg = _tpWaElegidoTexto();
+  if (!msg) return;
+  navigator.clipboard.writeText(msg).then(() => {
+    if (btn) { const t = btn.textContent; btn.textContent = '✓ Copiado'; setTimeout(() => btn.textContent = t, 1500); }
+  }).catch(() => { if (typeof toast === 'function') toast('No se pudo copiar', 'error'); });
+}
+
+function tpWaElegidoAbrir() {
+  const s = _tpWaSel, msg = _tpWaElegidoTexto();
+  if (!s.r || !msg) return;
+  const lbl = (TP_WA_PILLS.find(([x]) => x === s.k) || [])[1] || s.k;
+  if (typeof logActivity === 'function') {
+    logActivity({
+      tipo: 'whatsapp', desc: `WhatsApp (${lbl}) a ${s.r.nombre || s.r.tlf} — N°${s.r.nOrden}`,
+      repairId: s.r.id, tecnico: s.r.tecnico || null, extra: { nOrden: s.r.nOrden, mensaje: s.k },
+    });
+  }
+  waAbrir('https://wa.me/' + tpWaFono(s.r.tlf) + '?text=' + encodeURIComponent(msg));
+  tpWaCerrarElegir();
+}
+
+// ══════════════════════════════════════════════════════════════
 //  ¿SE LLEVA EL EQUIPO? — un solo cartel para los tres lugares
 //  ─────────────────────────────────────────────────────────────
 //  Antes esto era un confirm() del navegador en tres lugares distintos

@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-wa-elegir.js':      'Reparaciones: mensajes de WhatsApp precargados con pastillitas (sin cambiar el estado)',
   'test-filtro-digital.js': 'Caja: con "💳 Digital", filtro por MercadoPago, débito, crédito o transferencia',
   'test-reimprimir-venta.js': 'Volver a sacar el comprobante A5 de un equipo vendido (Ventas del día) y botón si el navegador frena la ventana',
   'test-notas-cliente.js':  'Comprobante de venta sin lo interno de las notas (qué se arregló, canje, lote)',

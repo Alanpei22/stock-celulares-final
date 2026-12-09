@@ -1663,7 +1663,7 @@ function _cardAccionesHtml(r) {
   // como un ícono suelto arriba, lejos del resto de los botones.
   if (r.tlf) {
     pri.push(chip('chip-wa', 'card-chip--pri',
-      `event.stopPropagation();repairWhatsApp('${r.id}')`, '📲', 'Avisar'));
+      `event.stopPropagation();${typeof tpWaElegir === 'function' ? 'tpWaElegir' : 'repairWhatsApp'}('${r.id}')`, '📲', 'Avisar'));
   }
 
   // ── Secundarias ──
@@ -2726,6 +2726,7 @@ function openRepairDetail(id) {
       <div class="tp-acciones">
         ${r.tlf ? `<button class="tp-btn pri" onclick="tpWaEnviar('${id}')">🟢 Abrir WhatsApp</button>` : '<span class="tp-nota">Sin teléfono cargado.</span>'}
         <button class="tp-btn" onclick="tpWaCopiar('${id}', this)">Copiar</button>
+        ${r.tlf ? `<button class="tp-btn" onclick="tpWaElegir('${id}')">💬 Otro mensaje</button>` : ''}
         <button class="tp-btn" onclick="tpWaEditar('${id}')">✏️ Editar texto</button>
       </div>
     </div>` : ''}
@@ -2884,7 +2885,8 @@ function openRepairDetail(id) {
 
   // ── Grupo 1: Comunicación (WhatsApp / Presupuesto / IA / Copiar teléfono) ──
   const commBtns = [];
-  if (r.tlf) commBtns.push(`<button class="rep-act rep-act--wa" onclick="repairWhatsApp('${id}')"><span class="rep-act__ico">🟢</span><span class="rep-act__lbl">WhatsApp</span></button>`);
+  // 💬 Abre los mensajes precargados (tp-fases.js → tpWaElegir)
+  if (r.tlf) commBtns.push(`<button class="rep-act rep-act--wa" onclick="${typeof tpWaElegir === 'function' ? 'tpWaElegir' : 'repairWhatsApp'}('${id}')"><span class="rep-act__ico">🟢</span><span class="rep-act__lbl">WhatsApp</span></button>`);
   if (r.tlf && r.presupuesto) commBtns.push(`<button class="rep-act rep-act--presup" onclick="sendPresupuestoWA('${id}')"><span class="rep-act__ico">💬</span><span class="rep-act__lbl">Presupuesto</span></button>`);
   commBtns.push(`<button class="rep-act rep-act--ai" onclick="aiRepairWaMessage('${id}')"><span class="rep-act__ico">✨</span><span class="rep-act__lbl">Mensaje IA</span></button>`);
   if (r.tlf) commBtns.push(`<button class="rep-act rep-act--neu" onclick="copyPhone('${esc(r.tlf)}')"><span class="rep-act__ico">📋</span><span class="rep-act__lbl">Copiar tel.</span></button>`);
