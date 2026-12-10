@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;overflow:hidden;font-family:"Inter Display","Inter",sans-serif;background:#111}
+.frame{position:relative;width:1080px;height:1920px;overflow:hidden;
+  background:
+   radial-gradient(circle,#0f172a 3px,transparent 3.5px) 0 0/28px 28px,
+   repeating-conic-gradient(from 0deg at 50% 52%,#ffb020 0 6deg,#ff8a00 6deg 12deg);
+}
+.frame::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 52%,transparent 30%,rgba(15,23,42,.35) 100%);pointer-events:none}
+.logo{position:absolute;top:70px;left:60px;display:flex;align-items:center;gap:22px;background:#0f172a;
+  padding:18px 34px 18px 18px;border-radius:28px;border:6px solid #fff;box-shadow:10px 10px 0 #0f172a;z-index:3}
+.logo svg{width:96px;height:96px}
+.logo b{font-weight:900;font-size:64px;color:#fff;letter-spacing:-1px}
+.logo b span{color:#3b82f6}
+.bubble{position:absolute;top:250px;left:60px;right:60px;background:#fff8e1;border:8px solid #0f172a;border-radius:14px;
+  padding:40px 46px;box-shadow:14px 14px 0 #0f172a;transform:rotate(-2deg);z-index:3}
+.bubble small{display:block;font:700 30px "JetBrains Mono",monospace;color:#64748b;margin-bottom:12px}
+.bubble p{font-weight:900;font-size:84px;line-height:1.02;color:#0f172a;letter-spacing:-2px}
+.bubble p em{font-style:normal;background:#3b82f6;color:#fff;padding:0 14px;display:inline-block;transform:rotate(1.5deg)}
+.bubble::after{content:"";position:absolute;bottom:-62px;left:150px;border:30px solid transparent;border-top:36px solid #0f172a}
+.scene{position:absolute;top:640px;left:0;right:0;height:900px;z-index:2}
+.tag{position:absolute;bottom:250px;left:60px;background:#d9f99d;border:7px solid #0f172a;padding:10px 30px;
+  font-weight:900;font-size:64px;color:#0f172a;transform:skewX(-8deg);box-shadow:8px 8px 0 #0f172a;z-index:3}
+.footer{position:absolute;bottom:0;left:0;right:0;height:210px;background:#0f172a;display:flex;align-items:center;
+  justify-content:space-between;padding:0 60px;z-index:3}
+.footer .t{color:#fff;font-weight:800;font-size:46px;line-height:1.15}
+.footer .t span{color:#3b82f6}
+.footer .cta{background:#3b82f6;color:#fff;font-weight:900;font-size:42px;padding:22px 34px;border-radius:20px}
+.pow{position:absolute;z-index:3;font-weight:900;color:#fff;-webkit-text-stroke:8px #0f172a;paint-order:stroke fill;transform:rotate(-12deg)}
+</style></head><body>
+<div class="frame">
+  <div class="logo">
+    <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#0f172a"/><rect x="160" y="80" width="192" height="352" rx="28" fill="none" stroke="#3b82f6" stroke-width="16"/><circle cx="256" cy="394" r="12" fill="#3b82f6"/><rect x="216" y="96" width="80" height="8" rx="4" fill="#3b82f6" opacity=".5"/><text x="256" y="280" text-anchor="middle" font-size="100" font-family="Arial" font-weight="bold" fill="#3b82f6">$</text></svg>
+    <b>Tech<span>Point</span></b>
+  </div>
+
+  <div class="bubble">
+    <small>// cliente_en_el_mostrador</small>
+    <p>“Solo se me cayó <em>UNA</em> vez…”</p>
+  </div>
+
+  <svg class="scene" viewBox="0 0 1080 900">
+    <!-- sombra -->
+    <ellipse cx="540" cy="840" rx="300" ry="34" fill="#0f172a" opacity=".35"/>
+    <!-- celular -->
+    <g transform="rotate(8 540 450)">
+      <rect x="330" y="60" width="420" height="760" rx="70" fill="#0f172a" stroke="#0f172a" stroke-width="10"/>
+      <rect x="352" y="82" width="376" height="716" rx="54" fill="#1e293b"/>
+      <rect x="370" y="100" width="340" height="680" rx="40" fill="#60a5fa"/>
+      <rect x="370" y="100" width="340" height="680" rx="40" fill="url(#g)"/>
+      <rect x="490" y="118" width="100" height="26" rx="13" fill="#0f172a"/>
+      <!-- grietas -->
+      <g stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M560 300 L470 180 L430 120"/><path d="M560 300 L680 200 L705 150"/>
+        <path d="M560 300 L700 360"/><path d="M560 300 L640 480 L620 600 L690 760"/>
+        <path d="M560 300 L450 420 L380 470"/><path d="M560 300 L520 520 L410 700"/>
+        <path d="M470 180 L520 165"/><path d="M640 480 L705 500"/><path d="M450 420 L470 520"/><path d="M520 520 L590 560"/>
+      </g>
+      <g stroke="#0f172a" stroke-width="3" fill="none" opacity=".5">
+        <path d="M560 300 L470 180 L430 120"/><path d="M560 300 L640 480 L620 600 L690 760"/><path d="M560 300 L520 520 L410 700"/>
+      </g>
+      <!-- cara -->
+      <g>
+        <circle cx="480" cy="600" r="46" fill="#fff" stroke="#0f172a" stroke-width="8"/>
+        <circle cx="620" cy="600" r="46" fill="#fff" stroke="#0f172a" stroke-width="8"/>
+        <path d="M455 585 l50 30 M505 585 l-50 30" stroke="#0f172a" stroke-width="10" stroke-linecap="round"/>
+        <circle cx="625" cy="608" r="18" fill="#0f172a"/>
+        <path d="M500 700 q50 -40 100 0" stroke="#0f172a" stroke-width="12" fill="none" stroke-linecap="round"/>
+        <path d="M660 650 q14 30 0 44 q-14 -14 0 -44z" fill="#bae6fd" stroke="#0f172a" stroke-width="5"/>
+      </g>
+      <!-- curita -->
+      <g transform="rotate(-30 430 260)">
+        <rect x="360" y="235" width="150" height="54" rx="27" fill="#fcd9b6" stroke="#0f172a" stroke-width="6"/>
+        <rect x="410" y="241" width="50" height="42" fill="#f5c08f"/>
+      </g>
+    </g>
+    <!-- vidrios -->
+    <g fill="#e0f2fe" stroke="#0f172a" stroke-width="5">
+      <path d="M220 640 l40 -30 l20 40z"/><path d="M830 700 l30 -40 l25 30z"/><path d="M180 760 l30 10 l-20 20z"/><path d="M880 800 l40 0 l-15 25z"/>
+    </g>
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93c5fd"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>
+  </svg>
+
+  <div class="pow" style="top:760px;left:70px;font-size:120px">¡CRACK!</div>
+  <div class="pow" style="top:1530px;right:60px;font-size:84px;transform:rotate(-6deg)">x7 caídas</div>
+
+  <div class="tag">HUMOR</div>
+
+  <div class="footer">
+    <div class="t">Cambio de pantalla<br><span>en el día</span> · TechPoint</div>
+    <div class="cta">Escribinos ›</div>
+  </div>
+</div>
+</body></html>
