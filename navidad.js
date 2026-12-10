@@ -275,9 +275,11 @@ function navArbolSvg(nombres) {
     + `<linearGradient id="navCap" x1="0" x2="1"><stop offset="0" stop-color="#8a6d1f"/><stop offset=".5" stop-color="#f7dc6f"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient>`;
   const pelotas = _NAV_HUECOS.slice(0, cuantas).map(([x, y], i) => {
     const k = i % _NAV_PELOTAS.length, [, , , letra, borde] = _NAV_PELOTAS[k];
-    const nom = n ? String(nombres[i]).split(' ')[0] : '';
+    // En MAYÚSCULAS (Alan, 10/12). Las mayúsculas son más anchas: la letra
+    // se achica un poco antes para que el nombre entre en la pelota.
+    const nom = n ? String(nombres[i]).split(' ')[0].toLocaleUpperCase('es-AR') : '';
     const corto = nom.length > 9 ? nom.slice(0, 8) + '…' : nom;
-    const fs = corto.length > 7 ? 10.5 : corto.length > 5 ? 12.5 : 15;
+    const fs = corto.length > 7 ? 9.2 : corto.length > 5 ? 11 : corto.length > 4 ? 12.5 : 14;
     return `<g class="nav-bola" style="animation-delay:${(i * 0.37) % 2.2}s">
       <path d="M${x} ${y - 25} q0 -7 -5 -9" fill="none" stroke="#c9a227" stroke-width="1.6"/>
       <rect x="${x - 6}" y="${y - 30}" width="12" height="7" rx="2" fill="url(#navCap)" stroke="#6b5414" stroke-width=".8"/>
