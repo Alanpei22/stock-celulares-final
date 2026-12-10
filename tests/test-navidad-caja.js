@@ -1,0 +1,34 @@
+// 🎄 Modo navideño de la caja. Alan (10/12): "¿le podemos dar un aspecto
+// navideño a la caja?". Lucecitas, gorrito y nieve, solo del 1/12 al 6/1.
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const DIR = path.join(__dirname, '..') + '/';
+let fails = 0;
+const ok = (c, l, x) => { console.log((c ? '  OK  ' : '  FAIL') + ' · ' + l + (c ? '' : '  → ' + JSON.stringify(x))); if (!c) fails++; };
+const leer = f => fs.readFileSync(DIR + f, 'utf8');
+const LS = {};
+const ctx = { console, Math, Date, JSON, Number, String,
+  localStorage: { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); } } };
+vm.createContext(ctx);
+vm.runInContext(leer('navidad-caja.js'), ctx, { filename: 'navidad-caja.js' });
+const run = c => vm.runInContext(c, ctx);
+const ar = s => Date.parse(s + '-03:00');
+
+console.log('\n1) Cuándo');
+ok(run(`navTemporada(${ar('2026-12-01T00:30:00')})`) && run(`navTemporada(${ar('2026-12-25T12:00:00')})`), 'todo diciembre');
+ok(run(`navTemporada(${ar('2027-01-06T22:00:00')})`) && !run(`navTemporada(${ar('2027-01-07T00:10:00')})`), 'hasta Reyes (6/1) y el 7 ya no');
+ok(!run(`navTemporada(${ar('2026-11-30T23:50:00')})`), 'en noviembre no (en hora argentina)');
+
+console.log('\n2) Prendido / apagado');
+ok(run(`navPrendido(${ar('2026-12-10T12:00:00')})`), 'en temporada se prende solo');
+LS.cajaNavidad = 'no'; ok(!run(`navPrendido(${ar('2026-12-10T12:00:00')})`), 'si lo apagás en esta compu, queda apagado');
+LS.cajaNavidad = 'si'; ok(!run(`navPrendido(${ar('2027-02-10T12:00:00')})`), 'fuera de temporada no se prende aunque lo hayas dejado prendido');
+
+console.log('\n3) Que no moleste');
+const src = leer('navidad-caja.js');
+ok(/#nav-nieve\{position:fixed;inset:0;pointer-events:none/.test(src) && /\.nav-luces\{[^}]*pointer-events:none/.test(src), 'la nieve y las luces no se pueden tocar (no tapan botones)');
+ok(/prefers-reduced-motion/.test(src) && /visibilitychange/.test(src), 'quieta si el sistema pide menos movimiento, y frena con la pestaña oculta');
+ok(!/db\.collection\(/.test(src), 'no lee ni escribe nada en Firebase');
+ok(/<script src="navidad-caja\.js"><\/script>/.test(leer('caja.html')) && /label: 'Modo navideño \(esta compu\)'/.test(leer('caja.js')), 'cargado en la caja y con su botón en ⋮');
+
+console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
+process.exit(fails ? 1 : 0);

@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-navidad-caja.js':   'Caja: modo navideño (lucecitas, gorrito, nieve) del 1/12 al 6/1, apagable',
   'test-wa-elegir.js':      'Reparaciones: mensajes de WhatsApp precargados con pastillitas (sin cambiar el estado)',
   'test-filtro-digital.js': 'Caja: con "💳 Digital", filtro por MercadoPago, débito, crédito o transferencia',
   'test-reimprimir-venta.js': 'Volver a sacar el comprobante A5 de un equipo vendido (Ventas del día) y botón si el navegador frena la ventana',
