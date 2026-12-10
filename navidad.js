@@ -59,7 +59,22 @@ function _navCss() {
   #nav-nieve{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
   /* En la compu grande la nieve cae sobre la caja, no sobre el menú de la izquierda */
   @media (min-width:1040px){body.has-sidebar #nav-nieve{left:220px;width:calc(100% - 220px)}}
-  @media (prefers-reduced-motion: reduce){.nav-vidrio{transition:none}}
+  /* 🌲 El arbolito: abajo del menú de la izquierda (margin-top:auto lo empuja
+     al fondo; si el menú es largo, queda después y se ve bajando) */
+  .nav-arbol{margin-top:auto;padding:16px 8px 6px;pointer-events:none;text-align:center}
+  .nav-arbol svg{width:100%;max-width:196px;height:auto;display:block;margin:0 auto;overflow:visible}
+  .nav-estrella{filter:drop-shadow(0 0 6px #f9ca24);animation:navEstrella 3s ease-in-out infinite}
+  @keyframes navEstrella{0%,100%{opacity:1}50%{opacity:.7}}
+  .nav-bola{animation:navBola 2.2s ease-in-out infinite;transform-origin:center}
+  @keyframes navBola{0%,100%{filter:none}50%{filter:brightness(1.25)}}
+  .nav-arbol-pie{font-family:'Kaushan Script',cursive,system-ui;color:#f9ca24;font-size:15px;margin-top:4px}
+  @media (min-width:1040px){
+    /* La guirnalda cruza arriba: el menú baja un poco para que no tape "TechPoint" */
+    body.navidad.has-sidebar #app-sidebar{padding-top:40px}
+    /* La lupa de búsqueda tapaba el pie del árbol: pasa al lado del menú */
+    body.navidad.has-sidebar .gsearch-fab{left:240px}
+  }
+  @media (prefers-reduced-motion: reduce){.nav-vidrio{transition:none}.nav-estrella,.nav-bola{animation:none}}
   `;
   document.head.appendChild(s);
 }
@@ -204,14 +219,76 @@ function _navNieve() {
   });
 }
 
+// ── 🌲 El arbolito del equipo ─────────────────────────────────
+// Alan (10/12): "a la izquierda podría haber un árbol de navidad decorado
+// con pelotas que tengan el nombre de cada integrante del local". Va abajo
+// del menú de la izquierda (en la compu: en el celu ese menú no existe).
+// Los nombres son los de "¿Quién vendió?" (canal-venta.js, guardados en este
+// aparato): si se suma alguien, a la vuelta del segundo aparece su pelota.
+// Entra hasta 12; si no hay nombres cargados, el árbol va con pelotas solas.
+const NAV_ARBOL_MAX = 12;
+// Dónde va cada pelota (x, y) en el dibujo de 200×270, de arriba hacia abajo
+const _NAV_HUECOS = [[100, 74], [78, 112], [124, 106], [58, 152], [102, 146], [146, 150],
+  [40, 196], [82, 190], [124, 194], [164, 190], [64, 230], [140, 232]];
+const _NAV_PELOTAS = [['#c0392b', '#fff'], ['#f1c40f', '#3a2a00'], ['#2e86de', '#fff'], ['#8e44ad', '#fff'], ['#dfe6e9', '#2d3436'], ['#e67e22', '#fff']];
+function navNombresEquipo() {
+  let lista = [];
+  try { if (typeof cvVendedoras === 'function') lista = cvVendedoras(); } catch (e) {}
+  if (!lista.length) {
+    try { const a = JSON.parse(localStorage.getItem('cvAjustesVenta') || 'null'); lista = (a && Array.isArray(a.nombres)) ? a.nombres : []; } catch (e) {}
+  }
+  const vistos = new Set();
+  return lista.map(n => String(n || '').trim()).filter(n => {
+    const k = n.toLowerCase(); if (!n || vistos.has(k)) return false; vistos.add(k); return true;
+  }).slice(0, NAV_ARBOL_MAX);
+}
+function navArbolSvg(nombres) {
+  const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const n = (nombres || []).length;
+  // Sin nombres, igual va decorado: seis pelotas sin letras
+  const cuantas = n || 6;
+  const pelotas = _NAV_HUECOS.slice(0, Math.max(cuantas, 0)).map(([x, y], i) => {
+    const [fondo, letra] = _NAV_PELOTAS[i % _NAV_PELOTAS.length];
+    const nom = n ? String(nombres[i]).split(' ')[0] : '';
+    const corto = nom.length > 8 ? nom.slice(0, 7) + '…' : nom;
+    const fs = corto.length > 6 ? 7.4 : corto.length > 4 ? 8.6 : 10;
+    return `<g class="nav-bola" style="animation-delay:${(i * 0.37) % 2.2}s">
+      <rect x="${x - 3}" y="${y - 20}" width="6" height="4" rx="1" fill="#b2bec3"/>
+      <circle cx="${x}" cy="${y}" r="17" fill="${fondo}" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
+      <ellipse cx="${x - 6}" cy="${y - 8}" rx="3.6" ry="2.2" fill="#fff" opacity=".5"/>
+      ${corto ? `<text x="${x}" y="${y + 2.6}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${letra}" font-family="system-ui,Segoe UI,Arial">${esc(corto)}</text>` : ''}
+    </g>`;
+  }).join('');
+  return `<svg viewBox="0 0 200 290" aria-label="Árbol de Navidad del equipo">
+    <polygon class="nav-estrella" points="100,8 106,24 123,24 109,34 114,51 100,41 86,51 91,34 77,24 94,24" fill="#f9ca24" stroke="#b7950b" stroke-width="1.5"/>
+    <path d="M100 44 L148 112 L124 112 L168 172 L140 172 L190 246 L10 246 L60 172 L32 172 L76 112 L52 112 Z" fill="#1e8449" stroke="#145a32" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M100 44 L148 112 L124 112 L168 172 L140 172 L190 246 L100 246 Z" fill="#196f3d" opacity=".55"/>
+    <path d="M62 120 Q100 136 140 118 M44 180 Q100 200 156 178 M26 236 Q100 258 174 234" fill="none" stroke="#f9ca24" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>
+    <rect x="86" y="246" width="28" height="30" rx="3" fill="#7b4a2a"/>
+    <rect x="70" y="270" width="60" height="14" rx="4" fill="#c0392b"/>
+    ${pelotas}
+  </svg>`;
+}
+function _navArbol() {
+  const sb = document.getElementById('app-sidebar');
+  if (!sb || getComputedStyle(sb).display === 'none') return;
+  const nombres = navNombresEquipo();
+  const clave = nombres.join('|');
+  let d = sb.querySelector(':scope > .nav-arbol');
+  if (d && d.dataset.nombres === clave) return;
+  if (!d) { d = document.createElement('div'); d.className = 'nav-arbol'; sb.appendChild(d); }
+  d.dataset.nombres = clave;
+  d.innerHTML = navArbolSvg(nombres) + `<div class="nav-arbol-pie">¡Felices fiestas, equipo!</div>`;
+}
+
 function navAplicar() {
   if (typeof document === 'undefined' || !document.body) return;
   const si = navPrendido();
   document.body.classList.toggle('navidad', si);
   clearInterval(_navVigia);
   if (si) {
-    _navCss(); _navHdrs(); _navLuces(); _navGorro(); _navNieve();
-    _navVigia = setInterval(() => { if (!document.hidden) { _navHdrs(); _navGorro(); } }, 1000);
+    _navCss(); _navHdrs(); _navLuces(); _navGorro(); _navArbol(); _navNieve();
+    _navVigia = setInterval(() => { if (!document.hidden) { _navHdrs(); _navGorro(); _navArbol(); } }, 1000);
     return;
   }
   // Apagado: se saca todo
@@ -219,6 +296,7 @@ function navAplicar() {
   clearTimeout(_navLucesTimer);
   document.getElementById('nav-nieve')?.remove();
   document.getElementById('nav-luces')?.remove();
+  document.querySelectorAll('#app-sidebar .nav-arbol').forEach(d => d.remove());
   document.querySelectorAll('header.nav-hdr').forEach(h => h.classList.remove('nav-hdr'));
   document.querySelectorAll('header h1 .nav-tit').forEach(t => t.replaceWith(t.dataset.emoji || ''));
 }

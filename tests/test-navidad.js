@@ -51,5 +51,20 @@ ok(/function _navHeaders\(\)/.test(src) && !/#caja-tab > header/.test(src), 'va 
 ok(/\\p\{Extended_Pictographic\}/.test(src) && /dataset\.emoji/.test(src), 'el gorrito va sobre el emoji de cada título (y al apagarlo vuelve el emoji)');
 ok(/_navVigia = setInterval/.test(src) && /function _navHdrs\(\)/.test(src), 'al cambiar de pestaña el encabezado nuevo también tiene su guarda y su gorrito');
 
+console.log('\n7) El arbolito del equipo (Alan, 10/12)');
+LS.cvAjustesVenta = JSON.stringify({ nombres: ['Alan', 'nacho', 'Nacho', 'Sofía', 'Juan Pablo'] });
+const noms = run('navNombresEquipo()');
+ok(JSON.stringify(noms) === '["Alan","nacho","Sofía","Juan Pablo"]', 'los nombres de "¿Quién vendió?", sin repetidos', noms);
+ctx.__n = noms;
+const arbol = run('navArbolSvg(__n)');
+ok((arbol.match(/class="nav-bola"/g) || []).length === 4 && />Alan</.test(arbol) && />Sofía</.test(arbol) && />Juan</.test(arbol), 'una pelota por integrante, con su nombre (de pila)');
+ok((run('navArbolSvg([])').match(/class="nav-bola"/g) || []).length === 6, 'sin nombres cargados, igual va decorado');
+ctx.__m = Array.from({ length: 20 }, (_, i) => 'N' + i);
+LS.cvAjustesVenta = JSON.stringify({ nombres: ctx.__m });
+ok(run('navNombresEquipo()').length === 12, 'entran hasta 12');
+ok(!/<script/i.test(run("navArbolSvg(['<script>x</script>'])")), 'los nombres van escapados');
+ok(/\.nav-arbol\{margin-top:auto/.test(src) && /getElementById\('app-sidebar'\)/.test(src), 'va abajo del menú de la izquierda (en la compu)');
+ok(/body\.navidad\.has-sidebar \.gsearch-fab\{left:240px\}/.test(src) && /body\.navidad\.has-sidebar #app-sidebar\{padding-top:40px\}/.test(src), 'la lupa no lo tapa y la guirnalda no tapa "TechPoint"');
+
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);
