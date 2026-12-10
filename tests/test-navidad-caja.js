@@ -25,7 +25,7 @@ LS.cajaNavidad = 'si'; ok(!run(`navPrendido(${ar('2027-02-10T12:00:00')})`), 'fu
 
 console.log('\n3) Que no moleste');
 const src = leer('navidad-caja.js');
-ok(/#nav-nieve\{position:fixed;inset:0;pointer-events:none/.test(src) && /\.nav-luces\{[^}]*pointer-events:none/.test(src), 'la nieve y las luces no se pueden tocar (no tapan botones)');
+ok(/#nav-nieve\{position:fixed;inset:0;[^}]*pointer-events:none/.test(src) && /\.nav-luces\{[^}]*pointer-events:none/.test(src), 'la nieve y las luces no se pueden tocar (no tapan botones)');
 ok(/prefers-reduced-motion/.test(src) && /visibilitychange/.test(src), 'quieta si el sistema pide menos movimiento, y frena con la pestaña oculta');
 ok(!/db\.collection\(/.test(src), 'no lee ni escribe nada en Firebase');
 ok(/<script src="navidad-caja\.js"><\/script>/.test(leer('caja.html')) && /label: 'Modo navideño \(esta compu\)'/.test(leer('caja.js')), 'cargado en la caja y con su botón en ⋮');
@@ -35,6 +35,14 @@ ok(/function _navTitilar\(\)/.test(src) && /Math\.random\(\) \* focos\.length/.t
 ok(/prendidos <= Math\.ceil\(focos\.length \/ 3\)/.test(src), 'nunca queda la guirnalda casi apagada');
 ok(/\.nav-foco\.off \.nav-vidrio\{opacity:\.22;filter:none\}/.test(src) && /drop-shadow\(0 0 7px var\(--c\)\)/.test(src), 'prendido brilla con su color; apagado, el vidrio oscuro');
 ok(/clearTimeout\(_navLucesTimer\)/.test(src) && /if \(!document\.hidden\)/.test(src), 'se frena al apagar el modo y no gasta con la pestaña oculta');
+
+console.log('\n5) En la compu (Alan, 10/12: "en la compu se ve mal las luces")');
+ctx.__s = run('navLucesSvg(1480)');
+const svg = ctx.__s;
+ok(/width="1480" height="34" viewBox="0 0 1480 34"/.test(svg) && !/preserveAspectRatio="none"/.test(svg), 'se dibuja a la medida real: los focos no se estiran');
+ok((svg.match(/class="nav-foco"/g) || []).length === 32 && (run('navLucesSvg(390)').match(/class="nav-foco"/g) || []).length === 8, 'un foco cada ~46px (32 en la compu, 8 en el celu)');
+ok(/addEventListener\('resize'/.test(src) && /Number\(d\.dataset\.ancho\) === ancho/.test(src), 'al cambiar el tamaño de la ventana se vuelven a dibujar');
+ok(/body\.has-sidebar #nav-nieve\{left:220px/.test(src), 'la nieve no cae sobre el menú de la izquierda');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

@@ -37,36 +37,63 @@ function _navCss() {
   body.navidad #caja-tab > header{position:relative;border-bottom:3px solid transparent;
     border-image:repeating-linear-gradient(90deg,#c0392b 0 14px,#fff 14px 20px,#1e8449 20px 34px,#fff 34px 40px) 3}
   /* Arriba de todo, en el aire libre del encabezado: abajo tapaban la barra del dólar */
-  .nav-luces{position:absolute;left:0;right:0;top:calc(max(44px, env(safe-area-inset-top) + 16px) - 34px);height:28px;pointer-events:none;z-index:60;overflow:visible}
-  .nav-luces svg{width:100%;height:28px;display:block}
+  .nav-luces{position:absolute;left:0;right:0;top:calc(max(44px, env(safe-area-inset-top) + 16px) - 38px);height:34px;pointer-events:none;z-index:60;overflow:hidden}
+  .nav-luces svg{display:block}
   /* Cada foco prende y apaga por su cuenta, al azar (_navTitilar). Prendido
      brilla con un halo de su color; apagado queda el vidrio oscurecido. */
   .nav-vidrio{transition:opacity .25s ease, filter .25s ease;filter:drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 7px var(--c))}
   .nav-foco.off .nav-vidrio{opacity:.22;filter:none}
   .nav-tit{position:relative;display:inline-block}
   .nav-gorro{position:absolute;left:-7px;top:-15px;width:30px;transform:rotate(-18deg);pointer-events:none}
-  #nav-nieve{position:fixed;inset:0;pointer-events:none;z-index:40}
+  #nav-nieve{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
+  /* En la compu grande la nieve cae sobre la caja, no sobre el menú de la izquierda */
+  @media (min-width:1040px){body.has-sidebar #nav-nieve{left:220px;width:calc(100% - 220px)}}
   @media (prefers-reduced-motion: reduce){.nav-vidrio{transition:none}}
   `;
   document.head.appendChild(s);
 }
 
 const _NAV_COLORES = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#e67e22', '#9b59b6'];
+// Se dibuja a la medida REAL del encabezado, en pixeles. Antes era un dibujo
+// de 600 de ancho estirado a lo que diera la pantalla: en el celu andaba,
+// pero en la compu (Alan, 10/12: "en la compu se ve mal las luces") los focos
+// quedaban como óvalos aplastados y el cable pegado arriba. Ahora va un foco
+// cada ~46px, el cable cuelga en guirnaldas de tres focos, y al cambiar el
+// tamaño de la ventana se vuelve a dibujar.
+const _NAV_PASO = 46, _NAV_ALTO = 34, _NAV_CAIDA = 12;
+function navLucesSvg(ancho) {
+  const w = Math.max(240, Math.round(ancho || 0));
+  const n = Math.max(6, Math.round(w / _NAV_PASO));
+  const paso = w / n, tramo = paso * 3, arriba = 4;
+  const yDe = x => { const t = (x % tramo) / tramo; return arriba + _NAV_CAIDA * 4 * t * (1 - t); };
+  let cable = `M0 ${arriba}`;
+  for (let x = 0; x < w; x += tramo) cable += ` Q ${(x + tramo / 2).toFixed(1)} ${arriba + _NAV_CAIDA * 2} ${(x + tramo).toFixed(1)} ${arriba}`;
+  let g = `<path d="${cable}" fill="none" stroke="#2c3e50" stroke-width="1.6"/>`;
+  for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) * paso, y = yDe(x), c = _NAV_COLORES[i % _NAV_COLORES.length];
+    g += `<g class="nav-foco" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-2.6" y="-1" width="5.2" height="4.5" rx="1" fill="#2c3e50"/>`
+      + `<ellipse class="nav-vidrio" style="--c:${c}" cx="0" cy="9.5" rx="4.6" ry="6.8" fill="${c}"/>`
+      + `<ellipse cx="-1.4" cy="7.5" rx="1.1" ry="2.2" fill="#fff" opacity=".45"/></g>`;
+  }
+  return `<svg width="${w}" height="${_NAV_ALTO}" viewBox="0 0 ${w} ${_NAV_ALTO}" aria-hidden="true">${g}</svg>`;
+}
 function _navLuces() {
   const hdr = document.querySelector('#caja-tab > header');
-  if (!hdr || hdr.querySelector('.nav-luces')) return;
-  const n = 18;
-  let g = '<path d="M0 4 Q 50 16 100 4 T 200 4 T 300 4 T 400 4 T 500 4 T 600 4" fill="none" stroke="#2c3e50" stroke-width="1.5"/>';
-  for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) * (600 / n), t = (x % 100) / 100, y = 4 + 12 * 4 * t * (1 - t) / 1.0;
-    g += `<g class="nav-foco" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-2.5" y="-1" width="5" height="4" fill="#2c3e50"/>`
-      + `<ellipse class="nav-vidrio" style="--c:${_NAV_COLORES[i % _NAV_COLORES.length]}" cx="0" cy="8" rx="4" ry="6" fill="${_NAV_COLORES[i % _NAV_COLORES.length]}"/></g>`;
-  }
-  const d = document.createElement('div');
-  d.className = 'nav-luces';
-  d.innerHTML = `<svg viewBox="0 0 600 28" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`;
-  hdr.appendChild(d);
+  if (!hdr) return;
+  let d = hdr.querySelector('.nav-luces');
+  const ancho = hdr.clientWidth;
+  if (d && Number(d.dataset.ancho) === ancho) return;
+  if (!d) { d = document.createElement('div'); d.className = 'nav-luces'; hdr.appendChild(d); }
+  d.dataset.ancho = ancho;
+  d.innerHTML = navLucesSvg(ancho);
   _navTitilar();
+}
+let _navResizeT = 0;
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('resize', () => {
+    clearTimeout(_navResizeT);
+    _navResizeT = setTimeout(() => { if (document.body.classList.contains('navidad')) _navLuces(); }, 200);
+  });
 }
 
 // Alan (10/12): "¿le podés hacer a las luces alguna forma de que se iluminen
@@ -123,9 +150,9 @@ function _navNieve() {
   const x = cv.getContext('2d');
   if (!x) return;
   const copos = [];
-  const medir = () => { cv.width = innerWidth; cv.height = innerHeight; };
+  const medir = () => { cv.width = cv.clientWidth || innerWidth; cv.height = cv.clientHeight || innerHeight; };
   medir(); addEventListener('resize', medir);
-  for (let i = 0; i < 36; i++) copos.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 1 + Math.random() * 2.2, v: .25 + Math.random() * .55, d: Math.random() * 6.28 });
+  for (let i = 0; i < 36; i++) copos.push({ x: Math.random() * cv.width, y: Math.random() * cv.height, r: 1 + Math.random() * 2.2, v: .25 + Math.random() * .55, d: Math.random() * 6.28 });
   const pintar = () => {
     x.clearRect(0, 0, cv.width, cv.height);
     x.fillStyle = document.body.classList.contains('dark') ? 'rgba(255,255,255,.55)' : 'rgba(150,170,200,.45)';
