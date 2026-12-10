@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--ink:#3b1b50;--yel:#f7c33f;--red:#e24b3c;--lav:#8b6cc4;--cream:#fff4dc;--glass:#cfcfd6}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;font-family:"Inter Display","Inter",sans-serif;background:#000}
+.frame{position:relative;width:1080px;height:1920px;overflow:hidden;
+  background:radial-gradient(circle,rgba(59,27,80,.18) 3px,transparent 3.5px) 0 0/30px 30px,
+  repeating-conic-gradient(from 0deg at 50% 50%,#ffd768 0 7deg,#f7c33f 7deg 14deg);}
+.frame.lav{background:radial-gradient(circle,rgba(255,255,255,.18) 3px,transparent 3.5px) 0 0/30px 30px,
+  repeating-conic-gradient(from 0deg at 50% 50%,#9a7dd1 0 7deg,#8b6cc4 7deg 14deg);}
+.frame.ink{background:radial-gradient(circle,rgba(255,255,255,.08) 3px,transparent 3.5px) 0 0/30px 30px,
+  repeating-conic-gradient(from 0deg at 50% 46%,#45235d 0 7deg,#3b1b50 7deg 14deg);}
+.num{position:absolute;top:40px;right:50px;font:800 30px "JetBrains Mono",monospace;color:var(--ink);opacity:.55;z-index:6}
+.ink .num,.lav .num{color:#fff}
+.box{position:absolute;left:60px;right:60px;background:var(--cream);border:9px solid var(--ink);border-radius:40px;
+  padding:40px 50px;box-shadow:14px 14px 0 var(--ink);z-index:4}
+.box small{display:block;font-weight:800;font-size:36px;color:var(--lav);margin-bottom:10px;letter-spacing:1px}
+.box p{font-weight:900;font-size:84px;line-height:1.02;color:var(--ink);letter-spacing:-2px}
+.box p em{font-style:normal;background:var(--red);color:#fff;padding:0 16px;border-radius:12px;display:inline-block;transform:rotate(2deg)}
+.box p i{font-style:normal;background:var(--yel);padding:0 16px;border-radius:12px;display:inline-block;transform:rotate(-2deg)}
+.badge{position:absolute;border-radius:50%;background:var(--cream);border:9px solid var(--ink);box-shadow:14px 14px 0 var(--ink);
+  z-index:3;display:flex;align-items:center;justify-content:center}
+.badge img{width:93%}
+.pow{position:absolute;z-index:5;font-weight:900;color:#fff;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill;white-space:nowrap}
+.chip{position:absolute;z-index:5;background:var(--ink);color:#fff;font-weight:900;border-radius:60px;border:6px solid #fff}
+.footer{position:absolute;bottom:0;left:0;right:0;height:210px;background:var(--ink);display:flex;align-items:center;
+  justify-content:space-between;padding:0 60px;z-index:4}
+.footer .t{color:#fff;font-weight:800;font-size:46px;line-height:1.15}
+.footer .t span{color:var(--yel)}
+.footer .cta{background:var(--red);color:#fff;font-weight:900;font-size:42px;padding:22px 34px;border-radius:40px;border:5px solid #fff}
+.speed{position:absolute;z-index:2}
+</style></head><body>
+
+<!-- ===== CUADRO 2: entra la mascota ===== -->
+<div class="frame lav" id="c2">
+  <div class="num">2/5</div>
+  <svg class="speed" style="left:0;top:820px" width="420" height="500" viewBox="0 0 420 500">
+    <g stroke="#3b1b50" stroke-width="16" stroke-linecap="round">
+      <path d="M40 80 H300"/><path d="M0 200 H340"/><path d="M60 320 H320"/><path d="M20 440 H260"/>
+    </g>
+  </svg>
+  <div class="badge" style="top:620px;left:250px;width:760px;height:760px;transform:rotate(4deg)"><img src="logo-techpoint.png"></div>
+  <div class="box" style="top:140px;transform:rotate(-2deg)">
+    <small>TECHPOINT ENTRA EN ESCENA:</small>
+    <p>“Tranqui… <i>yo me</i> encargo.”</p>
+  </div>
+  <div class="pow" style="top:1440px;left:70px;font-size:110px;transform:rotate(-7deg);color:var(--yel)">¡LLEGÓ AYUDA!</div>
+  <div class="footer"><div class="t">Servicio técnico<br><span>de celulares</span></div><div class="cta">Escribinos ›</div></div>
+</div>
+
+<!-- ===== CUADRO 3: reparando ===== -->
+<div class="frame" id="c3">
+  <div class="num">3/5</div>
+  <div class="box" style="top:110px;transform:rotate(1.5deg)">
+    <small>MANOS A LA OBRA:</small>
+    <p>Cambio de <em>pantalla</em> en marcha</p>
+  </div>
+  <svg style="position:absolute;top:530px;left:120px;z-index:2" width="840" height="1000" viewBox="0 0 840 1000">
+    <ellipse cx="420" cy="940" rx="300" ry="34" fill="#3b1b50" opacity=".3"/>
+    <!-- cuerpo del celular abierto -->
+    <g transform="rotate(-4 420 520)">
+      <rect x="230" y="160" width="380" height="720" rx="64" fill="#3b1b50"/>
+      <rect x="248" y="178" width="344" height="684" rx="50" fill="#8b6cc4"/>
+      <rect x="266" y="196" width="308" height="648" rx="38" fill="#4a2a63"/>
+      <!-- placa y batería -->
+      <rect x="296" y="230" width="248" height="200" rx="16" fill="#2f8f5b" stroke="#3b1b50" stroke-width="6"/>
+      <g fill="#f7c33f" stroke="#3b1b50" stroke-width="4"><rect x="320" y="256" width="70" height="50" rx="6"/><rect x="410" y="256" width="40" height="40" rx="6"/><rect x="470" y="256" width="50" height="70" rx="6"/><rect x="320" y="330" width="120" height="70" rx="8" fill="#cfcfd6"/></g>
+      <rect x="296" y="460" width="248" height="350" rx="20" fill="#cfcfd6" stroke="#3b1b50" stroke-width="6"/>
+      <text x="420" y="740" text-anchor="middle" font-family="Inter Display" font-weight="900" font-size="46" fill="#3b1b50">BATERÍA</text>
+      <path d="M408 560 l-26 50 h30 l-14 46 46 -64 h-30 l16 -32z" fill="#f7c33f" stroke="#3b1b50" stroke-width="5"/>
+    </g>
+    <!-- pantalla nueva levantándose -->
+    <g transform="translate(-60 0) rotate(18 660 300)">
+      <rect x="520" y="40" width="300" height="560" rx="46" fill="#3b1b50"/>
+      <rect x="536" y="56" width="268" height="528" rx="34" fill="#7fc8ff"/>
+      <path d="M556 80 L660 80 L570 300 Z" fill="#fff" opacity=".6"/>
+      <text x="670" y="350" text-anchor="middle" font-family="Inter Display" font-weight="900" font-size="44" fill="#3b1b50">NUEVA</text>
+    </g>
+    <!-- destellos -->
+    <g fill="#fff" stroke="#3b1b50" stroke-width="5">
+      <path d="M100 300 l14 34 36 6 -30 22 8 36 -28 -20 -28 20 8 -36 -30 -22 36 -6z"/>
+      <path d="M760 720 l10 24 26 4 -21 16 6 26 -21 -14 -21 14 6 -26 -21 -16 26 -4z"/>
+    </g>
+  </svg>
+  <div class="badge" style="top:1180px;left:40px;width:360px;height:360px;transform:rotate(-6deg)"><img src="logo-techpoint.png"></div>
+  <!-- barra de progreso -->
+  <div style="position:absolute;bottom:260px;left:440px;right:60px;z-index:5">
+    <div style="font-weight:900;font-size:44px;color:var(--ink);margin-bottom:14px">Reparando… 78%</div>
+    <div style="height:56px;border:8px solid var(--ink);border-radius:40px;background:var(--cream);overflow:hidden;box-shadow:8px 8px 0 var(--ink)">
+      <div style="width:78%;height:100%;background:repeating-linear-gradient(-45deg,var(--red) 0 22px,#f06a5c 22px 44px)"></div>
+    </div>
+  </div>
+  <div class="chip" style="top:1270px;right:60px;font-size:46px;padding:16px 34px;transform:rotate(5deg)">⏱ 45 min</div>
+  <div class="footer"><div class="t">Repuestos de calidad<br><span>y garantía</span></div><div class="cta">Escribinos ›</div></div>
+</div>
+
+<!-- ===== CUADRO 4: antes / después ===== -->
+<div class="frame lav" id="c4">
+  <div class="num">4/5</div>
+  <div class="box" style="top:110px;transform:rotate(-1.5deg)">
+    <small>RESULTADO:</small>
+    <p>¡Quedó <i>como nuevo!</i></p>
+  </div>
+  <svg style="position:absolute;top:500px;left:0;z-index:2" width="1080" height="1060" viewBox="0 0 1080 1060">
+    <!-- ANTES -->
+    <g transform="rotate(-8 260 560)">
+      <rect x="110" y="300" width="300" height="570" rx="52" fill="#3b1b50"/>
+      <rect x="124" y="314" width="272" height="542" rx="40" fill="#8b6cc4"/>
+      <rect x="138" y="328" width="244" height="514" rx="30" fill="#cfcfd6"/>
+      <g stroke="#3b1b50" stroke-width="6" fill="none" stroke-linecap="round">
+        <path d="M260 460 L190 360"/><path d="M260 460 L350 380"/><path d="M260 460 L360 540"/><path d="M260 460 L300 640 L250 820"/><path d="M260 460 L160 580"/>
+      </g>
+      <path d="M195 700 l30 26 M225 700 l-30 26 M295 700 l30 26 M325 700 l-30 26" stroke="#3b1b50" stroke-width="8" stroke-linecap="round"/>
+      <path d="M215 790 q45 -30 90 0" stroke="#3b1b50" stroke-width="9" fill="none" stroke-linecap="round"/>
+    </g>
+    <!-- flecha -->
+    <path d="M430 560 q80 -60 160 0" stroke="#fff" stroke-width="22" fill="none" stroke-linecap="round"/>
+    <path d="M430 560 q80 -60 160 0" stroke="#3b1b50" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="1 0"/>
+    <path d="M565 520 l45 45 -60 20z" fill="#fff" stroke="#3b1b50" stroke-width="7" stroke-linejoin="round"/>
+    <!-- DESPUÉS -->
+    <g transform="rotate(7 810 520)">
+      <rect x="620" y="180" width="380" height="720" rx="64" fill="#3b1b50"/>
+      <rect x="638" y="198" width="344" height="684" rx="50" fill="#8b6cc4"/>
+      <rect x="656" y="216" width="308" height="648" rx="38" fill="#7fc8ff"/>
+      <path d="M676 240 L800 240 L690 480 Z" fill="#fff" opacity=".6"/>
+      <rect x="762" y="232" width="96" height="24" rx="12" fill="#3b1b50"/>
+      <g stroke="#3b1b50" stroke-width="8"><ellipse cx="750" cy="600" rx="40" ry="48" fill="#fff"/><ellipse cx="870" cy="600" rx="40" ry="48" fill="#fff"/></g>
+      <circle cx="758" cy="612" r="20" fill="#3b1b50"/><circle cx="878" cy="612" r="20" fill="#3b1b50"/>
+      <circle cx="766" cy="602" r="7" fill="#fff"/><circle cx="886" cy="602" r="7" fill="#fff"/>
+      <path d="M740 700 q70 70 140 0 z" fill="#e24b3c" stroke="#3b1b50" stroke-width="8" stroke-linejoin="round"/>
+      <circle cx="710" cy="680" r="18" fill="#f6a0b0" opacity=".8"/><circle cx="910" cy="680" r="18" fill="#f6a0b0" opacity=".8"/>
+    </g>
+    <g fill="#f7c33f" stroke="#3b1b50" stroke-width="6">
+      <path d="M600 140 l16 38 40 6 -32 24 10 40 -34 -22 -34 22 10 -40 -32 -24 40 -6z"/>
+      <path d="M1010 900 l12 28 30 4 -24 18 8 30 -26 -16 -26 16 8 -30 -24 -18 30 -4z"/>
+      <path d="M560 860 l10 22 24 4 -19 14 6 24 -21 -13 -21 13 6 -24 -19 -14 24 -4z"/>
+    </g>
+  </svg>
+  <div class="chip" style="top:1430px;left:110px;font-size:46px;padding:12px 34px;background:var(--red);transform:rotate(-6deg)">ANTES</div>
+  <div class="chip" style="top:1480px;right:80px;font-size:46px;padding:12px 34px;background:#2f8f5b;transform:rotate(5deg)">DESPUÉS</div>
+  <div class="footer"><div class="t">Cambio de pantalla<br><span>en el día</span></div><div class="cta">Escribinos ›</div></div>
+</div>
+
+<!-- ===== CUADRO 5: cierre ===== -->
+<div class="frame ink" id="c5">
+  <div class="num">5/5</div>
+  <div class="pow" style="top:130px;left:0;right:0;text-align:center;font-size:96px;color:var(--yel);-webkit-text-stroke:0;line-height:1.05">¿Se te cayó<br><span style="color:#fff">(más de una vez)?</span></div>
+  <div class="badge" style="top:470px;left:120px;width:840px;height:840px;transform:rotate(-3deg);box-shadow:16px 16px 0 #000"><img src="logo-techpoint.png"></div>
+  <div style="position:absolute;top:1390px;left:60px;right:60px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap;z-index:5">
+    <div class="chip" style="position:static;font-size:40px;padding:14px 30px;background:var(--lav)">Pantallas</div>
+    <div class="chip" style="position:static;font-size:40px;padding:14px 30px;background:var(--red)">Baterías</div>
+    <div class="chip" style="position:static;font-size:40px;padding:14px 30px;background:#2f8f5b">Repuestos</div>
+    <div class="chip" style="position:static;font-size:40px;padding:14px 30px;background:var(--yel);color:var(--ink)">Venta de celulares</div>
+  </div>
+  <div class="footer" style="background:var(--yel)">
+    <div class="t" style="color:var(--ink)">Escribinos por DM<br><span style="color:var(--red)">y te pasamos precio</span></div>
+    <div class="cta">Consultar ›</div>
+  </div>
+</div>
+</body></html>
