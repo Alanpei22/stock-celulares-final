@@ -12,18 +12,19 @@
 //  · Nieve suave cayendo, chiquita y transparente: no tapa los números ni
 //    se puede tocar (pointer-events:none), y con "reducir movimiento" del
 //    sistema queda quieta.
-//  Se prende SOLO del 1/12 al 6/1 (Reyes) y se apaga solo después. Se puede
+//  Se prende SOLO del 1/12 al 26/12 y se apaga solo el 27 (Alan, 10/12:
+//  "después del 26 de diciembre dejamos todo como antes"). Se puede
 //  apagar o prender a mano en esta compu desde ⋮ → 🎄 Modo navideño.
 //  Es solo de pantalla: no toca nada de la caja ni lee Firestore.
 'use strict';
 
 const NAV_KEY = 'cajaNavidad';     // 'si' | 'no' | (nada = según la fecha)
 
-// ¿Es temporada? Del 1 de diciembre al 6 de enero, en hora argentina
+// ¿Es temporada? Del 1 al 26 de diciembre, en hora argentina
 function navTemporada(ms) {
   const d = new Date((ms || Date.now()) - 3 * 3600e3);
   const mes = d.getUTCMonth(), dia = d.getUTCDate();
-  return mes === 11 || (mes === 0 && dia <= 6);
+  return mes === 11 && dia <= 26;
 }
 function navPrendido(ms) {
   let pref = null;
@@ -61,8 +62,12 @@ function _navCss() {
   @media (min-width:1040px){body.has-sidebar #nav-nieve{left:220px;width:calc(100% - 220px)}}
   /* 🌲 El arbolito: abajo del menú de la izquierda (margin-top:auto lo empuja
      al fondo; si el menú es largo, queda después y se ve bajando) */
-  .nav-arbol{margin-top:auto;padding:16px 8px 6px;pointer-events:none;text-align:center}
-  .nav-arbol svg{width:100%;max-width:196px;height:auto;display:block;margin:0 auto;overflow:visible}
+  /* Ocupa todo el lugar libre debajo del menú (y todo su ancho): en una
+     pantalla alta se ve grande; en una más baja se achica para entrar entero
+     en vez de quedar cortado abajo. */
+  .nav-arbol{margin:0 -10px;padding:14px 0 4px;pointer-events:none;text-align:center;
+    flex:1 1 0;min-height:200px;display:flex;flex-direction:column;justify-content:flex-end}
+  .nav-arbol svg{flex:1 1 auto;min-height:0;width:100%;height:100%;max-height:430px;display:block;overflow:visible}
   .nav-estrella{filter:drop-shadow(0 0 6px #f9ca24);animation:navEstrella 3s ease-in-out infinite}
   @keyframes navEstrella{0%,100%{opacity:1}50%{opacity:.7}}
   .nav-bola{animation:navBola 2.2s ease-in-out infinite;transform-origin:center}
@@ -227,9 +232,10 @@ function _navNieve() {
 // aparato): si se suma alguien, a la vuelta del segundo aparece su pelota.
 // Entra hasta 12; si no hay nombres cargados, el árbol va con pelotas solas.
 const NAV_ARBOL_MAX = 12;
-// Dónde va cada pelota (x, y) en el dibujo de 200×270, de arriba hacia abajo
-const _NAV_HUECOS = [[100, 74], [78, 112], [124, 106], [58, 152], [102, 146], [146, 150],
-  [40, 196], [82, 190], [124, 194], [164, 190], [64, 230], [140, 232]];
+// Dónde va cada pelota (x, y) en el dibujo de 220×380, de arriba hacia abajo.
+// Alan (10/12): "hacelo más alto y ancho": ocupa todo el ancho del menú.
+const _NAV_HUECOS = [[110, 92], [84, 140], [138, 134], [62, 196], [112, 188], [162, 194],
+  [40, 258], [88, 250], [136, 254], [182, 250], [70, 306], [152, 308]];
 const _NAV_PELOTAS = [['#c0392b', '#fff'], ['#f1c40f', '#3a2a00'], ['#2e86de', '#fff'], ['#8e44ad', '#fff'], ['#dfe6e9', '#2d3436'], ['#e67e22', '#fff']];
 function navNombresEquipo() {
   let lista = [];
@@ -251,21 +257,21 @@ function navArbolSvg(nombres) {
     const [fondo, letra] = _NAV_PELOTAS[i % _NAV_PELOTAS.length];
     const nom = n ? String(nombres[i]).split(' ')[0] : '';
     const corto = nom.length > 8 ? nom.slice(0, 7) + '…' : nom;
-    const fs = corto.length > 6 ? 7.4 : corto.length > 4 ? 8.6 : 10;
+    const fs = corto.length > 6 ? 8.2 : corto.length > 4 ? 9.6 : 11;
     return `<g class="nav-bola" style="animation-delay:${(i * 0.37) % 2.2}s">
-      <rect x="${x - 3}" y="${y - 20}" width="6" height="4" rx="1" fill="#b2bec3"/>
-      <circle cx="${x}" cy="${y}" r="17" fill="${fondo}" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
-      <ellipse cx="${x - 6}" cy="${y - 8}" rx="3.6" ry="2.2" fill="#fff" opacity=".5"/>
+      <rect x="${x - 3}" y="${y - 22}" width="6" height="4" rx="1" fill="#b2bec3"/>
+      <circle cx="${x}" cy="${y}" r="19" fill="${fondo}" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
+      <ellipse cx="${x - 7}" cy="${y - 9}" rx="4" ry="2.4" fill="#fff" opacity=".5"/>
       ${corto ? `<text x="${x}" y="${y + 2.6}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${letra}" font-family="system-ui,Segoe UI,Arial">${esc(corto)}</text>` : ''}
     </g>`;
   }).join('');
-  return `<svg viewBox="0 0 200 290" aria-label="Árbol de Navidad del equipo">
-    <polygon class="nav-estrella" points="100,8 106,24 123,24 109,34 114,51 100,41 86,51 91,34 77,24 94,24" fill="#f9ca24" stroke="#b7950b" stroke-width="1.5"/>
-    <path d="M100 44 L148 112 L124 112 L168 172 L140 172 L190 246 L10 246 L60 172 L32 172 L76 112 L52 112 Z" fill="#1e8449" stroke="#145a32" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M100 44 L148 112 L124 112 L168 172 L140 172 L190 246 L100 246 Z" fill="#196f3d" opacity=".55"/>
-    <path d="M62 120 Q100 136 140 118 M44 180 Q100 200 156 178 M26 236 Q100 258 174 234" fill="none" stroke="#f9ca24" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>
-    <rect x="86" y="246" width="28" height="30" rx="3" fill="#7b4a2a"/>
-    <rect x="70" y="270" width="60" height="14" rx="4" fill="#c0392b"/>
+  return `<svg viewBox="0 0 220 384" aria-label="Árbol de Navidad del equipo">
+    <polygon class="nav-estrella" points="110,6 118,26 140,26 122,39 129,61 110,48 91,61 98,39 80,26 102,26" fill="#f9ca24" stroke="#b7950b" stroke-width="1.5"/>
+    <path d="M110 52 L166 140 L138 140 L190 222 L158 222 L216 324 L4 324 L62 222 L30 222 L82 140 L54 140 Z" fill="#1e8449" stroke="#145a32" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M110 52 L166 140 L138 140 L190 222 L158 222 L216 324 L110 324 Z" fill="#196f3d" opacity=".55"/>
+    <path d="M66 150 Q110 170 156 148 M42 232 Q110 258 180 230 M20 312 Q110 340 200 310" fill="none" stroke="#f9ca24" stroke-width="2.2" stroke-dasharray="1 6" stroke-linecap="round"/>
+    <rect x="94" y="324" width="32" height="36" rx="3" fill="#7b4a2a"/>
+    <rect x="74" y="354" width="72" height="18" rx="5" fill="#c0392b"/>
     ${pelotas}
   </svg>`;
 }
@@ -303,7 +309,7 @@ function navAplicar() {
 
 // ⋮ → 🎄 Modo navideño (en esta compu)
 function navToggle() {
-  if (!navTemporada()) { if (typeof toast === 'function') toast('🎄 El modo navideño va del 1/12 al 6/1', 'info'); return; }
+  if (!navTemporada()) { if (typeof toast === 'function') toast('🎄 El modo navideño va del 1/12 al 26/12', 'info'); return; }
   try { localStorage.setItem(NAV_KEY, navPrendido() ? 'no' : 'si'); } catch (e) {}
   navAplicar();
   if (typeof toast === 'function') toast(navPrendido() ? '🎄 ¡Modo navideño prendido!' : 'Modo navideño apagado', 'success');

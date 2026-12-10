@@ -1,5 +1,5 @@
 // 🎄 Modo navideño de la caja. Alan (10/12): "¿le podemos dar un aspecto
-// navideño a la caja?". Lucecitas, gorrito y nieve, solo del 1/12 al 6/1.
+// navideño a la caja?". Lucecitas, gorrito y nieve, solo del 1/12 al 26/12.
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const DIR = path.join(__dirname, '..') + '/';
 let fails = 0;
@@ -14,8 +14,9 @@ const run = c => vm.runInContext(c, ctx);
 const ar = s => Date.parse(s + '-03:00');
 
 console.log('\n1) Cuándo');
-ok(run(`navTemporada(${ar('2026-12-01T00:30:00')})`) && run(`navTemporada(${ar('2026-12-25T12:00:00')})`), 'todo diciembre');
-ok(run(`navTemporada(${ar('2027-01-06T22:00:00')})`) && !run(`navTemporada(${ar('2027-01-07T00:10:00')})`), 'hasta Reyes (6/1) y el 7 ya no');
+ok(run(`navTemporada(${ar('2026-12-01T00:30:00')})`) && run(`navTemporada(${ar('2026-12-25T12:00:00')})`), 'desde el 1/12, Navidad incluida');
+ok(run(`navTemporada(${ar('2026-12-26T22:00:00')})`) && !run(`navTemporada(${ar('2026-12-27T00:10:00')})`), 'hasta el 26/12 y el 27 ya no ("después del 26 dejamos todo como antes")');
+ok(!run(`navTemporada(${ar('2027-01-03T12:00:00')})`), 'en enero tampoco');
 ok(!run(`navTemporada(${ar('2026-11-30T23:50:00')})`), 'en noviembre no (en hora argentina)');
 
 console.log('\n2) Prendido / apagado');
@@ -63,7 +64,7 @@ ctx.__m = Array.from({ length: 20 }, (_, i) => 'N' + i);
 LS.cvAjustesVenta = JSON.stringify({ nombres: ctx.__m });
 ok(run('navNombresEquipo()').length === 12, 'entran hasta 12');
 ok(!/<script/i.test(run("navArbolSvg(['<script>x</script>'])")), 'los nombres van escapados');
-ok(/\.nav-arbol\{margin-top:auto/.test(src) && /getElementById\('app-sidebar'\)/.test(src), 'va abajo del menú de la izquierda (en la compu)');
+ok(/\.nav-arbol\{margin:0 -10px;[^}]*flex:1 1 0/.test(src) && /getElementById\('app-sidebar'\)/.test(src), 'va abajo del menú de la izquierda (en la compu)');
 ok(/body\.navidad\.has-sidebar \.gsearch-fab\{left:240px\}/.test(src) && /body\.navidad\.has-sidebar #app-sidebar\{padding-top:40px\}/.test(src), 'la lupa no lo tapa y la guirnalda no tapa "TechPoint"');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
