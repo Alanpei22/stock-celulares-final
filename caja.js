@@ -1178,7 +1178,7 @@ function toggleCajaMenu() {
       { icon: '🙈', label: 'Modo mostrador (esta compu)',
         sub: (typeof tpMostrador === 'function' && tpMostrador()) ? '✅ Prendido: sin PIN no se ve la plata' : 'Que en esta compu no se vea la plata sin tu PIN',
         hide: !(typeof tpEsDueno === 'function' && tpEsDueno()), onClick: cajaMostradorToggle },
-      // 🎄 Lucecitas, gorrito y nieve (navidad-caja.js): solo en temporada.
+      // 🎄 Lucecitas, gorrito y nieve (navidad.js): solo en temporada.
       // Va acá, con lo otro "de esta compu": arriba el menú no pasa de diez.
       { icon: '🎄', label: 'Modo navideño (esta compu)', sub: (typeof navPrendido === 'function' && navPrendido()) ? '✅ Prendido · tocá para apagarlo' : 'Lucecitas, gorrito y nieve',
         hide: !(typeof navTemporada === 'function' && navTemporada()), onClick: () => (typeof navToggle === 'function') && navToggle() },

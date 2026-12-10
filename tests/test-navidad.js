@@ -9,7 +9,7 @@ const LS = {};
 const ctx = { console, Math, Date, JSON, Number, String,
   localStorage: { getItem: k => (k in LS ? LS[k] : null), setItem: (k, v) => { LS[k] = String(v); } } };
 vm.createContext(ctx);
-vm.runInContext(leer('navidad-caja.js'), ctx, { filename: 'navidad-caja.js' });
+vm.runInContext(leer('navidad.js'), ctx, { filename: 'navidad.js' });
 const run = c => vm.runInContext(c, ctx);
 const ar = s => Date.parse(s + '-03:00');
 
@@ -24,11 +24,11 @@ LS.cajaNavidad = 'no'; ok(!run(`navPrendido(${ar('2026-12-10T12:00:00')})`), 'si
 LS.cajaNavidad = 'si'; ok(!run(`navPrendido(${ar('2027-02-10T12:00:00')})`), 'fuera de temporada no se prende aunque lo hayas dejado prendido');
 
 console.log('\n3) Que no moleste');
-const src = leer('navidad-caja.js');
+const src = leer('navidad.js');
 ok(/#nav-nieve\{position:fixed;inset:0;[^}]*pointer-events:none/.test(src) && /\.nav-luces\{[^}]*pointer-events:none/.test(src), 'la nieve y las luces no se pueden tocar (no tapan botones)');
 ok(/prefers-reduced-motion/.test(src) && /visibilitychange/.test(src), 'quieta si el sistema pide menos movimiento, y frena con la pestaña oculta');
 ok(!/db\.collection\(/.test(src), 'no lee ni escribe nada en Firebase');
-ok(/<script src="navidad-caja\.js"><\/script>/.test(leer('caja.html')) && /label: 'Modo navideño \(esta compu\)'/.test(leer('caja.js')), 'cargado en la caja y con su botón en ⋮');
+ok(/<script src="navidad\.js"><\/script>/.test(leer('caja.html')) && /label: 'Modo navideño \(esta compu\)'/.test(leer('caja.js')), 'cargado en la caja y con su botón en ⋮');
 
 console.log('\n4) Las luces, al azar (Alan, 10/12)');
 ok(/function _navTitilar\(\)/.test(src) && /Math\.random\(\) \* focos\.length/.test(src) && /150 \+ Math\.random\(\) \* 300/.test(src), 'cada tanto se da vuelta un foco elegido al azar, a ritmo desparejo');
@@ -43,6 +43,12 @@ ok(/width="1480" height="34" viewBox="0 0 1480 34"/.test(svg) && !/preserveAspec
 ok((svg.match(/class="nav-foco"/g) || []).length === 32 && (run('navLucesSvg(390)').match(/class="nav-foco"/g) || []).length === 8, 'un foco cada ~46px (32 en la compu, 8 en el celu)');
 ok(/addEventListener\('resize'/.test(src) && /Number\(d\.dataset\.ancho\) === ancho/.test(src), 'al cambiar el tamaño de la ventana se vuelven a dibujar');
 ok(/body\.has-sidebar #nav-nieve\{left:220px/.test(src), 'la nieve no cae sobre el menú de la izquierda');
+
+console.log('\n6) En toda la app (Alan, 10/12: "se ven solo en la caja diaria")');
+ok(/<script defer src="navidad\.js"><\/script>/.test(leer('index.html')), 'también en la página principal (Stock, Reparaciones, Inicio…)');
+ok(/function _navHeaders\(\)/.test(src) && !/#caja-tab > header/.test(src), 'va en todos los encabezados, no solo en el de la Caja Diaria');
+ok(/\\p\{Extended_Pictographic\}/.test(src) && /dataset\.emoji/.test(src), 'el gorrito va sobre el emoji de cada título (y al apagarlo vuelve el emoji)');
+ok(/_navVigia = setInterval/.test(src) && /if \(!ancho\) return;/.test(src), 'al cambiar de pestaña se dibujan las luces del encabezado nuevo');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

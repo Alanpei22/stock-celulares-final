@@ -1,7 +1,11 @@
 // ══════════════════════════════════════════════════════════════
-//  🎄 MODO NAVIDEÑO DE LA CAJA
+//  🎄 MODO NAVIDEÑO (toda la app)
 // ══════════════════════════════════════════════════════════════
-//  Alan (10/12): "¿le podemos dar un aspecto navideño a la caja?".
+//  Alan (10/12): "¿le podemos dar un aspecto navideño a la caja?", y después
+//  "se ven solo en la caja diaria": ahora va en todos los encabezados de la
+//  app (Caja, Accesorios, Reparaciones, Stock, Inicio…), en caja.html y en
+//  index.html. Cada encabezado con su guirnalda y su gorrito en el emoji del
+//  título.
 //  · Lucecitas de colores colgando arriba del encabezado, que se prenden y
 //    apagan al azar, cada una por su cuenta.
 //  · Gorrito rojo sobre el 💰 de "Caja Diaria".
@@ -29,12 +33,17 @@ function navPrendido(ms) {
   return pref !== 'no';
 }
 
+// Los encabezados de la app: los que tienen la fila de arriba (.hdr-top)
+function _navHeaders() {
+  return [...document.querySelectorAll('header')].filter(h => h.querySelector('.hdr-top'));
+}
+
 function _navCss() {
   if (document.getElementById('nav-css')) return;
   const s = document.createElement('style');
   s.id = 'nav-css';
   s.textContent = `
-  body.navidad #caja-tab > header{position:relative;border-bottom:3px solid transparent;
+  body.navidad header.nav-hdr{position:relative;border-bottom:3px solid transparent;
     border-image:repeating-linear-gradient(90deg,#c0392b 0 14px,#fff 14px 20px,#1e8449 20px 34px,#fff 34px 40px) 3}
   /* Arriba de todo, en el aire libre del encabezado: abajo tapaban la barra del dólar */
   .nav-luces{position:absolute;left:0;right:0;top:calc(max(44px, env(safe-area-inset-top) + 16px) - 38px);height:34px;pointer-events:none;z-index:60;overflow:hidden}
@@ -78,16 +87,23 @@ function navLucesSvg(ancho) {
   return `<svg width="${w}" height="${_NAV_ALTO}" viewBox="0 0 ${w} ${_NAV_ALTO}" aria-hidden="true">${g}</svg>`;
 }
 function _navLuces() {
-  const hdr = document.querySelector('#caja-tab > header');
-  if (!hdr) return;
-  let d = hdr.querySelector('.nav-luces');
-  const ancho = hdr.clientWidth;
-  if (d && Number(d.dataset.ancho) === ancho) return;
-  if (!d) { d = document.createElement('div'); d.className = 'nav-luces'; hdr.appendChild(d); }
-  d.dataset.ancho = ancho;
-  d.innerHTML = navLucesSvg(ancho);
-  _navTitilar();
+  let cambio = false;
+  _navHeaders().forEach(hdr => {
+    const ancho = hdr.clientWidth;
+    if (!ancho) return;                    // pestaña escondida: se dibuja al mostrarse
+    hdr.classList.add('nav-hdr');
+    let d = hdr.querySelector(':scope > .nav-luces');
+    if (d && Number(d.dataset.ancho) === ancho) return;
+    if (!d) { d = document.createElement('div'); d.className = 'nav-luces'; hdr.appendChild(d); }
+    d.dataset.ancho = ancho;
+    d.innerHTML = navLucesSvg(ancho);
+    cambio = true;
+  });
+  if (cambio) _navTitilar();
 }
+// Al cambiar de pestaña (Caja → Accesorios…) el encabezado nuevo aparece con
+// ancho: cada segundo se mira si falta dibujar alguno. No lee nada, es barato.
+let _navVigia = 0;
 let _navResizeT = 0;
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('resize', () => {
@@ -106,7 +122,7 @@ let _navLucesTimer = 0;
 function _navTitilar() {
   clearTimeout(_navLucesTimer);
   const quieta = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const focos = [...document.querySelectorAll('#caja-tab > header .nav-foco')];
+  const focos = [...document.querySelectorAll('header .nav-luces .nav-foco')];
   if (!focos.length || quieta) return;
   // Arrancan mezclados, no todos iguales
   focos.forEach(f => f.classList.toggle('off', Math.random() < 0.4));
@@ -126,17 +142,27 @@ function _navTitilar() {
   _navLucesTimer = setTimeout(paso, 200);
 }
 
-// El gorrito va sobre el 💰 del título
-function _navGorro() {
-  const h1 = document.querySelector('#caja-tab > header h1');
-  if (!h1 || h1.querySelector('.nav-tit')) return;
-  const txt = h1.textContent;
-  const i = txt.indexOf('💰');
-  if (i < 0) return;
-  h1.innerHTML = txt.slice(0, i) + `<span class="nav-tit">💰<svg class="nav-gorro" viewBox="0 0 60 50" aria-hidden="true">
+// El gorrito va sobre el emoji del título de cada encabezado (💰, 🏷️, 🔧, 📱…)
+const _NAV_GORRO_SVG = `<svg class="nav-gorro" viewBox="0 0 60 50" aria-hidden="true">
     <path d="M6 36 C12 16 30 4 46 8 C54 10 56 20 52 28 C48 24 42 22 38 24 C42 30 44 34 44 38 Z" fill="#d63031" stroke="#2d3436" stroke-width="2.5" stroke-linejoin="round"/>
     <rect x="2" y="33" width="46" height="12" rx="6" fill="#fff" stroke="#2d3436" stroke-width="2.5"/>
-    <circle cx="53" cy="28" r="6" fill="#fff" stroke="#2d3436" stroke-width="2.5"/></svg></span>` + txt.slice(i + 2);
+    <circle cx="53" cy="28" r="6" fill="#fff" stroke="#2d3436" stroke-width="2.5"/></svg>`;
+function _navGorro() {
+  _navHeaders().forEach(hdr => {
+    const h1 = hdr.querySelector('h1');
+    if (!h1 || h1.querySelector('.nav-tit') || h1.children.length) return;   // con otras cosas adentro, no se toca
+    const txt = h1.textContent;
+    const m = txt.match(/^(\s*)(\p{Extended_Pictographic}\uFE0F?)/u);
+    if (!m) return;
+    const resto = txt.slice(m[0].length);
+    h1.textContent = '';
+    h1.append(m[1]);
+    const sp = document.createElement('span');
+    sp.className = 'nav-tit'; sp.dataset.emoji = m[2];
+    sp.innerHTML = _NAV_GORRO_SVG;
+    sp.prepend(m[2]);
+    h1.append(sp, resto);
+  });
 }
 
 // Nieve: pocos copos, chicos y transparentes. Se frena con la pestaña oculta.
@@ -178,14 +204,19 @@ function navAplicar() {
   if (typeof document === 'undefined' || !document.body) return;
   const si = navPrendido();
   document.body.classList.toggle('navidad', si);
-  if (si) { _navCss(); _navLuces(); _navGorro(); _navNieve(); return; }
+  clearInterval(_navVigia);
+  if (si) {
+    _navCss(); _navLuces(); _navGorro(); _navNieve();
+    _navVigia = setInterval(() => { if (!document.hidden) { _navLuces(); _navGorro(); } }, 1000);
+    return;
+  }
   // Apagado: se saca todo
   cancelAnimationFrame(_navRaf);
   clearTimeout(_navLucesTimer);
   document.getElementById('nav-nieve')?.remove();
-  document.querySelector('#caja-tab > header .nav-luces')?.remove();
-  const tit = document.querySelector('#caja-tab > header h1 .nav-tit');
-  if (tit) tit.replaceWith('💰');
+  document.querySelectorAll('header .nav-luces').forEach(d => d.remove());
+  document.querySelectorAll('header.nav-hdr').forEach(h => h.classList.remove('nav-hdr'));
+  document.querySelectorAll('header h1 .nav-tit').forEach(t => t.replaceWith(t.dataset.emoji || ''));
 }
 
 // ⋮ → 🎄 Modo navideño (en esta compu)
