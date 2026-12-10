@@ -733,7 +733,25 @@ function renderStats() {
 }
 
 // ── Feature 6: Comparativa vs ayer ──
-let _yesterdayNeto = null; // null = no cargado todavía
+// Alan (10/12, con una captura de las 9 de la mañana): salía "▼ 100% VS
+// AYER" en rojo con el día recién abierto. Se comparaba lo de HOY hasta
+// ahora contra AYER ENTERO, así que a la mañana siempre daba en rojo.
+// Ahora se compara contra lo que había hecho ayer HASTA LA MISMA HORA
+// ("vs ayer a esta hora"), y sin movimientos hoy no se muestra nada.
+let _yesterdayNeto = null; // null = no cargado todavía (ayer entero)
+let _yesterdayMovs = null; // [{ min, v }]: minuto del día (hora AR) y + / − del neto
+
+// Minuto del día en hora argentina (0 a 1439)
+function _minDelDiaAR(iso) {
+  const t = Date.parse(iso || '');
+  if (!t) return null;
+  const d = new Date(t - 3 * 3600e3);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+// El neto de ayer hasta el minuto `hasta` (los sin hora cuentan siempre)
+function _netoAyerHasta(movs, hasta) {
+  return (movs || []).reduce((s, m) => (m.min == null || m.min <= hasta ? s + m.v : s), 0);
+}
 
 async function _loadYesterdayStats() {
   // Solo cargar si estamos viendo HOY (no tiene sentido comparar días arbitrarios)
@@ -746,43 +764,41 @@ async function _loadYesterdayStats() {
     const snap = await db.collection('caja_movimientos').where('fecha', '==', yesterday).get();
     if (myToken !== _dateToken) return; // BUG-FIX: ignorar respuesta vieja
     let yIng = 0, yGastos = 0;
+    const lista = [];
     snap.docs.forEach(d => {
       const m = d.data();
       const monto = Number(m.monto) || 0;
-      if (m.tipo === 'ingreso') yIng += monto;
-      else if (m.categoria !== RETIRO_CAT) yGastos += monto;
+      if (m.tipo === 'ingreso') { yIng += monto; lista.push({ min: _minDelDiaAR(m.createdAt), v: monto }); }
+      else if (m.categoria !== RETIRO_CAT) { yGastos += monto; lista.push({ min: _minDelDiaAR(m.createdAt), v: -monto }); }
     });
     _yesterdayNeto = yIng - yGastos;
+    _yesterdayMovs = lista;
   } catch (e) {
     if (myToken !== _dateToken) return;
     console.error('Vs ayer:', e);
     _yesterdayNeto = null;
+    _yesterdayMovs = null;
   }
 }
 
-function _renderVsYesterday(todayNeto) {
+function _renderVsYesterday(todayNeto, ahoraMs) {
   const el = document.getElementById('stat-vs-yest');
   if (!el) return;
-  if (_yesterdayNeto === null || currentDate !== _todayAR()) {
+  const hayHoy = typeof MOVIMIENTOS !== 'undefined' && Array.isArray(MOVIMIENTOS) && MOVIMIENTOS.length > 0;
+  if (_yesterdayMovs === null || currentDate !== _todayAR() || !hayHoy) {
     el.classList.add('hidden');
     return;
   }
-  // Si ayer fue 0, no podemos calcular % — mostrar diferencia absoluta
-  if (Math.abs(_yesterdayNeto) < 1) {
-    el.classList.remove('hidden');
-    el.classList.remove('vs-up','vs-down','vs-eq');
-    el.classList.add(todayNeto > 0 ? 'vs-up' : todayNeto < 0 ? 'vs-down' : 'vs-eq');
-    el.textContent = todayNeto === 0 ? '— sin ref.' : 'vs ayer $0';
-    return;
-  }
-  const diff = todayNeto - _yesterdayNeto;
-  const pct = Math.round((diff / Math.abs(_yesterdayNeto)) * 100);
-  el.classList.remove('hidden','vs-up','vs-down','vs-eq');
-  if (pct === 0)      el.classList.add('vs-eq');
-  else if (pct > 0)   el.classList.add('vs-up');
-  else                el.classList.add('vs-down');
+  const ahora = new Date((ahoraMs || Date.now()) - 3 * 3600e3);
+  const ayer = _netoAyerHasta(_yesterdayMovs, ahora.getUTCHours() * 60 + ahora.getUTCMinutes());
+  // Ayer a esta hora todavía no había nada: no hay con qué comparar
+  if (Math.abs(ayer) < 1) { el.classList.add('hidden'); return; }
+  const pct = Math.round(((todayNeto - ayer) / Math.abs(ayer)) * 100);
+  el.classList.remove('hidden', 'vs-up', 'vs-down', 'vs-eq');
+  el.classList.add(pct === 0 ? 'vs-eq' : pct > 0 ? 'vs-up' : 'vs-down');
   const arrow = pct > 0 ? '▲' : pct < 0 ? '▼' : '=';
-  el.textContent = `${arrow} ${Math.abs(pct)}% vs ayer`;
+  el.textContent = `${arrow} ${Math.abs(pct)}% vs ayer a esta hora`;
+  el.title = `Ayer hasta esta hora: ${fmt(ayer)}`;
 }
 
 // (updateCajaResumen + toggleCajaResumen removidos — referenciaban

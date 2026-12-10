@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-vs-ayer.js':        'Caja: "vs ayer" contra ayer a la misma hora (no en rojo a la mañana) y el ＋/lupa arriba de la barra en el celu',
   'test-navidad-caja.js':   'Caja: modo navideño (lucecitas, gorrito, nieve) del 1/12 al 6/1, apagable',
   'test-wa-elegir.js':      'Reparaciones: mensajes de WhatsApp precargados con pastillitas (sin cambiar el estado)',
   'test-filtro-digital.js': 'Caja: con "💳 Digital", filtro por MercadoPago, débito, crédito o transferencia',

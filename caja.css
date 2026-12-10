@@ -367,7 +367,9 @@ body.dark .invwiz-card .fi input { background:#1c1c1e; border-color:rgba(255,255
 .caja-bottom-nav .active { color: #C8965A; font-weight: 700; }
 .caja-bottom-nav a, .caja-bottom-nav button { color: #8A8A8A; }
 
-#caja-tab { padding-bottom: 64px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+/* 150px: la barra de abajo más el ＋ y la lupa, que ahora van arriba de ella:
+   así el último movimiento se puede subir y no queda tapado */
+#caja-tab { padding-bottom: calc(150px + env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 #inv-tab { padding-bottom: 64px; }
 #inv-tab .list-wrap { padding-bottom: 0; }
 
@@ -596,6 +598,7 @@ body.dark .cqb-chevron { background: #D4A76A; color: #1a1a1a; }
 
 /* ── FAB ── */
 .fab-wrap { position: fixed; bottom: 24px; right: 20px; z-index: 900; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+
 /* Con una de estas ventanas abierta, los botones flotantes (＋, 💲, 🔍)
    tapaban "Guardar" en el celu (Alan, 07/12, cargando costos). */
 body:has(#inv-costos-modal) .fab-wrap, body:has(#inv-costos-modal) .gsearch-fab,
@@ -626,6 +629,14 @@ body:has(#cv-modal) .fab-wrap, body:has(#cv-modal) .gsearch-fab { display: none;
 }
 .gsearch-fab:active { transform:scale(.94); }
 body.dark .gsearch-fab { background:#f2f2f7; color:#0f172a; box-shadow:0 6px 22px rgba(0,0,0,.45); }
+/* En el celu la barra de abajo (Inicio / Caja / Accesorios / Reparaciones)
+   tapaba la mitad del ＋ y de la lupa (Alan, 10/12, con captura). Van arriba
+   de la barra: su alto (~64px) más el borde de abajo del iPhone. En la compu
+   grande la barra no está (dashboard.css) y vuelven a los 24px. */
+.fab-wrap, .gsearch-fab { bottom: calc(24px + 64px + env(safe-area-inset-bottom)); }
+@media (min-width: 1040px) {
+  body.has-sidebar .fab-wrap, body.has-sidebar .gsearch-fab { bottom: 24px; }
+}
 
 /* Modal de búsqueda */
 .gsearch-overlay {
