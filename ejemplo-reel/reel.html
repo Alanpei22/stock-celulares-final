@@ -1,95 +1,81 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>
+:root{--ink:#3b1b50;--yel:#f7c33f;--red:#e24b3c;--lav:#8b6cc4;--cream:#fff4dc}
 *{margin:0;padding:0;box-sizing:border-box}
-body{width:1080px;height:1920px;overflow:hidden;font-family:"Inter Display","Inter",sans-serif;background:#111}
+body{width:1080px;height:1920px;overflow:hidden;font-family:"Inter Display","Inter",sans-serif}
 .frame{position:relative;width:1080px;height:1920px;overflow:hidden;
   background:
-   radial-gradient(circle,#0f172a 3px,transparent 3.5px) 0 0/28px 28px,
-   repeating-conic-gradient(from 0deg at 50% 52%,#ffb020 0 6deg,#ff8a00 6deg 12deg);
-}
-.frame::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 52%,transparent 30%,rgba(15,23,42,.35) 100%);pointer-events:none}
-.logo{position:absolute;top:70px;left:60px;display:flex;align-items:center;gap:22px;background:#0f172a;
-  padding:18px 34px 18px 18px;border-radius:28px;border:6px solid #fff;box-shadow:10px 10px 0 #0f172a;z-index:3}
-.logo svg{width:96px;height:96px}
-.logo b{font-weight:900;font-size:64px;color:#fff;letter-spacing:-1px}
-.logo b span{color:#3b82f6}
-.bubble{position:absolute;top:250px;left:60px;right:60px;background:#fff8e1;border:8px solid #0f172a;border-radius:14px;
-  padding:40px 46px;box-shadow:14px 14px 0 #0f172a;transform:rotate(-2deg);z-index:3}
-.bubble small{display:block;font:700 30px "JetBrains Mono",monospace;color:#64748b;margin-bottom:12px}
-.bubble p{font-weight:900;font-size:84px;line-height:1.02;color:#0f172a;letter-spacing:-2px}
-.bubble p em{font-style:normal;background:#3b82f6;color:#fff;padding:0 14px;display:inline-block;transform:rotate(1.5deg)}
-.bubble::after{content:"";position:absolute;bottom:-62px;left:150px;border:30px solid transparent;border-top:36px solid #0f172a}
-.scene{position:absolute;top:640px;left:0;right:0;height:900px;z-index:2}
-.tag{position:absolute;bottom:250px;left:60px;background:#d9f99d;border:7px solid #0f172a;padding:10px 30px;
-  font-weight:900;font-size:64px;color:#0f172a;transform:skewX(-8deg);box-shadow:8px 8px 0 #0f172a;z-index:3}
-.footer{position:absolute;bottom:0;left:0;right:0;height:210px;background:#0f172a;display:flex;align-items:center;
-  justify-content:space-between;padding:0 60px;z-index:3}
+   radial-gradient(circle,rgba(59,27,80,.18) 3px,transparent 3.5px) 0 0/30px 30px,
+   repeating-conic-gradient(from 0deg at 62% 56%,#ffd768 0 7deg,#f7c33f 7deg 14deg);}
+.bubble{position:absolute;top:90px;left:60px;right:60px;background:var(--cream);border:9px solid var(--ink);border-radius:40px;
+  padding:42px 50px;box-shadow:14px 14px 0 var(--ink);transform:rotate(-2deg);z-index:4}
+.bubble small{display:block;font-weight:800;font-size:36px;color:var(--lav);margin-bottom:10px;letter-spacing:1px}
+.bubble p{font-weight:900;font-size:88px;line-height:1.02;color:var(--ink);letter-spacing:-2px}
+.bubble p em{font-style:normal;background:var(--red);color:#fff;padding:0 16px;border-radius:12px;display:inline-block;transform:rotate(2deg)}
+.bubble::after{content:"";position:absolute;bottom:-64px;left:170px;border:32px solid transparent;border-top:38px solid var(--ink)}
+.scene{position:absolute;top:520px;left:-20px;width:620px;height:1000px;z-index:2}
+.badge{position:absolute;top:690px;right:30px;width:600px;height:600px;border-radius:50%;background:var(--cream);border:9px solid var(--ink);box-shadow:14px 14px 0 var(--ink);z-index:3;display:flex;align-items:center;justify-content:center}.badge img{width:560px;margin-top:0}
+.pow{position:absolute;z-index:4;font-weight:900;color:#fff;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill}
+.tag{position:absolute;bottom:250px;left:60px;background:var(--lav);border:8px solid var(--ink);padding:10px 32px;border-radius:14px;
+  font-weight:900;font-size:62px;color:#fff;transform:rotate(-3deg);box-shadow:8px 8px 0 var(--ink);z-index:4}
+.footer{position:absolute;bottom:0;left:0;right:0;height:210px;background:var(--ink);display:flex;align-items:center;
+  justify-content:space-between;padding:0 60px;z-index:4}
 .footer .t{color:#fff;font-weight:800;font-size:46px;line-height:1.15}
-.footer .t span{color:#3b82f6}
-.footer .cta{background:#3b82f6;color:#fff;font-weight:900;font-size:42px;padding:22px 34px;border-radius:20px}
-.pow{position:absolute;z-index:3;font-weight:900;color:#fff;-webkit-text-stroke:8px #0f172a;paint-order:stroke fill;transform:rotate(-12deg)}
+.footer .t span{color:var(--yel)}
+.footer .cta{background:var(--red);color:#fff;font-weight:900;font-size:42px;padding:22px 34px;border-radius:40px;border:5px solid #fff}
 </style></head><body>
 <div class="frame">
-  <div class="logo">
-    <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#0f172a"/><rect x="160" y="80" width="192" height="352" rx="28" fill="none" stroke="#3b82f6" stroke-width="16"/><circle cx="256" cy="394" r="12" fill="#3b82f6"/><rect x="216" y="96" width="80" height="8" rx="4" fill="#3b82f6" opacity=".5"/><text x="256" y="280" text-anchor="middle" font-size="100" font-family="Arial" font-weight="bold" fill="#3b82f6">$</text></svg>
-    <b>Tech<span>Point</span></b>
-  </div>
-
   <div class="bubble">
-    <small>// cliente_en_el_mostrador</small>
+    <small>EL CLIENTE, EN EL MOSTRADOR:</small>
     <p>“Solo se me cayó <em>UNA</em> vez…”</p>
   </div>
 
-  <svg class="scene" viewBox="0 0 1080 900">
-    <!-- sombra -->
-    <ellipse cx="540" cy="840" rx="300" ry="34" fill="#0f172a" opacity=".35"/>
-    <!-- celular -->
-    <g transform="rotate(8 540 450)">
-      <rect x="330" y="60" width="420" height="760" rx="70" fill="#0f172a" stroke="#0f172a" stroke-width="10"/>
-      <rect x="352" y="82" width="376" height="716" rx="54" fill="#1e293b"/>
-      <rect x="370" y="100" width="340" height="680" rx="40" fill="#60a5fa"/>
-      <rect x="370" y="100" width="340" height="680" rx="40" fill="url(#g)"/>
-      <rect x="490" y="118" width="100" height="26" rx="13" fill="#0f172a"/>
-      <!-- grietas -->
-      <g stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M560 300 L470 180 L430 120"/><path d="M560 300 L680 200 L705 150"/>
-        <path d="M560 300 L700 360"/><path d="M560 300 L640 480 L620 600 L690 760"/>
-        <path d="M560 300 L450 420 L380 470"/><path d="M560 300 L520 520 L410 700"/>
-        <path d="M470 180 L520 165"/><path d="M640 480 L705 500"/><path d="M450 420 L470 520"/><path d="M520 520 L590 560"/>
+  <!-- celular roto -->
+  <svg class="scene" viewBox="0 0 620 1000">
+    <ellipse cx="310" cy="905" rx="220" ry="30" fill="#3b1b50" opacity=".3"/>
+    <g transform="rotate(-10 310 500)">
+      <rect x="120" y="130" width="380" height="720" rx="64" fill="#3b1b50"/>
+      <rect x="138" y="148" width="344" height="684" rx="50" fill="#8b6cc4"/>
+      <rect x="156" y="166" width="308" height="648" rx="38" fill="#cfcfd6"/>
+      <path d="M180 200 L300 200 L200 420 Z" fill="#fff" opacity=".55"/>
+      <rect x="262" y="186" width="96" height="24" rx="12" fill="#3b1b50"/>
+      <g stroke="#3b1b50" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M330 360 L250 240 L215 175"/><path d="M330 360 L430 260 L450 200"/>
+        <path d="M330 360 L460 430"/><path d="M330 360 L400 540 L380 660 L440 800"/>
+        <path d="M330 360 L230 480 L165 520"/><path d="M330 360 L300 580 L200 760"/>
+        <path d="M250 240 L300 225"/><path d="M400 540 L460 560"/><path d="M230 480 L250 570"/>
       </g>
-      <g stroke="#0f172a" stroke-width="3" fill="none" opacity=".5">
-        <path d="M560 300 L470 180 L430 120"/><path d="M560 300 L640 480 L620 600 L690 760"/><path d="M560 300 L520 520 L410 700"/>
+      <!-- cara mareada -->
+      <g stroke="#3b1b50" stroke-width="8">
+        <circle cx="250" cy="640" r="42" fill="#fff"/><circle cx="380" cy="640" r="42" fill="#fff"/>
       </g>
-      <!-- cara -->
-      <g>
-        <circle cx="480" cy="600" r="46" fill="#fff" stroke="#0f172a" stroke-width="8"/>
-        <circle cx="620" cy="600" r="46" fill="#fff" stroke="#0f172a" stroke-width="8"/>
-        <path d="M455 585 l50 30 M505 585 l-50 30" stroke="#0f172a" stroke-width="10" stroke-linecap="round"/>
-        <circle cx="625" cy="608" r="18" fill="#0f172a"/>
-        <path d="M500 700 q50 -40 100 0" stroke="#0f172a" stroke-width="12" fill="none" stroke-linecap="round"/>
-        <path d="M660 650 q14 30 0 44 q-14 -14 0 -44z" fill="#bae6fd" stroke="#0f172a" stroke-width="5"/>
-      </g>
-      <!-- curita -->
-      <g transform="rotate(-30 430 260)">
-        <rect x="360" y="235" width="150" height="54" rx="27" fill="#fcd9b6" stroke="#0f172a" stroke-width="6"/>
-        <rect x="410" y="241" width="50" height="42" fill="#f5c08f"/>
-      </g>
+      <path d="M228 622 l44 36 M272 622 l-44 36" stroke="#3b1b50" stroke-width="10" stroke-linecap="round"/>
+      <path d="M360 622 l40 36 M400 622 l-40 36" stroke="#3b1b50" stroke-width="10" stroke-linecap="round"/>
+      <path d="M260 750 q55 -40 110 0" stroke="#3b1b50" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <!-- curitas -->
+      <g transform="rotate(-35 220 300)"><rect x="150" y="275" width="150" height="54" rx="27" fill="#f6c99b" stroke="#3b1b50" stroke-width="6"/><rect x="202" y="281" width="46" height="42" fill="#eab07c"/></g>
+      <g transform="rotate(25 420 470)"><rect x="360" y="445" width="130" height="48" rx="24" fill="#f6c99b" stroke="#3b1b50" stroke-width="6"/><rect x="405" y="451" width="40" height="36" fill="#eab07c"/></g>
     </g>
-    <!-- vidrios -->
-    <g fill="#e0f2fe" stroke="#0f172a" stroke-width="5">
-      <path d="M220 640 l40 -30 l20 40z"/><path d="M830 700 l30 -40 l25 30z"/><path d="M180 760 l30 10 l-20 20z"/><path d="M880 800 l40 0 l-15 25z"/>
+    <!-- estrellitas de mareo -->
+    <g fill="#e24b3c" stroke="#3b1b50" stroke-width="5">
+      <path d="M90 140 l12 26 28 3 -21 19 6 28 -25 -14 -25 14 6 -28 -21 -19 28 -3z"/>
+      <path d="M480 70 l10 21 23 3 -17 15 5 23 -21 -12 -21 12 5 -23 -17 -15 23 -3z"/>
     </g>
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93c5fd"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>
+    <g fill="#fff" stroke="#3b1b50" stroke-width="5">
+      <path d="M40 720 l40 -30 20 40z"/><path d="M540 880 l30 -40 25 30z"/><path d="M60 860 l30 10 -20 20z"/>
+    </g>
   </svg>
 
-  <div class="pow" style="top:760px;left:70px;font-size:120px">¡CRACK!</div>
-  <div class="pow" style="top:1530px;right:60px;font-size:84px;transform:rotate(-6deg)">x7 caídas</div>
+  <div class="badge"><img src="logo-techpoint.png"></div>
+
+  <div class="pow" style="top:560px;right:50px;font-size:96px;transform:rotate(8deg);color:var(--red)">¡A REPARAR!</div>
+  <div class="pow" style="top:1340px;right:60px;font-size:80px;transform:rotate(-5deg)">x7 caídas</div>
 
   <div class="tag">HUMOR</div>
 
   <div class="footer">
-    <div class="t">Cambio de pantalla<br><span>en el día</span> · TechPoint</div>
+    <div class="t">Cambio de pantalla<br><span>en el día</span></div>
     <div class="cta">Escribinos ›</div>
   </div>
 </div>
