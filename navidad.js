@@ -67,17 +67,22 @@ function _navCss() {
      en vez de quedar cortado abajo. */
   .nav-arbol{margin:0 -10px;padding:14px 0 4px;pointer-events:none;text-align:center;
     flex:1 1 0;min-height:200px;display:flex;flex-direction:column;justify-content:flex-end}
-  .nav-arbol svg{flex:1 1 auto;min-height:0;width:100%;height:100%;max-height:430px;display:block;overflow:visible}
+  .nav-arbol svg{flex:1 1 auto;min-height:0;width:100%;height:100%;max-height:560px;display:block;overflow:visible}
   .nav-estrella{filter:drop-shadow(0 0 6px #f9ca24);animation:navEstrella 3s ease-in-out infinite}
   @keyframes navEstrella{0%,100%{opacity:1}50%{opacity:.7}}
   .nav-bola{animation:navBola 2.2s ease-in-out infinite;transform-origin:center}
   @keyframes navBola{0%,100%{filter:none}50%{filter:brightness(1.25)}}
-  .nav-arbol-pie{font-family:'Kaushan Script',cursive,system-ui;color:#f9ca24;font-size:15px;margin-top:4px}
+  .nav-arbol-pie{font-family:'Kaushan Script',cursive,system-ui;color:#f9ca24;font-size:17px;margin-top:4px}
   @media (min-width:1040px){
     /* La guirnalda cruza arriba: el menú baja un poco para que no tape "TechPoint" */
     body.navidad.has-sidebar #app-sidebar{padding-top:40px}
+    /* En la temporada el menú se ensancha a 270px para que entre un árbol
+       más grande (Alan, 10/12: "más grande"); el resto se corre lo mismo */
+    body.navidad.has-sidebar:not(.sb-collapsed) #app-sidebar{width:270px}
+    body.navidad.has-sidebar:not(.sb-collapsed) #app{padding-left:270px}
+    body.navidad.has-sidebar:not(.sb-collapsed) #nav-nieve{left:270px;width:calc(100% - 270px)}
     /* La lupa de búsqueda tapaba el pie del árbol: pasa al lado del menú */
-    body.navidad.has-sidebar .gsearch-fab{left:240px}
+    body.navidad.has-sidebar .gsearch-fab{left:290px}
   }
   @media (prefers-reduced-motion: reduce){.nav-vidrio{transition:none}.nav-estrella,.nav-bola{animation:none}}
   `;
@@ -232,11 +237,22 @@ function _navNieve() {
 // aparato): si se suma alguien, a la vuelta del segundo aparece su pelota.
 // Entra hasta 12; si no hay nombres cargados, el árbol va con pelotas solas.
 const NAV_ARBOL_MAX = 12;
-// Dónde va cada pelota (x, y) en el dibujo de 220×380, de arriba hacia abajo.
-// Alan (10/12): "hacelo más alto y ancho": ocupa todo el ancho del menú.
-const _NAV_HUECOS = [[110, 92], [84, 140], [138, 134], [62, 196], [112, 188], [162, 194],
-  [40, 258], [88, 250], [136, 254], [182, 250], [70, 306], [152, 308]];
-const _NAV_PELOTAS = [['#c0392b', '#fff'], ['#f1c40f', '#3a2a00'], ['#2e86de', '#fff'], ['#8e44ad', '#fff'], ['#dfe6e9', '#2d3436'], ['#e67e22', '#fff']];
+// Dónde va cada pelota (x, y) en el dibujo de 270×470, de arriba hacia abajo.
+// Alan (10/12): "hacelo más alto y ancho" y después "más grande y mejorá
+// las letras de las pelotas, y a las pelotas dales mejor visual": el menú
+// se ensancha a 270px en la temporada, las pelotas son más grandes (r 25),
+// con brillo de vidrio y gancho dorado, y el nombre va con contorno.
+const _NAV_HUECOS = [[135, 124], [100, 200], [170, 196], [66, 262], [135, 252], [204, 262],
+  [44, 330], [104, 318], [166, 318], [226, 330], [86, 384], [184, 384]];
+// [color, claro (reflejo), oscuro (borde), letra, contorno de la letra]
+const _NAV_PELOTAS = [
+  ['#d63031', '#ff8a80', '#7f1d1d', '#fff', '#5c1010'],
+  ['#f6c90e', '#fff3b0', '#9a7400', '#3a2a00', '#fff8d6'],
+  ['#1e6fd9', '#8ec5ff', '#0b3a75', '#fff', '#0a2a55'],
+  ['#8e44ad', '#d7a6f0', '#4a1d5e', '#fff', '#3a1250'],
+  ['#c7ced3', '#ffffff', '#6b7680', '#1f2a30', '#ffffff'],
+  ['#e8711a', '#ffc28a', '#8a3d05', '#fff', '#5a2700'],
+];
 function navNombresEquipo() {
   let lista = [];
   try { if (typeof cvVendedoras === 'function') lista = cvVendedoras(); } catch (e) {}
@@ -253,25 +269,34 @@ function navArbolSvg(nombres) {
   const n = (nombres || []).length;
   // Sin nombres, igual va decorado: seis pelotas sin letras
   const cuantas = n || 6;
-  const pelotas = _NAV_HUECOS.slice(0, Math.max(cuantas, 0)).map(([x, y], i) => {
-    const [fondo, letra] = _NAV_PELOTAS[i % _NAV_PELOTAS.length];
+  // Un degradé por color: el reflejo arriba a la izquierda, el borde oscuro
+  const defs = _NAV_PELOTAS.map(([c, claro, osc], k) =>
+    `<radialGradient id="navB${k}" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${claro}"/><stop offset=".45" stop-color="${c}"/><stop offset="1" stop-color="${osc}"/></radialGradient>`).join('')
+    + `<linearGradient id="navCap" x1="0" x2="1"><stop offset="0" stop-color="#8a6d1f"/><stop offset=".5" stop-color="#f7dc6f"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient>`;
+  const pelotas = _NAV_HUECOS.slice(0, cuantas).map(([x, y], i) => {
+    const k = i % _NAV_PELOTAS.length, [, , , letra, borde] = _NAV_PELOTAS[k];
     const nom = n ? String(nombres[i]).split(' ')[0] : '';
-    const corto = nom.length > 8 ? nom.slice(0, 7) + '…' : nom;
-    const fs = corto.length > 6 ? 8.2 : corto.length > 4 ? 9.6 : 11;
+    const corto = nom.length > 9 ? nom.slice(0, 8) + '…' : nom;
+    const fs = corto.length > 7 ? 10.5 : corto.length > 5 ? 12.5 : 15;
     return `<g class="nav-bola" style="animation-delay:${(i * 0.37) % 2.2}s">
-      <rect x="${x - 3}" y="${y - 22}" width="6" height="4" rx="1" fill="#b2bec3"/>
-      <circle cx="${x}" cy="${y}" r="19" fill="${fondo}" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
-      <ellipse cx="${x - 7}" cy="${y - 9}" rx="4" ry="2.4" fill="#fff" opacity=".5"/>
-      ${corto ? `<text x="${x}" y="${y + 2.6}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${letra}" font-family="system-ui,Segoe UI,Arial">${esc(corto)}</text>` : ''}
+      <path d="M${x} ${y - 25} q0 -7 -5 -9" fill="none" stroke="#c9a227" stroke-width="1.6"/>
+      <rect x="${x - 6}" y="${y - 30}" width="12" height="7" rx="2" fill="url(#navCap)" stroke="#6b5414" stroke-width=".8"/>
+      <circle cx="${x}" cy="${y}" r="25" fill="url(#navB${k})" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
+      <path d="M${x - 24} ${y + 4} Q${x} ${y + 12} ${x + 24} ${y + 4}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2"/>
+      <ellipse cx="${x - 9}" cy="${y - 12}" rx="7" ry="4" fill="#fff" opacity=".55" transform="rotate(-25 ${x - 9} ${y - 12})"/>
+      <circle cx="${x + 10}" cy="${y - 14}" r="1.6" fill="#fff" opacity=".8"/>
+      ${corto ? `<text x="${x}" y="${y + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="900" fill="${letra}" stroke="${borde}" stroke-width="3" paint-order="stroke" stroke-linejoin="round" letter-spacing=".2" font-family="'Segoe UI',system-ui,Arial,sans-serif">${esc(corto)}</text>` : ''}
     </g>`;
   }).join('');
-  return `<svg viewBox="0 0 220 384" aria-label="Árbol de Navidad del equipo">
-    <polygon class="nav-estrella" points="110,6 118,26 140,26 122,39 129,61 110,48 91,61 98,39 80,26 102,26" fill="#f9ca24" stroke="#b7950b" stroke-width="1.5"/>
-    <path d="M110 52 L166 140 L138 140 L190 222 L158 222 L216 324 L4 324 L62 222 L30 222 L82 140 L54 140 Z" fill="#1e8449" stroke="#145a32" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M110 52 L166 140 L138 140 L190 222 L158 222 L216 324 L110 324 Z" fill="#196f3d" opacity=".55"/>
-    <path d="M66 150 Q110 170 156 148 M42 232 Q110 258 180 230 M20 312 Q110 340 200 310" fill="none" stroke="#f9ca24" stroke-width="2.2" stroke-dasharray="1 6" stroke-linecap="round"/>
-    <rect x="94" y="324" width="32" height="36" rx="3" fill="#7b4a2a"/>
-    <rect x="74" y="354" width="72" height="18" rx="5" fill="#c0392b"/>
+  return `<svg viewBox="0 0 270 470" aria-label="Árbol de Navidad del equipo">
+    <defs>${defs}</defs>
+    <polygon class="nav-estrella" points="135,4 145,30 172,30 150,46 158,73 135,57 112,73 120,46 98,30 125,30" fill="#f9ca24" stroke="#b7950b" stroke-width="1.8"/>
+    <path d="M135 62 L205 170 L172 170 L238 272 L200 272 L266 392 L4 392 L70 272 L32 272 L98 170 L65 170 Z" fill="#1e8449" stroke="#145a32" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M135 62 L205 170 L172 170 L238 272 L200 272 L266 392 L135 392 Z" fill="#196f3d" opacity=".55"/>
+    <path d="M78 178 Q135 202 192 176 M48 280 Q135 312 222 278 M18 384 Q135 420 252 382" fill="none" stroke="#f9ca24" stroke-width="2.6" stroke-dasharray="1 7" stroke-linecap="round"/>
+    <rect x="115" y="392" width="40" height="44" rx="4" fill="#7b4a2a"/>
+    <rect x="90" y="428" width="90" height="24" rx="6" fill="#c0392b"/>
+    <rect x="90" y="428" width="90" height="6" rx="3" fill="#e74c3c"/>
     ${pelotas}
   </svg>`;
 }

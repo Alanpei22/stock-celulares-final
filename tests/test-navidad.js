@@ -65,7 +65,7 @@ LS.cvAjustesVenta = JSON.stringify({ nombres: ctx.__m });
 ok(run('navNombresEquipo()').length === 12, 'entran hasta 12');
 ok(!/<script/i.test(run("navArbolSvg(['<script>x</script>'])")), 'los nombres van escapados');
 ok(/\.nav-arbol\{margin:0 -10px;[^}]*flex:1 1 0/.test(src) && /getElementById\('app-sidebar'\)/.test(src), 'va abajo del menú de la izquierda (en la compu)');
-ok(/body\.navidad\.has-sidebar \.gsearch-fab\{left:240px\}/.test(src) && /body\.navidad\.has-sidebar #app-sidebar\{padding-top:40px\}/.test(src), 'la lupa no lo tapa y la guirnalda no tapa "TechPoint"');
+ok(/body\.navidad\.has-sidebar \.gsearch-fab\{left:290px\}/.test(src) && /body\.navidad\.has-sidebar #app-sidebar\{padding-top:40px\}/.test(src), 'la lupa no lo tapa y la guirnalda no tapa "TechPoint"');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);
