@@ -55,11 +55,13 @@ ok(/_navVigia = setInterval/.test(src) && /function _navHdrs\(\)/.test(src), 'al
 console.log('\n7) El arbolito del equipo (Alan, 10/12)');
 LS.cvAjustesVenta = JSON.stringify({ nombres: ['Alan', 'nacho', 'Nacho', 'Sofía', 'Juan Pablo'] });
 const noms = run('navNombresEquipo()');
-ok(JSON.stringify(noms) === '["Alan","nacho","Sofía","Juan Pablo"]', 'los nombres de "¿Quién vendió?", sin repetidos', noms);
+ok(JSON.stringify(noms) === '["Alan","nacho","Sofía","Juan Pablo","Malena"]', 'los nombres de "¿Quién vendió?", sin repetidos, y Malena siempre', noms);
 ctx.__n = noms;
 const arbol = run('navArbolSvg(__n)');
-ok((arbol.match(/class="nav-bola"/g) || []).length === 4 && />ALAN</.test(arbol) && />SOFÍA</.test(arbol) && />JUAN</.test(arbol), 'una pelota por integrante, con su nombre de pila en MAYÚSCULAS');
+ok((arbol.match(/class="nav-bola"/g) || []).length === 5 && />MALENA</.test(arbol) && />DAKOTA</.test(arbol) && />ALAN</.test(arbol) && />SOFÍA</.test(arbol) && />JUAN</.test(arbol), 'una pelota por integrante, con su nombre de pila en MAYÚSCULAS');
 ok((run('navArbolSvg([])').match(/class="nav-bola"/g) || []).length === 6, 'sin nombres cargados, igual va decorado');
+LS.cvAjustesVenta = JSON.stringify({ nombres: ['malena', 'Nacho'] });
+ok(JSON.stringify(run('navNombresEquipo()')) === '["malena","Nacho"]', 'si Malena ya está en la lista, no sale dos veces');
 ctx.__m = Array.from({ length: 20 }, (_, i) => 'N' + i);
 LS.cvAjustesVenta = JSON.stringify({ nombres: ctx.__m });
 ok(run('navNombresEquipo()').length === 12, 'entran hasta 12');

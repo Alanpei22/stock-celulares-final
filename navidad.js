@@ -237,6 +237,10 @@ function _navNieve() {
 // aparato): si se suma alguien, a la vuelta del segundo aparece su pelota.
 // Entra hasta 12; si no hay nombres cargados, el árbol va con pelotas solas.
 const NAV_ARBOL_MAX = 12;
+// Alan (10/12): "en la estrella tiene que decir DAKOTA y agregar una pelota
+// que diga MALENA". Malena va siempre, aunque no esté en "¿Quién vendió?".
+const NAV_ESTRELLA = 'DAKOTA';
+const NAV_ARBOL_FIJOS = ['Malena'];
 // Dónde va cada pelota (x, y) en el dibujo de 270×470, de arriba hacia abajo.
 // Alan (10/12): "hacelo más alto y ancho" y después "más grande y mejorá
 // las letras de las pelotas, y a las pelotas dales mejor visual": el menú
@@ -260,7 +264,7 @@ function navNombresEquipo() {
     try { const a = JSON.parse(localStorage.getItem('cvAjustesVenta') || 'null'); lista = (a && Array.isArray(a.nombres)) ? a.nombres : []; } catch (e) {}
   }
   const vistos = new Set();
-  return lista.map(n => String(n || '').trim()).filter(n => {
+  return lista.concat(NAV_ARBOL_FIJOS).map(n => String(n || '').trim()).filter(n => {
     const k = n.toLowerCase(); if (!n || vistos.has(k)) return false; vistos.add(k); return true;
   }).slice(0, NAV_ARBOL_MAX);
 }
@@ -292,7 +296,7 @@ function navArbolSvg(nombres) {
   }).join('');
   return `<svg viewBox="0 0 270 470" aria-label="Árbol de Navidad del equipo">
     <defs>${defs}</defs>
-    <polygon class="nav-estrella" points="135,4 145,30 172,30 150,46 158,73 135,57 112,73 120,46 98,30 125,30" fill="#f9ca24" stroke="#b7950b" stroke-width="1.8"/>
+    <polygon class="nav-estrella" points="135.0,-4.0 146.8,25.8 178.7,27.8 154.0,48.2 162.0,79.2 135.0,62.0 108.0,79.2 116.0,48.2 91.3,27.8 123.2,25.8" fill="#f9ca24" stroke="#b7950b" stroke-width="1.8"/>
     <path d="M135 62 L205 170 L172 170 L238 272 L200 272 L266 392 L4 392 L70 272 L32 272 L98 170 L65 170 Z" fill="#1e8449" stroke="#145a32" stroke-width="3.5" stroke-linejoin="round"/>
     <path d="M135 62 L205 170 L172 170 L238 272 L200 272 L266 392 L135 392 Z" fill="#196f3d" opacity=".55"/>
     <path d="M78 178 Q135 202 192 176 M48 280 Q135 312 222 278 M18 384 Q135 420 252 382" fill="none" stroke="#f9ca24" stroke-width="2.6" stroke-dasharray="1 7" stroke-linecap="round"/>
@@ -300,6 +304,7 @@ function navArbolSvg(nombres) {
     <rect x="90" y="428" width="90" height="24" rx="6" fill="#c0392b"/>
     <rect x="90" y="428" width="90" height="6" rx="3" fill="#e74c3c"/>
     ${pelotas}
+    <text x="135" y="47.5" text-anchor="middle" font-size="14" font-weight="900" letter-spacing=".5" fill="#7a2e00" stroke="#fff6c8" stroke-width="3" paint-order="stroke" stroke-linejoin="round" font-family="'Segoe UI',system-ui,Arial,sans-serif">${esc(NAV_ESTRELLA)}</text>
   </svg>`;
 }
 function _navArbol() {
