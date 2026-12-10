@@ -43,10 +43,12 @@ function _navCss() {
   const s = document.createElement('style');
   s.id = 'nav-css';
   s.textContent = `
-  body.navidad header.nav-hdr{position:relative;border-bottom:3px solid transparent;
+  body.navidad header.nav-hdr{border-bottom:3px solid transparent;
     border-image:repeating-linear-gradient(90deg,#c0392b 0 14px,#fff 14px 20px,#1e8449 20px 34px,#fff 34px 40px) 3}
   /* Arriba de todo, en el aire libre del encabezado: abajo tapaban la barra del dólar */
-  .nav-luces{position:absolute;left:0;right:0;top:calc(max(44px, env(safe-area-inset-top) + 16px) - 38px);height:34px;pointer-events:none;z-index:60;overflow:hidden}
+  /* Fija arriba: z-index 95, encima del menú de la izquierda (80) y de la barra
+     de abajo (90); debajo del ＋ (900) y de las ventanas (1000+) */
+  .nav-luces{position:fixed;left:0;right:0;top:calc(max(44px, env(safe-area-inset-top) + 16px) - 38px);height:34px;pointer-events:none;z-index:95;overflow:hidden}
   .nav-luces svg{display:block}
   /* Cada foco prende y apaga por su cuenta, al azar (_navTitilar). Prendido
      brilla con un halo de su color; apagado queda el vidrio oscurecido. */
@@ -86,23 +88,25 @@ function navLucesSvg(ancho) {
   }
   return `<svg width="${w}" height="${_NAV_ALTO}" viewBox="0 0 ${w} ${_NAV_ALTO}" aria-hidden="true">${g}</svg>`;
 }
+// UNA sola guirnalda, fija arriba de todo y de punta a punta de la pantalla
+// (Alan, 10/12: "pero es corto" / "no cruza toda la pantalla"). Antes había
+// una por encabezado: en la compu arrancaba después del menú de la izquierda,
+// y el contenedor de la caja recorta lo que se sale, así que no había forma
+// de estirarla desde ahí. Fija en la pantalla cruza todo, menú incluido.
 function _navLuces() {
-  let cambio = false;
-  _navHeaders().forEach(hdr => {
-    const ancho = hdr.clientWidth;
-    if (!ancho) return;                    // pestaña escondida: se dibuja al mostrarse
-    hdr.classList.add('nav-hdr');
-    let d = hdr.querySelector(':scope > .nav-luces');
-    if (d && Number(d.dataset.ancho) === ancho) return;
-    if (!d) { d = document.createElement('div'); d.className = 'nav-luces'; hdr.appendChild(d); }
-    d.dataset.ancho = ancho;
-    d.innerHTML = navLucesSvg(ancho);
-    cambio = true;
-  });
-  if (cambio) _navTitilar();
+  const pantalla = document.documentElement.clientWidth || window.innerWidth;
+  let d = document.getElementById('nav-luces');
+  if (d && d.dataset.ancho === String(pantalla)) return;
+  if (!d) { d = document.createElement('div'); d.id = 'nav-luces'; d.className = 'nav-luces'; document.body.appendChild(d); }
+  d.dataset.ancho = String(pantalla);
+  d.innerHTML = navLucesSvg(pantalla);
+  _navTitilar();
 }
-// Al cambiar de pestaña (Caja → Accesorios…) el encabezado nuevo aparece con
-// ancho: cada segundo se mira si falta dibujar alguno. No lee nada, es barato.
+// La guarda roja, blanca y verde va abajo de cada encabezado de la app
+function _navHdrs() { _navHeaders().forEach(h => h.classList.add('nav-hdr')); }
+
+// Al cambiar de pestaña (Caja → Accesorios…) aparece otro encabezado: cada
+// segundo se mira si le falta la guarda o el gorrito. No lee nada, es barato.
 let _navVigia = 0;
 let _navResizeT = 0;
 if (typeof window !== 'undefined' && window.addEventListener) {
@@ -122,7 +126,7 @@ let _navLucesTimer = 0;
 function _navTitilar() {
   clearTimeout(_navLucesTimer);
   const quieta = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const focos = [...document.querySelectorAll('header .nav-luces .nav-foco')];
+  const focos = [...document.querySelectorAll('#nav-luces .nav-foco')];
   if (!focos.length || quieta) return;
   // Arrancan mezclados, no todos iguales
   focos.forEach(f => f.classList.toggle('off', Math.random() < 0.4));
@@ -206,15 +210,15 @@ function navAplicar() {
   document.body.classList.toggle('navidad', si);
   clearInterval(_navVigia);
   if (si) {
-    _navCss(); _navLuces(); _navGorro(); _navNieve();
-    _navVigia = setInterval(() => { if (!document.hidden) { _navLuces(); _navGorro(); } }, 1000);
+    _navCss(); _navHdrs(); _navLuces(); _navGorro(); _navNieve();
+    _navVigia = setInterval(() => { if (!document.hidden) { _navHdrs(); _navGorro(); } }, 1000);
     return;
   }
   // Apagado: se saca todo
   cancelAnimationFrame(_navRaf);
   clearTimeout(_navLucesTimer);
   document.getElementById('nav-nieve')?.remove();
-  document.querySelectorAll('header .nav-luces').forEach(d => d.remove());
+  document.getElementById('nav-luces')?.remove();
   document.querySelectorAll('header.nav-hdr').forEach(h => h.classList.remove('nav-hdr'));
   document.querySelectorAll('header h1 .nav-tit').forEach(t => t.replaceWith(t.dataset.emoji || ''));
 }

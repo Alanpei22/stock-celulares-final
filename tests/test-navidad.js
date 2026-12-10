@@ -41,14 +41,15 @@ ctx.__s = run('navLucesSvg(1480)');
 const svg = ctx.__s;
 ok(/width="1480" height="34" viewBox="0 0 1480 34"/.test(svg) && !/preserveAspectRatio="none"/.test(svg), 'se dibuja a la medida real: los focos no se estiran');
 ok((svg.match(/class="nav-foco"/g) || []).length === 32 && (run('navLucesSvg(390)').match(/class="nav-foco"/g) || []).length === 8, 'un foco cada ~46px (32 en la compu, 8 en el celu)');
-ok(/addEventListener\('resize'/.test(src) && /Number\(d\.dataset\.ancho\) === ancho/.test(src), 'al cambiar el tamaño de la ventana se vuelven a dibujar');
+ok(/addEventListener\('resize'/.test(src) && /d\.dataset\.ancho === String\(pantalla\)/.test(src), 'al cambiar el tamaño de la ventana se vuelven a dibujar');
+ok(/\.nav-luces\{position:fixed;left:0;right:0;[^}]*z-index:95/.test(src) && /navLucesSvg\(pantalla\)/.test(src), 'una guirnalda fija de punta a punta de la pantalla, por arriba del menú de la izquierda ("no cruza toda la pantalla")');
 ok(/body\.has-sidebar #nav-nieve\{left:220px/.test(src), 'la nieve no cae sobre el menú de la izquierda');
 
 console.log('\n6) En toda la app (Alan, 10/12: "se ven solo en la caja diaria")');
 ok(/<script defer src="navidad\.js"><\/script>/.test(leer('index.html')), 'también en la página principal (Stock, Reparaciones, Inicio…)');
 ok(/function _navHeaders\(\)/.test(src) && !/#caja-tab > header/.test(src), 'va en todos los encabezados, no solo en el de la Caja Diaria');
 ok(/\\p\{Extended_Pictographic\}/.test(src) && /dataset\.emoji/.test(src), 'el gorrito va sobre el emoji de cada título (y al apagarlo vuelve el emoji)');
-ok(/_navVigia = setInterval/.test(src) && /if \(!ancho\) return;/.test(src), 'al cambiar de pestaña se dibujan las luces del encabezado nuevo');
+ok(/_navVigia = setInterval/.test(src) && /function _navHdrs\(\)/.test(src), 'al cambiar de pestaña el encabezado nuevo también tiene su guarda y su gorrito');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);
