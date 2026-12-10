@@ -2,7 +2,8 @@
 //  🎄 MODO NAVIDEÑO DE LA CAJA
 // ══════════════════════════════════════════════════════════════
 //  Alan (10/12): "¿le podemos dar un aspecto navideño a la caja?".
-//  · Lucecitas de colores colgando arriba del encabezado (titilan despacio).
+//  · Lucecitas de colores colgando arriba del encabezado, que se prenden y
+//    apagan al azar, cada una por su cuenta.
 //  · Gorrito rojo sobre el 💰 de "Caja Diaria".
 //  · Nieve suave cayendo, chiquita y transparente: no tapa los números ni
 //    se puede tocar (pointer-events:none), y con "reducir movimiento" del
@@ -38,13 +39,14 @@ function _navCss() {
   /* Arriba de todo, en el aire libre del encabezado: abajo tapaban la barra del dólar */
   .nav-luces{position:absolute;left:0;right:0;top:calc(max(44px, env(safe-area-inset-top) + 16px) - 34px);height:28px;pointer-events:none;z-index:60;overflow:visible}
   .nav-luces svg{width:100%;height:28px;display:block}
-  .nav-foco{animation:navTit 2.4s ease-in-out infinite}
-  .nav-foco:nth-child(3n){animation-delay:.8s}.nav-foco:nth-child(3n+1){animation-delay:1.6s}
-  @keyframes navTit{0%,100%{opacity:1}50%{opacity:.45}}
+  /* Cada foco prende y apaga por su cuenta, al azar (_navTitilar). Prendido
+     brilla con un halo de su color; apagado queda el vidrio oscurecido. */
+  .nav-vidrio{transition:opacity .25s ease, filter .25s ease;filter:drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 7px var(--c))}
+  .nav-foco.off .nav-vidrio{opacity:.22;filter:none}
   .nav-tit{position:relative;display:inline-block}
   .nav-gorro{position:absolute;left:-7px;top:-15px;width:30px;transform:rotate(-18deg);pointer-events:none}
   #nav-nieve{position:fixed;inset:0;pointer-events:none;z-index:40}
-  @media (prefers-reduced-motion: reduce){.nav-foco{animation:none}}
+  @media (prefers-reduced-motion: reduce){.nav-vidrio{transition:none}}
   `;
   document.head.appendChild(s);
 }
@@ -58,12 +60,43 @@ function _navLuces() {
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * (600 / n), t = (x % 100) / 100, y = 4 + 12 * 4 * t * (1 - t) / 1.0;
     g += `<g class="nav-foco" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-2.5" y="-1" width="5" height="4" fill="#2c3e50"/>`
-      + `<ellipse cx="0" cy="8" rx="4" ry="6" fill="${_NAV_COLORES[i % _NAV_COLORES.length]}"/></g>`;
+      + `<ellipse class="nav-vidrio" style="--c:${_NAV_COLORES[i % _NAV_COLORES.length]}" cx="0" cy="8" rx="4" ry="6" fill="${_NAV_COLORES[i % _NAV_COLORES.length]}"/></g>`;
   }
   const d = document.createElement('div');
   d.className = 'nav-luces';
   d.innerHTML = `<svg viewBox="0 0 600 28" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`;
   hdr.appendChild(d);
+  _navTitilar();
+}
+
+// Alan (10/12): "¿le podés hacer a las luces alguna forma de que se iluminen
+// y apaguen al azar?". Cada tanto (entre 150 y 450 ms) se elige un foco al
+// azar y se da vuelta: el que estaba prendido se apaga y al revés. Nunca
+// quedan menos de un tercio prendidos, para que no se vea la guirnalda muerta.
+// Con "reducir movimiento" del sistema quedan todos prendidos y quietos; con
+// la pestaña oculta se frena (no gasta nada en segundo plano).
+let _navLucesTimer = 0;
+function _navTitilar() {
+  clearTimeout(_navLucesTimer);
+  const quieta = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const focos = [...document.querySelectorAll('#caja-tab > header .nav-foco')];
+  if (!focos.length || quieta) return;
+  // Arrancan mezclados, no todos iguales
+  focos.forEach(f => f.classList.toggle('off', Math.random() < 0.4));
+  const paso = () => {
+    if (!document.body.classList.contains('navidad') || !focos[0].isConnected) return;
+    if (!document.hidden) {
+      const f = focos[Math.floor(Math.random() * focos.length)];
+      const prendidos = focos.filter(x => !x.classList.contains('off')).length;
+      if (!f.classList.contains('off') && prendidos <= Math.ceil(focos.length / 3)) {
+        // Pocos prendidos: en vez de apagar, se prende uno apagado
+        const apagados = focos.filter(x => x.classList.contains('off'));
+        if (apagados.length) apagados[Math.floor(Math.random() * apagados.length)].classList.remove('off');
+      } else f.classList.toggle('off');
+    }
+    _navLucesTimer = setTimeout(paso, 150 + Math.random() * 300);
+  };
+  _navLucesTimer = setTimeout(paso, 200);
 }
 
 // El gorrito va sobre el 💰 del título
@@ -121,6 +154,7 @@ function navAplicar() {
   if (si) { _navCss(); _navLuces(); _navGorro(); _navNieve(); return; }
   // Apagado: se saca todo
   cancelAnimationFrame(_navRaf);
+  clearTimeout(_navLucesTimer);
   document.getElementById('nav-nieve')?.remove();
   document.querySelector('#caja-tab > header .nav-luces')?.remove();
   const tit = document.querySelector('#caja-tab > header h1 .nav-tit');

@@ -30,5 +30,11 @@ ok(/prefers-reduced-motion/.test(src) && /visibilitychange/.test(src), 'quieta s
 ok(!/db\.collection\(/.test(src), 'no lee ni escribe nada en Firebase');
 ok(/<script src="navidad-caja\.js"><\/script>/.test(leer('caja.html')) && /label: 'Modo navideño \(esta compu\)'/.test(leer('caja.js')), 'cargado en la caja y con su botón en ⋮');
 
+console.log('\n4) Las luces, al azar (Alan, 10/12)');
+ok(/function _navTitilar\(\)/.test(src) && /Math\.random\(\) \* focos\.length/.test(src) && /150 \+ Math\.random\(\) \* 300/.test(src), 'cada tanto se da vuelta un foco elegido al azar, a ritmo desparejo');
+ok(/prendidos <= Math\.ceil\(focos\.length \/ 3\)/.test(src), 'nunca queda la guirnalda casi apagada');
+ok(/\.nav-foco\.off \.nav-vidrio\{opacity:\.22;filter:none\}/.test(src) && /drop-shadow\(0 0 7px var\(--c\)\)/.test(src), 'prendido brilla con su color; apagado, el vidrio oscuro');
+ok(/clearTimeout\(_navLucesTimer\)/.test(src) && /if \(!document\.hidden\)/.test(src), 'se frena al apagar el modo y no gasta con la pestaña oculta');
+
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);
