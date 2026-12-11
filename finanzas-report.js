@@ -204,6 +204,7 @@ async function generarFinanzasPDF() {
       statusEl.textContent = '⏳ Leyendo caja dueño...';
       const snap = await db.collection('caja_dueno_movimientos').get();
       const movs = snap.docs.map(d => d.data()).filter(m => {
+        if (m.billetera === 'personal') return false;   // la billetera personal no es del negocio
         const f = String(m.fecha || (m.ts ? m.ts.slice(0,10) : '')).slice(0, 10);
         return f >= from && f <= to;
       });

@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-billetera.js':      '👛 Billetera: negocio (Caja Dueño, con lo del cierre) y personal, separados y solo del dueño',
   'test-vendidos-registro.js': '📒 Equipos vendidos: qué se vendió y a quién, buscador (IMEI, cliente), garantía y Excel',
   'test-vs-ayer.js':        'Caja: "vs ayer" contra ayer a la misma hora (no en rojo a la mañana) y el ＋/lupa arriba de la barra en el celu',
   'test-navidad.js':        'Modo navideño en toda la app (lucecitas, gorrito, nieve) del 1/12 al 6/1, apagable',

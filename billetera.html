@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Billetera">
+  <meta name="theme-color" content="#0f172a">
+  <title>Billetera — TechPoint</title>
+  <!-- 👛 La plata del dueño, aparte de la caja del local (billetera.js).
+       Se instala en el celu como app aparte: "Agregar a pantalla de inicio". -->
+  <link rel="manifest" href="manifest-billetera.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <style>
+    :root { --bg:#0f172a; --card:#111c33; --borde:rgba(255,255,255,.09); --tx:#e8edf5; --t2:#94a3b8; --ing:#22c55e; --eg:#f87171; --oro:#C8965A; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; background:var(--bg); color:var(--tx); font-family:-apple-system,'Segoe UI',system-ui,sans-serif; }
+    body { padding: max(14px, env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
+    .bil-top { display:flex; align-items:center; gap:10px; max-width:640px; margin:0 auto 10px; }
+    .bil-top h1 { font-size:1.35rem; margin:0; flex:1; }
+    .bil-top a { color:var(--t2); text-decoration:none; font-size:.85rem; border:1px solid var(--borde); padding:7px 10px; border-radius:10px; }
+    #bil-app { max-width:640px; margin:0 auto; }
+    .bil-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--card); padding:5px; border-radius:14px; }
+    .bil-tabs button { border:0; background:none; color:var(--t2); font:inherit; font-weight:800; padding:10px; border-radius:10px; cursor:pointer; }
+    .bil-tabs button.on { background:var(--oro); color:#fff; }
+    .bil-saldo { margin-top:12px; border-radius:18px; padding:16px; background:linear-gradient(135deg,#1e3a8a,#0f172a); border:1px solid var(--borde); }
+    .bil-saldo.per { background:linear-gradient(135deg,#065f46,#0f172a); }
+    .bil-saldo > span { color:#cbd5e1; font-size:.85rem; }
+    .bil-saldo > b { display:block; font-size:2.1rem; margin:4px 0 10px; letter-spacing:-.02em; }
+    .bil-cuentas { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+    .bil-cuentas div { background:rgba(255,255,255,.07); border-radius:10px; padding:7px 8px; }
+    .bil-cuentas small { display:block; color:#cbd5e1; font-size:.72rem; }
+    .bil-cuentas b { font-size:.95rem; }
+    .bil-cuentas div { cursor:pointer; }
+    .bil-ayuda { display:block; color:#94a3b8; font-size:.7rem; margin-top:6px; }
+    .bil-acc { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:12px; }
+    .bil-acc button { border:1px solid var(--borde); background:var(--card); color:var(--tx); font:inherit; font-weight:800; padding:12px; border-radius:12px; cursor:pointer; }
+    .bil-acc .ing { color:var(--ing); } .bil-acc .eg { color:var(--eg); } .bil-acc .pp { grid-column:1/-1; color:#fcd34d; }
+    .bil-card { background:var(--card); border:1px solid var(--borde); border-radius:16px; padding:14px; margin-top:12px; }
+    .bil-tit { font-weight:800; margin:16px 0 8px; }
+    .bil-card .bil-tit { margin-top:0; }
+    .bil-in { width:100%; border:1px solid var(--borde); background:#0b1324; color:var(--tx); border-radius:12px; padding:12px; font:inherit; font-size:1.05rem; margin:4px 0 8px; }
+    .bil-lbl { font-size:.8rem; color:var(--t2); font-weight:700; margin:6px 0 4px; }
+    .bil-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:4px; }
+    .bil-chip { border:1px solid var(--borde); background:none; color:var(--tx); border-radius:999px; padding:7px 11px; font:inherit; font-size:.85rem; font-weight:600; cursor:pointer; }
+    .bil-chip.on { background:var(--oro); border-color:var(--oro); color:#fff; }
+    .bil-fbtn { display:grid; grid-template-columns:1fr 2fr; gap:8px; margin-top:8px; }
+    .bil-fbtn button { border:1px solid var(--borde); background:none; color:var(--tx); font:inherit; font-weight:800; padding:12px; border-radius:12px; cursor:pointer; }
+    .bil-fbtn .ok { background:var(--oro); border-color:var(--oro); color:#fff; }
+    .bil-mes { display:flex; align-items:center; justify-content:center; gap:16px; margin-top:16px; text-transform:capitalize; }
+    .bil-mes button { border:1px solid var(--borde); background:var(--card); color:var(--tx); border-radius:10px; padding:6px 12px; cursor:pointer; }
+    .bil-res { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
+    .bil-res div { background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:9px; text-align:center; }
+    .bil-res small { display:block; color:var(--t2); font-size:.75rem; }
+    .ing { color:var(--ing); } .eg { color:var(--eg); }
+    .bil-cat { display:grid; grid-template-columns:92px 1fr auto; align-items:center; gap:8px; font-size:.85rem; margin:5px 0; }
+    .bil-cat i { display:block; height:8px; border-radius:6px; background:var(--eg); opacity:.85; }
+    .bil-mov { display:flex; justify-content:space-between; gap:10px; align-items:center; background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:10px 12px; margin:6px 0; cursor:pointer; }
+    .bil-mov small { display:block; color:var(--t2); font-size:.75rem; margin-top:2px; }
+    .bil-mov > b { white-space:nowrap; }
+    .bil-vacio { text-align:center; color:var(--t2); padding:26px 10px; }
+  </style>
+</head>
+<body>
+  <div class="bil-top">
+    <h1>👛 Billetera</h1>
+    <a href="caja.html">← Caja</a>
+  </div>
+  <div id="bil-app"><div class="bil-vacio">Cargando…</div></div>
+
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="utils.js"></script>
+  <script src="firebase-config.js"></script>
+  <script>const db = _fbInit();</script>
+  <script src="auth.js"></script>
+  <script src="roles.js"></script>
+  <script src="billetera.js"></script>
+</body>
+</html>

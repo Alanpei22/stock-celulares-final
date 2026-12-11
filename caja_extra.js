@@ -756,7 +756,9 @@ async function _cdAplicar(mov, quitar) {
 async function recalcularSaldoCajaDueno(avisar) {
   const snap = await db.collection('caja_dueno_movimientos').get();
   if (typeof cupoContar === 'function') cupoContar('caja_dueno_movimientos', snap.size);
-  const t = cdSumar(snap.docs.map(d => d.data()));
+  // Lo de la billetera PERSONAL (billetera.js) vive en esta misma colección
+  // (es la que solo lee el dueño), pero no es plata del negocio: afuera.
+  const t = cdSumar(snap.docs.map(d => d.data()).filter(m => m.billetera !== 'personal'));
   const tot = { ...t, updatedAt: new Date().toISOString() };
   await _cdSaldoRef().set(tot);
   if (avisar) { toast('🔄 Saldo recalculado sobre ' + snap.size + ' movimientos', 'success'); _loadCajaDueno(); }
@@ -770,7 +772,8 @@ async function _loadCajaDueno() {
     // Solo los últimos 80, que es lo que se muestra.
     const snap = await db.collection('caja_dueno_movimientos')
       .orderBy('ts', 'desc').limit(80).get();
-    const movs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Sin lo de la billetera personal (billetera.js): no es del negocio
+    const movs = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(m => m.billetera !== 'personal');
 
     // El saldo sale del documento; si no está, se cuenta una vez y queda.
     let tot = null;
