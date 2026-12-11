@@ -41,6 +41,7 @@ function _mezclar(dst, src) {
   }
   return dst;
 }
+let INICIO = null;   // config/billetera.inicio (el "empezar de cero" de la Billetera)
 const docSaldo = {
   get: async () => ({ exists: SALDO !== null, data: () => SALDO }),
   set: async (d, opts) => {
@@ -81,7 +82,7 @@ const ctx = {
   requireCajaOwnerPin: cb => cb(),
   db: {
     collection: nombre => {
-      if (nombre === 'config') return { doc: () => docSaldo };
+      if (nombre === 'config') return { doc: id => id === 'billetera' ? { get: async () => ({ exists: !!INICIO, data: () => ({ inicio: INICIO }) }) } : docSaldo };
       const q = consulta(MOVS);
       q.add = async d => { const m = { id: 'n' + MOVS.length, ...d }; MOVS.unshift(m); return { id: m.id }; };
       q.doc = id => ({
@@ -163,6 +164,37 @@ ok(cuenta && cuenta[0] === 'caja_dueno_movimientos' && cuenta[1] === 2,
 ok(CUPO.some(c => c[0] === 'caja_dueno_movimientos'), 'y esa lectura se cuenta en el cupo', CUPO);
 ok(TOASTS.some(t => /recalculado/.test(t[1])), 'avisando que se recalculó', TOASTS[TOASTS.length - 1]);
 ok(/onclick="recalcularSaldoCajaDueno\(true\)"/.test(leer('caja.html')), 'hay un botón para hacerlo');
+
+console.log('\n4b) Recalcular después del "empezar de cero" (Alan, 11/12: "me sumó como 50 millones")');
+// El caso real: el saldo guardado ya no coincidía con la suma de toda la
+// historia (diferencia vieja). "Empezar de cero" lo dejó en 0 con ajustes
+// sobre el saldo guardado; recalcular sumaba la historia entera y volvía a
+// meter los millones de antes.
+const INI = '2026-12-11T10:00:00.000Z';
+MOVS = [
+  { id: 'h1', tipo: 'ingreso', monto: 60000000, cuenta: 'efectivo', fecha: '2026-06-01', ts: '2026-06-01T20:00:00.000Z' },   // la historia
+  { id: 'h2', tipo: 'egreso', monto: 1000000, cuenta: 'efectivo', fecha: '2026-11-01', ts: '2026-11-01T20:00:00.000Z' },
+  { id: 'z1', tipo: 'ajuste', monto: -9000000, cuenta: 'efectivo', fecha: '2026-12-11', ts: INI, desc: 'Billetera: empecé de cero' },  // sobre un saldo guardado de 9M
+  { id: 'p1', tipo: 'ingreso', monto: 300000, cuenta: 'efectivo', fecha: '2026-12-11', ts: '2026-12-11T21:00:00.000Z' },     // el cierre de hoy
+  { id: 'p2', tipo: 'egreso', monto: 50000, cuenta: 'mp', fecha: '2026-12-11', ts: '2026-12-11T22:00:00.000Z' },
+  { id: 'x1', tipo: 'ingreso', monto: 999, billetera: 'personal', fecha: '2026-12-11', ts: '2026-12-11T23:00:00.000Z' },
+];
+INICIO = INI;
+SALDO = { saldo: 250000, ingresos: 300000, egresos: 50000, cuentas: { efectivo: 300000, banco: 0, mp: -50000 } };
+await run('recalcularSaldoCajaDueno(false)');
+ok(SALDO.saldo === 250000 && SALDO.cuentas.efectivo === 300000 && SALDO.cuentas.mp === -50000,
+   'cuenta solo lo de después del "empezar de cero": queda $250.000 (antes daba $50.250.000)', SALDO);
+INICIO = null;
+SALDO = { saldo: 250000, cuentas: { efectivo: 300000, banco: 0, mp: -50000 } };
+let preguntado = '';
+run('confirm = m => { __PREG = m; return false; }');
+await run('recalcularSaldoCajaDueno(true)');
+preguntado = ctx.__PREG || '';
+ok(/Ahora dice: \$250\.000/.test(preguntado) && /Diferencia/.test(preguntado), 'desde el botón, antes de pisar el saldo muestra los dos números y pregunta', preguntado);
+ok(SALDO.saldo === 250000, 'si decís que no, queda como estaba', SALDO);
+run('confirm = () => true');
+ok(/ts: new Date\(\)\.toISOString\(\), horaRetiro: m\.createdAt/.test(leer('caja_extra.js')), 'los retiros que entran solos llevan la hora en que entraron (cuentan después del "empezar de cero")');
+INICIO = null;
 
 console.log('\n5) Lo que antes se leía entero, ahora está medido');
 // No se acota pedidos a propósito: un pedido viejo sin createdAt se caería de

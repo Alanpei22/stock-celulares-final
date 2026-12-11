@@ -800,7 +800,10 @@ function cdRetirosEsperados(fecha, movs) {
       out['retiro-' + m.id + '-' + c] = {
         fecha, tipo: 'ingreso', monto, cuenta: c, origen: 'retiro', cajaMovId: m.id,
         desc: '🏧 Retiro de la caja' + (m.descripcion ? ' · ' + String(m.descripcion).slice(0, 80) : ''),
-        ts: m.createdAt || new Date().toISOString(),
+        // ts = cuándo entra a la Caja Dueño (no la hora del retiro en la caja):
+        // un retiro de un empleado que se pasa más tarde tiene que contar
+        // después del "empezar de cero" si entró después (recalcular lo mira).
+        ts: new Date().toISOString(), horaRetiro: m.createdAt || null,
       };
     });
   });
@@ -878,16 +881,48 @@ async function _cdConciliarRetiros(fecha, esperados, firma) {
 
 // Cuenta todo de nuevo y reescribe el documento. Se usa la primera vez (no
 // existe todavía) y desde el botón, si el número dejara de cerrar.
-async function recalcularSaldoCajaDueno(avisar) {
-  const snap = await db.collection('caja_dueno_movimientos').get();
-  if (typeof cupoContar === 'function') cupoContar('caja_dueno_movimientos', snap.size);
+//
+// DESDE EL "EMPEZAR DE CERO" DE LA BILLETERA (Alan, 11/12: "puse recalcular y
+// me sumó como 50 millones"). Ese botón dejó las cuentas en $0 con ajustes
+// calculados sobre el saldo GUARDADO, pero el saldo guardado y la suma de toda
+// la historia ya no coincidían (una diferencia vieja, de meses). Recalcular
+// sumaba la historia entera desde el primer día, así que volvía a meter
+// todo lo de antes del "empezar de cero": los ~50 millones. Ahora, si se
+// empezó de cero, cuenta solo lo de después (con la misma regla que la
+// Billetera, bilDesdeInicio): lo de antes ya quedó cerrado en $0.
+// Y desde el botón, antes de pisar el saldo, muestra los dos números y pregunta.
+function cdMovsQueCuentan(movs, inicio) {
   // Lo de la billetera PERSONAL y las boletas/facturas guardadas (billetera.js,
   // campo `billetera`) viven en esta misma colección (es la que solo lee el
   // dueño), pero no son movimientos del negocio: afuera.
-  const t = cdSumar(snap.docs.map(d => d.data()).filter(m => !m.billetera));
+  return (movs || []).filter(m => m && !m.billetera)
+    .filter(m => !inicio || String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio);
+}
+async function _cdInicioBilletera() {
+  try {
+    const d = await db.collection('config').doc('billetera').get();
+    const ini = d.exists ? (d.data() || {}).inicio : null;
+    return typeof ini === 'string' && ini ? ini : null;
+  } catch (e) { return null; }
+}
+const _cdTotalCuentas = t => { const c = (cdConCuentas(t) || {}).cuentas || {}; return (Number(c.efectivo) || 0) + (Number(c.banco) || 0) + (Number(c.mp) || 0); };
+async function recalcularSaldoCajaDueno(avisar) {
+  const [snap, inicio] = await Promise.all([db.collection('caja_dueno_movimientos').get(), _cdInicioBilletera()]);
+  if (typeof cupoContar === 'function') cupoContar('caja_dueno_movimientos', snap.size);
+  const movs = cdMovsQueCuentan(snap.docs.map(d => d.data()), inicio);
+  const t = cdSumar(movs);
+  if (avisar) {
+    let antes = null;
+    try { const sd = await _cdSaldoRef().get(); if (sd.exists) antes = sd.data(); } catch (e) {}
+    const a = antes ? _cdTotalCuentas(antes) : null, n = _cdTotalCuentas(t);
+    if (a !== null && Math.round(a) !== Math.round(n) && typeof confirm === 'function') {
+      const desde = inicio ? ` desde que empezaste de cero (${inicio.slice(8, 10)}/${inicio.slice(5, 7)})` : '';
+      if (!confirm(`🔄 Recalcular\n\nAhora dice: ${fmt(a)}\nContando los movimientos${desde}: ${fmt(n)}\nDiferencia: ${fmt(n - a)}\n\n¿Lo reemplazo?`)) return antes;
+    }
+  }
   const tot = { ...t, updatedAt: new Date().toISOString() };
   await _cdSaldoRef().set(tot);
-  if (avisar) { toast('🔄 Saldo recalculado sobre ' + snap.size + ' movimientos', 'success'); _loadCajaDueno(); }
+  if (avisar) { toast('🔄 Saldo recalculado sobre ' + movs.length + ' movimientos' + (inicio ? ' (desde que empezaste de cero)' : ''), 'success'); _loadCajaDueno(); }
   return tot;
 }
 
