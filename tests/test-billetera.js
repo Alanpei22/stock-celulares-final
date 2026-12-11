@@ -47,5 +47,20 @@ ok(/tpCuentaDueno\(\)/.test(src) && /match \/caja_dueno_movimientos\/\{doc\} \{ 
 ok(/m\.billetera !== 'personal'/.test(leer('caja_extra.js')) && /billetera === 'personal'\) return false/.test(leer('finanzas-report.js')), 'la Caja Dueño y el informe financiero dejan afuera lo personal');
 ok(/<script src="billetera\.js"><\/script>/.test(leer('billetera.html')) && /manifest-billetera\.json/.test(leer('billetera.html')) && /href="billetera\.html"/.test(leer('caja.html')), 'página aparte, instalable, y se entra desde la Caja Dueño');
 
+console.log('\n4) Empezar de cero (Alan, 11/12: "que se borre el historial que tiene")');
+ctx.H = [
+  { ts: '2026-11-20T10:00:00.000Z', tipo: 'ingreso', monto: 500000, cuenta: 'efectivo' },
+  { ts: '2026-12-11T15:00:00.000Z', tipo: 'ajuste', monto: -500000, cuenta: 'efectivo' },
+  { ts: '2026-12-11T16:00:00.000Z', tipo: 'egreso', monto: 2000, cuenta: 'efectivo' },
+  { fecha: '2026-12-01', tipo: 'ingreso', monto: 7000, cuenta: 'mp' },
+];
+const vis = run("bilDesdeInicio(H, '2026-12-11T15:00:00.000Z')");
+ok(vis.length === 1 && vis[0].monto === 2000, 'no se muestra nada de antes (ni el ajuste a cero de ese momento)', vis);
+ok(run('bilDesdeInicio(H, null)').length === 4, 'sin empezar de cero se ve todo');
+const aj0 = run("bilAjustesACero({ efectivo: 920000, banco: -15000, mp: 0 }, '2026-12-11T15:00:00.000Z', false)");
+ok(aj0.length === 2 && aj0[0].monto === -920000 && aj0[1].monto === 15000 && aj0.every(m => m.tipo === 'ajuste' && !m.billetera), 'un ajuste por cuenta deja el saldo en $0 (y no cuenta como gasto)', aj0);
+ok(run("bilAjustesACero({ efectivo: 1000 }, 't', true)")[0].billetera === 'personal', 'los de personal van marcados como personales');
+ok(!/\.delete\(\)[^\n]*historial/.test(src) && /doc\('billetera'\)/.test(src) && /no se borra nada/i.test(src), 'no borra nada: guarda desde cuándo arranca (config/billetera)');
+
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

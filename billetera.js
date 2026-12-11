@@ -94,11 +94,46 @@ function bilPaseAPersonal(monto, cuentaNeg, cuentaPer, fecha, ts) {
 const BIL = {
   vista: 'negocio', mes: bilHoyAR().slice(0, 7),
   negSaldo: null, negMes: [], personal: [],
-  unsubNeg: null, unsubSaldo: null, unsubPer: null,
+  inicio: null, inicioLeido: false,   // "empezar de cero": desde cuándo se muestra
+  unsubNeg: null, unsubSaldo: null, unsubPer: null, unsubIni: null,
   form: null,
 };
 const _bilCol = () => db.collection('caja_dueno_movimientos');
 const _bilSaldoRef = () => db.collection('config').doc('cajaDuenoSaldo');
+const _bilIniRef = () => db.collection('config').doc('billetera');
+
+// ── 🧹 Empezar de cero (Alan, 11/12: "necesito que se borre el historial que
+// tiene") ── Eligió NO borrar: la Billetera arranca en un momento (`inicio`)
+// y de ahí para atrás no se muestra. El historial queda guardado en la Caja
+// Dueño. Para que el saldo arranque en $0 se anota un ajuste por cuenta con
+// lo que había (así la Caja Dueño y la Billetera siguen diciendo lo mismo).
+function bilDesdeInicio(movs, inicio) {
+  if (!inicio) return movs || [];
+  return (movs || []).filter(m => String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio);
+}
+// Los ajustes que dejan cada cuenta en cero (solo las que no están en cero)
+function bilAjustesACero(cuentas, ts, personal) {
+  return Object.keys(BIL_CUENTAS).map(k => {
+    const v = Math.round(Number(cuentas && cuentas[k]) || 0);
+    if (!v) return null;
+    const m = { fecha: String(ts).slice(0, 10), ts, tipo: 'ajuste', monto: -v, cuenta: k, desc: 'Billetera: empecé de cero' };
+    if (personal) m.billetera = 'personal';
+    return m;
+  }).filter(Boolean);
+}
+async function bilEmpezarDeCero() {
+  if (!confirm('🧹 Empezar de cero\n\nLa Billetera arranca HOY: los saldos quedan en $0 y no se muestra nada de antes.\n\nNo se borra nada: el historial viejo queda guardado en la Caja Dueño.\n\nDespués tocá cada cuenta y poné cuánto tenés de verdad.\n\n¿Empezar de cero?')) return;
+  const ts = new Date().toISOString();
+  try {
+    const neg = _bilNegCuentas();
+    for (const m of bilAjustesACero(neg, ts, false)) { await _bilCol().add(m); await _bilAplicarNegocio(m); }
+    const per = bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio)).cuentas;
+    for (const m of bilAjustesACero(per, ts, true)) await _bilCol().add(m);
+    await _bilIniRef().set({ inicio: ts, por: 'dueño' }, { merge: true });
+    BIL.mes = bilHoyAR().slice(0, 7);
+    bilEscucharMes();
+  } catch (e) { console.error('[billetera] empezar de cero:', e); alert('No se pudo (¿sin conexión?)'); }
+}
 
 async function bilArrancar() {
   const u = await requireAuth('login.html?next=billetera.html');
@@ -108,6 +143,9 @@ async function bilArrancar() {
     return;
   }
   try { BIL.vista = localStorage.getItem('bilVista') === 'personal' ? 'personal' : 'negocio'; } catch (e) {}
+  BIL.unsubIni = _bilIniRef().onSnapshot(d => {
+    BIL.inicio = (d.exists && d.data().inicio) || null; BIL.inicioLeido = true; bilPintar();
+  }, e => { console.error('[billetera] inicio:', e); BIL.inicioLeido = true; });
   bilEscucharSaldo();
   bilEscucharPersonal();
   bilEscucharMes();
@@ -143,14 +181,20 @@ function bilVista(v) {
 }
 function bilMover(n) { BIL.mes = bilMesMover(BIL.mes, n); bilEscucharMes(); bilPintar(); }
 
-function _bilSaldoActual() {
-  if (BIL.vista === 'personal') return bilSumar(BIL.personal);
+function _bilNegCuentas() {
   const s = BIL.negSaldo || {};
   const c = s.cuentas || { efectivo: Number(s.saldo) || 0, banco: 0, mp: 0 };
-  return { saldo: Number(s.saldo) || 0, cuentas: { efectivo: Number(c.efectivo) || 0, banco: Number(c.banco) || 0, mp: Number(c.mp) || 0 } };
+  return { efectivo: Number(c.efectivo) || 0, banco: Number(c.banco) || 0, mp: Number(c.mp) || 0 };
+}
+function _bilSaldoActual() {
+  // Lo personal se suma desde el "empezar de cero"; lo del negocio sale del
+  // saldo de la Caja Dueño (que quedó en $0 con los ajustes de ese momento)
+  if (BIL.vista === 'personal') return bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio));
+  const c = _bilNegCuentas();
+  return { saldo: c.efectivo + c.banco + c.mp, cuentas: c };
 }
 function _bilMovsMes() {
-  const l = BIL.vista === 'personal' ? bilDelMes(BIL.personal, BIL.mes) : BIL.negMes;
+  const l = bilDesdeInicio(BIL.vista === 'personal' ? bilDelMes(BIL.personal, BIL.mes) : BIL.negMes, BIL.inicio);
   return l.slice().sort((a, b) => String(b.ts || b.fecha).localeCompare(String(a.ts || a.fecha)));
 }
 
@@ -164,6 +208,7 @@ function bilPintar() {
   const cats = bilPorCategoria(movs);
   const maxCat = Math.max(1, ...cats.map(c => c.total));
   app.innerHTML = `
+    ${BIL.inicioLeido && !BIL.inicio ? `<div class="bil-cero"><b>🧹 ¿Arrancás de cero?</b><span>La Billetera muestra el historial viejo de la Caja Dueño. Podés empezar hoy con los saldos en $0 (no se borra nada).</span><button type="button" onclick="bilEmpezarDeCero()">Empezar de cero</button></div>` : ''}
     <div class="bil-tabs">
       <button type="button" class="${per ? '' : 'on'}" onclick="bilVista('negocio')">🏪 Negocio</button>
       <button type="button" class="${per ? 'on' : ''}" onclick="bilVista('personal')">🏠 Personal</button>
@@ -192,7 +237,8 @@ function bilPintar() {
     ${cats.length ? `<div class="bil-cats"><div class="bil-tit">¿En qué se fue?</div>${cats.map(c => `
       <div class="bil-cat"><span>${_bilEsc(c.cat)}</span><i style="width:${Math.max(4, Math.round(c.total / maxCat * 100))}%"></i><b>${bilPlata(c.total)}</b></div>`).join('')}</div>` : ''}
     <div class="bil-tit">Movimientos</div>
-    <div class="bil-lista">${movs.length ? movs.map(_bilFila).join('') : `<div class="bil-vacio">Nada anotado en ${bilMesTxt(BIL.mes)}.</div>`}</div>`;
+    <div class="bil-lista">${movs.length ? movs.map(_bilFila).join('') : `<div class="bil-vacio">Nada anotado en ${bilMesTxt(BIL.mes)}.</div>`}</div>
+    ${BIL.inicio ? `<div class="bil-pie">Empezaste de cero el ${String(BIL.inicio).slice(8, 10)}/${String(BIL.inicio).slice(5, 7)}/${String(BIL.inicio).slice(0, 4)} · <button type="button" onclick="bilEmpezarDeCero()">🧹 Volver a empezar de cero</button></div>` : ''}`;
 }
 
 function _bilFila(m) {
