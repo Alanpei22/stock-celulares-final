@@ -44,7 +44,10 @@ const src = leer('billetera.js');
 ok(/db\.collection\('caja_dueno_movimientos'\)/.test(src) && /doc\('cajaDuenoSaldo'\)/.test(src), 'el negocio es la Caja Dueño: lo que se aparta al cerrar la caja entra solo');
 ok(/where\('fecha', '>=', ini\)\.where\('fecha', '<=', fin\)\.onSnapshot/.test(src), 'en vivo: el cierre del local aparece al toque');
 ok(/tpCuentaDueno\(\)/.test(src) && /match \/caja_dueno_movimientos\/\{doc\} \{ allow read, write: if esDueno\(\); \}/.test(leer('firestore.rules')), 'solo el dueño (y la colección ya es solo del dueño en las reglas)');
-ok((leer('caja_extra.js').match(/filter\(m => !m\.billetera\)/g) || []).length === 2 && /if \(m\.billetera\) return false/.test(leer('finanzas-report.js')), 'la Caja Dueño y el informe financiero dejan afuera lo personal y las boletas guardadas');
+{ const cx = leer('caja_extra.js');
+  // la lista (filter) y el recalcular (cdMovsQueCuentan) dejan afuera todo lo que tenga `billetera`
+  ok(/filter\(m => !m\.billetera\)/.test(cx) && /filter\(m => m && !m\.billetera\)/.test(cx) && /cdMovsQueCuentan\(snap\.docs/.test(cx)
+     && /if \(m\.billetera\) return false/.test(leer('finanzas-report.js')), 'la Caja Dueño y el informe financiero dejan afuera lo personal y las boletas guardadas'); }
 ok(/<script src="billetera\.js"><\/script>/.test(leer('billetera.html')) && /manifest-billetera\.json/.test(leer('billetera.html')) && /href="billetera\.html"/.test(leer('caja.html')), 'página aparte, instalable, y se entra desde la Caja Dueño');
 
 console.log('\n4) Empezar de cero (Alan, 11/12: "que se borre el historial que tiene")');
