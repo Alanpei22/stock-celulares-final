@@ -3520,6 +3520,10 @@ body.dark {
  --t1:     #e8eaed;
  --t2:     #a8aeb8;
  --t3:     #8a919b;
+ /* --pri es color de TEXTO (accesorios recibidos, "Al recibirlo", ajustes…).
+    No estaba acá y en modo oscuro quedaba #1A1A1A sobre fondo oscuro: no se
+    leía nada (Alan, 11/12, foto de la PC del mostrador). */
+ --pri:    #e8eaed;
  background: #111316;
  color: #e8eaed;
 }

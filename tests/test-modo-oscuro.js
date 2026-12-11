@@ -54,6 +54,13 @@ ok(cT1 >= 7, `texto principal sobre el fondo: ${cT1.toFixed(1)}:1 (mínimo cómo
 ok(cT2 >= 4.5, `texto secundario sobre las tarjetas: ${cT2.toFixed(1)}:1`, cT2.toFixed(2));
 // Este era el que fallaba: las horas y fechas con #475569 sobre azul daban 2,6:1
 ok(cT3 >= 4, `fechas y horas sobre las tarjetas: ${cT3.toFixed(1)}:1 (antes 2,6:1, ilegible)`, cT3.toFixed(2));
+// --pri es texto (accesorios recibidos, "Al recibirlo", ajustes…). Faltaba en
+// el modo oscuro y quedaba casi negro sobre negro (Alan, 11/12, foto del mostrador).
+ok(!!V.pri && contraste(V.pri, V.card) >= 7, `--pri (texto de accesorios y "Al recibirlo") se lee en modo oscuro: ${V.pri ? contraste(V.pri, V.card).toFixed(1) + ':1' : 'FALTA'}`);
+// Ninguna variable que se use como color de texto puede quedar sin su versión oscura
+const usadasComoTexto = [...new Set([...css.matchAll(/(?:^|[;{\s])color:\s*var\(--([\w-]+)\)/g)].map(m => m[1]))];
+const claras = usadasComoTexto.filter(k => { const m = css.match(new RegExp(':root\\s*\\{[^}]*--' + k + ':\\s*(#[0-9a-fA-F]{6})')); return m && luminancia(m[1]) < 0.05 && !V[k]; });
+ok(claras.length === 0, 'ningún texto oscuro del modo día queda sin color para el modo oscuro', claras);
 
 console.log('\n3) La tarjeta se distingue del fondo, pero no encandila');
 const cCard = contraste(V.card, V.bg);
