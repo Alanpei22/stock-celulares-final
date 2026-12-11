@@ -2336,10 +2336,8 @@ async function confirmSell() {
     // 🧾 Ofrecer comprobante de venta (con garantía) para el cliente
     if (typeof printVentaTicket === 'function') {
       setTimeout(() => {
-        // A5: sale el original para el cliente y la copia para el negocio
-        if (confirm('🧾 ¿Imprimir comprobante de venta?\n\nSalen dos hojas A5: original para el cliente y copia para el negocio.')) {
-          printVentaTicket(id, { ...p, ...stockUpdate }, 'A5');
-        }
+        // Pregunta qué imprimir: original, copia, las dos o nada (print.js)
+        printVentaTicket(id, { ...p, ...stockUpdate }, 'A5');
       }, 350);
     }
     // 📨 Aviso Telegram: equipo del stock vendido (detallado)

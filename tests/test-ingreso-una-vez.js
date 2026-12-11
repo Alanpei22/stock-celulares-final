@@ -28,7 +28,7 @@ const leer = f => fs.readFileSync(DIR + f, 'utf8');
   const pr = leer('print.js');
   const SALIDAS = [];
   const p = { console, Promise, Date, Object,
-    _puedeImprimirAca: () => true, _buildA5: r => 'hoja-' + r.nOrden, _hojaEtiquetas: rs => 'etq-' + rs[0].nOrden,
+    _puedeImprimirAca: () => true, _buildA5: r => 'hoja-' + r.nOrden, prElegirCopias: (t, cb) => cb('ambas'), _hojaEtiquetas: rs => 'etq-' + rs[0].nOrden,
     _etiquetaRepHtml: () => '', _imprimirDirecto: (t, h) => { SALIDAS.push(h); return Promise.resolve(true); }, _imprimirEnIframe: h => { SALIDAS.push('iframe:' + h); return Promise.resolve(); } };
   vm.createContext(p);
   vm.runInContext(pr.slice(pr.indexOf('const _INGRESO_YA_MS'), pr.indexOf('//  BOLETA DE LA REPARACIÓN')), p);

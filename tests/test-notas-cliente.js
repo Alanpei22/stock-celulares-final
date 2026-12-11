@@ -45,13 +45,13 @@ ok(/Arreglado en el local: Módulo/.test(notas), 'en el stock se sigue viendo qu
 const EQ = { id: 's1', marca: 'Samsung', modelo: 'A32', estado: 'Usado', imei: '356789102345678', notas,
              precio: 150000, forma_pago: 'Efectivo', garantiaMeses: 3, vendedor: 'Alan', fecha_venta: '2026-12-08T15:00:00.000Z' };
 ctx.__EQ = EQ;
-vm.runInContext("printVentaTicket('s1', __EQ, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s1', __EQ, 'A5', null, 'ambas')", ctx);
 ok(/Samsung/.test(ctx.__HTML) && !/Arreglado|Módulo|proveedor Juan/.test(ctx.__HTML), 'el comprobante A5 no dice qué se arregló');
 ok(!/Observaciones:/.test(ctx.__HTML), 'ni deja un "Observaciones:" vacío');
 vm.runInContext("printVentaTicket('s1', __EQ, '80mm')", ctx);
 ok(/Samsung/.test(ctx.__HTML) && !/Arreglado|Módulo/.test(ctx.__HTML), 'el ticket de 80mm tampoco');
 ctx.__EQ = Object.assign({}, EQ, { notas: 'Incluye funda · ' + notas });
-vm.runInContext("printVentaTicket('s1', __EQ, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s1', __EQ, 'A5', null, 'ambas')", ctx);
 ok(/Observaciones:<\/span> Incluye funda/.test(ctx.__HTML) && !/Arreglado/.test(ctx.__HTML), 'una nota para el cliente sí sale');
 
 console.log('\n3) Compartir el equipo por WhatsApp');

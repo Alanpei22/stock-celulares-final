@@ -31,18 +31,33 @@ ok(/CONDICIONES DEL SERVICIO|Condiciones del servicio/.test(cli) && /Condiciones
 
 console.log('\n3) La garantía corre desde la entrega');
 ok(!/válida hasta/.test(cli + loc), 'ya no dice "válida hasta" contado desde el día del ingreso');
-ok((cli.match(/GARANTÍA 90 DÍAS/g) || []).length === 1, 'la garantía aparece una sola vez por hoja');
-ok(/lo completa el local al entregarte el equipo/.test(cli) && /Garantía hasta/.test(cli), 'en el original, al entregar se anota la fecha y hasta cuándo');
+ok((cli.match(/GARANTÍA VÁLIDA POR 90 DÍAS/g) || []).length === 1 && /GARANTÍA VÁLIDA POR 90 DÍAS/.test(loc), 'dice "garantía válida por 90 días", una sola vez por hoja');
+ok(!/Garantía hasta|vence el/.test(cli + loc), 'sin fecha de vencimiento para completar a mano (Alan: "garantía válida por tantos días")');
+ok(/lo completa el local al entregarte el equipo/.test(cli) && /Entregado el/.test(cli), 'en el original, al entregar se anota la fecha');
 ctx.E = Object.assign({}, ctx.R, { fechaEntrega: '2026-12-20T15:00:00.000Z' });
 const [cliE, locE] = hojas(vm.runInContext('_buildA5(E)', ctx));
-ok(/<b>20\/12\/2026<\/b>/.test(cliE) && /<b>20\/03\/2027<\/b>/.test(cliE), 'si ya se entregó y se reimprime, salen las fechas: 20/12 → garantía hasta 20/03/2027', cliE.match(/Entregado el:.{0,80}/));
-ok(/<b>20\/03\/2027<\/b>/.test(locE), 'también en la copia del local');
+ok(/<b>20\/12\/2026<\/b>/.test(cliE) && /<b>20\/12\/2026<\/b>/.test(locE), 'si ya se entregó y se reimprime, sale la fecha de entrega en las dos', cliE.match(/Entregado el:.{0,80}/));
 ctx.S = Object.assign({}, ctx.R, { diasGarantia: 0 });
-ok(/GARANTÍA 30 DÍAS/.test(hojas(vm.runInContext('_buildA5(S)', ctx))[0]), 'sin garantía cargada, la mínima legal (30 días)');
+ok(/GARANTÍA VÁLIDA POR 30 DÍAS/.test(hojas(vm.runInContext('_buildA5(S)', ctx))[0]), 'sin garantía cargada, la mínima legal (30 días)');
 
-console.log('\n4) Solo la del cliente');
-const una = hojas(vm.runInContext('_buildA5(R, true)', ctx));
-ok(una.length === 1 && /Original · para el cliente/.test(una[0]), 'reimprimir "solo la del cliente" o la imagen por WhatsApp: una sola hoja');
+console.log('\n4) Original, copia o las dos (Alan, 11/12)');
+const una = hojas(vm.runInContext("_buildA5(R, 'original')", ctx));
+ok(una.length === 1 && /Original · para el cliente/.test(una[0]), 'solo el original: una hoja, la del cliente');
+const cop = hojas(vm.runInContext("_buildA5(R, 'copia')", ctx));
+ok(cop.length === 1 && /Copia del local/.test(cop[0]), 'solo la copia: una hoja, la del local');
+ok(hojas(vm.runInContext("_buildA5(R, 'ambas')", ctx)).length === 2, 'las dos');
+const pr = fs.readFileSync(DIR + 'print.js', 'utf8');
+ok(/label: 'Las dos'/.test(pr) && /label: 'Solo el original'/.test(pr) && /label: 'Solo la copia'/.test(pr) && /label: 'No imprimir'/.test(pr), 'el cartel: las dos, original, copia o no imprimir');
+const ing = pr.slice(pr.indexOf('async function imprimirIngresoReparacion'), pr.indexOf('async function imprimirEtiquetaIngreso'));
+ok(/prElegirCopias\(/.test(ing) && !/_buildA5\(rep\)/.test(ing), 'al ingresar una reparación ya no sale sola: pregunta');
+const pvt = pr.slice(pr.indexOf('function printVentaTicket'), pr.indexOf('function printVentaTicket') + 700);
+ok(/formato === 'A5' && !cuales && !entregar\) \{\s*prElegirCopias/.test(pvt), 'al vender un equipo tampoco: pregunta');
+ok(!/confirm\('🧾 ¿Imprimir comprobante de venta/.test(fs.readFileSync(DIR + 'app.js', 'utf8')), 'en Stock → Vender, el cartel reemplaza al "¿Imprimir?"');
+// la venta en A5 también: original / copia
+const PV = { p: { marca: 'Moto', modelo: 'G', precio: 1 }, businessName: 'TechPoint', fechaVenta: '11/12/2026', horaVenta: '', fGarantia: null, qrSvgWa: '' };
+ctx.PV = PV;
+const ventaHojas = c => (vm.runInContext(`_buildVentaA5(PV, ${c ? "'" + c + "'" : 'null'})`, ctx).match(/Original · cliente|Copia · negocio/g) || []).join();
+ok(ventaHojas('original') === 'Original · cliente' && ventaHojas('copia') === 'Copia · negocio' && ventaHojas(null) === 'Original · cliente,Copia · negocio', 'comprobante de venta: original, copia o las dos');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

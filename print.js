@@ -805,18 +805,19 @@ async function imprimirIngresoReparacion(rep) {
   if (typeof qzQueSeImprime === 'function') qzQueSeImprime('ingreso N°' + (rep.nOrden || '?'));
   if (typeof upsertSeguimientoPublico === 'function') upsertSeguimientoPublico(rep);
   const pend = {};
-  const hoja = _puedeImprimirAca('hoja') ? _buildA5(rep) : (pend.hoja = true, null);
+  // La etiqueta va pegada al equipo: sale sola, como siempre. La HOJA ya no
+  // (Alan, 11/12): se elige original, copia, las dos o nada.
+  const hojaAca = _puedeImprimirAca('hoja');
+  if (!hojaAca) pend.hoja = true;
   const etq = _puedeImprimirAca('etiqueta')
     ? _hojaEtiquetas([rep], _etiquetaRepHtml, 'hoja--rep') : (pend.etiqueta = true, null);
-  // Por QZ Tray las dos salen A LA VEZ: son impresoras distintas y no hay por
-  // qué esperar a que la hoja termine para mandar la etiqueta.
-  const [hojaOk, etqOk] = await Promise.all([
-    hoja ? _imprimirDirecto('hoja', hoja) : Promise.resolve(true),
-    etq ? _imprimirDirecto('etiqueta', etq) : Promise.resolve(true),
-  ]);
-  // Lo que no salió directo va por el diálogo, de a uno (Chrome muestra uno solo).
-  if (hoja && !hojaOk) await _imprimirEnIframe(hoja);
-  if (etq && !etqOk) await _imprimirEnIframe(etq);
+  if (hojaAca) {
+    prElegirCopias(`🧾 Boleta de la orden N° ${rep.nOrden || ''}: ¿qué imprimo?`, async cuales => {
+      const hoja = _buildA5(rep, cuales);
+      if (!(await _imprimirDirecto('hoja', hoja))) await _imprimirEnIframe(hoja);
+    });
+  }
+  if (etq && !(await _imprimirDirecto('etiqueta', etq))) await _imprimirEnIframe(etq);
   return pend;
 }
 
@@ -844,7 +845,7 @@ async function imprimirEtiquetaIngreso(rep) {
 async function _boletaImagen(rep) {
   if (typeof _qzPaginasPng !== 'function') throw new Error('falta qz-print.js');
   if (typeof upsertSeguimientoPublico === 'function') upsertSeguimientoPublico(rep);  // que el QR ande
-  const pags = await _qzPaginasPng(_buildA5(rep, true), '.tk', 134, 196, 200, false);
+  const pags = await _qzPaginasPng(_buildA5(rep, 'original'), '.tk', 134, 196, 200, false);
   if (!pags.length) throw new Error('no se armó la hoja');
   const bin = atob(pags[0]);
   const bytes = new Uint8Array(bin.length);
@@ -859,11 +860,11 @@ function _boletaRep(idOrRep) {
   return lista.find(r => r.id === idOrRep) || window._printRep || null;
 }
 
-function imprimirBoletaReparacion(idOrRep, soloCliente) {
+function imprimirBoletaReparacion(idOrRep, cuales) {
   const rep = _boletaRep(idOrRep);
   if (!rep) { if (typeof toast === 'function') toast('No encontré esa reparación', 'error'); return; }
   window._printRep = rep;
-  printRepair('A5', soloCliente);
+  printRepair('A5', cuales);
 }
 
 async function descargarBoletaReparacion(idOrRep) {
@@ -939,11 +940,34 @@ function opcionesBoletaReparacion(id) {
   if (!rep) return;
   if (typeof openSheet !== 'function') { imprimirBoletaReparacion(rep); return; }
   openSheet(`Boleta N° ${rep.nOrden || ''}`, [
-    { icon: '🖨️', label: 'Imprimir las dos', sub: 'Original del cliente + copia del local (la que firma)', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep); } },
-    { icon: '🧾', label: 'Solo la del cliente', sub: 'Si perdió la suya o necesita otra', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep, true); } },
+    { icon: '🖨️', label: 'Imprimir las dos', sub: 'Original del cliente + copia del local', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep, 'ambas'); } },
+    { icon: '📄', label: 'Imprimir solo el original', sub: 'La del cliente (si perdió la suya)', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep, 'original'); } },
+    { icon: '📋', label: 'Imprimir solo la copia', sub: 'La del local, la que firma el cliente', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep, 'copia'); } },
     { icon: '🟢', label: 'Mandar por WhatsApp', sub: rep.tlf ? 'A ' + (rep.nombre || rep.tlf) + ', como imagen' : 'No tiene teléfono cargado',
       onClick: () => { closeSheet(); whatsappBoletaReparacion(rep); } },
     { icon: '⬇️', label: 'Descargar imagen', sub: _boletaNombre(rep), onClick: () => { closeSheet(); descargarBoletaReparacion(rep); } },
+  ]);
+}
+
+// ¿QUÉ SE IMPRIME? (Alan, 11/12): "dame la opción de imprimir original,
+// copia, ambas, o no imprimir nada". Antes la boleta de reparación y el
+// comprobante de venta de equipo salían solos al guardar (las dos hojas). Ahora
+// sale este cartel y se imprime lo que se toca. Como el toque es del usuario,
+// sin QZ la ventana de impresión se puede abrir ahí mismo.
+// `alElegir('original' | 'copia' | 'ambas')`; "No imprimir" no llama nada.
+function prElegirCopias(titulo, alElegir, textos) {
+  const t = Object.assign({ original: 'Para el cliente', copia: 'Para el local (la que firma el cliente)' }, textos || {});
+  if (typeof openSheet !== 'function') {   // sin el menú de abajo: lo de siempre
+    if (confirm(titulo + '\n\n¿Imprimir original y copia?')) alElegir('ambas');
+    return;
+  }
+  const ir = c => () => { if (typeof closeSheet === 'function') closeSheet(); alElegir(c); };
+  openSheet(titulo, [
+    { icon: '🖨️', label: 'Las dos', sub: 'Original + copia', onClick: ir('ambas') },
+    { icon: '📄', label: 'Solo el original', sub: t.original, onClick: ir('original') },
+    { icon: '📋', label: 'Solo la copia', sub: t.copia, onClick: ir('copia') },
+    { divider: true },
+    { icon: '🚫', label: 'No imprimir', sub: 'Se puede imprimir después', onClick: () => { if (typeof closeSheet === 'function') closeSheet(); } },
   ]);
 }
 
@@ -968,13 +992,15 @@ function _imprimirTocando(tipo, html, titulo) {
 // El comprobante de RECEPCIÓN se imprime siempre en A5: es el único formato
 // que quedó (se sacaron A4, 80mm y BT del menú). El parámetro se mantiene por
 // compatibilidad con las llamadas que ya existían.
-function printRepair(format, soloCliente) {
+// Sin decir cuáles, pregunta (original, copia, las dos o nada).
+function printRepair(format, cuales) {
   const rep = window._printRep;
   if (!rep) return;
+  if (!cuales) { prElegirCopias(`🧾 Boleta N° ${rep.nOrden || ''}: ¿qué imprimo?`, c => { window._printRep = rep; printRepair(format, c); }); return; }
   // Asegurar el doc de seguimiento público (para que el QR funcione,
   // también en reparaciones viejas que se reimprimen)
   if (typeof upsertSeguimientoPublico === 'function') upsertSeguimientoPublico(rep);
-  _imprimirTocando('hoja', _buildA5(rep, soloCliente));
+  _imprimirTocando('hoja', _buildA5(rep, cuales));
 }
 
 // ══════════════════════════════════════════
@@ -1179,12 +1205,13 @@ function _ventaA5Body(d, label) {
 </div>`;
 }
 
-function _buildVentaA5(d) {
+function _buildVentaA5(d, cuales) {
+  const c = cuales || 'ambas';
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>Venta — ${_pr(d.p.marca)} ${_pr(d.p.modelo)}</title>
 <style>${_CSS_VENTA_A5}</style></head><body>
-${_ventaA5Body(d, 'Original · cliente')}
-${_ventaA5Body(d, 'Copia · negocio')}
+${c !== 'copia' ? _ventaA5Body(d, 'Original · cliente') : ''}
+${c !== 'original' ? _ventaA5Body(d, 'Copia · negocio') : ''}
 ${_autofitJs(192)}
 </body></html>`;
 }
@@ -1193,7 +1220,14 @@ ${_autofitJs(192)}
 // `entregar(tipo, html, titulo)`: qué hacer con el comprobante armado. Por
 // defecto se imprime; reimprimirVentaA5 lo usa para llenar la ventana que
 // abrió en el toque.
-function printVentaTicket(stockId, extra, formato = 'A5', entregar = null) {
+// `cuales` (solo A5): 'original', 'copia' o 'ambas'. Si no se dice, pregunta
+// (Alan, 11/12: que no se imprima solo al vender; elegir o no imprimir).
+function printVentaTicket(stockId, extra, formato = 'A5', entregar = null, cuales = null) {
+  if (formato === 'A5' && !cuales && !entregar) {
+    prElegirCopias('🧾 Comprobante de venta: ¿qué imprimo?', c => printVentaTicket(stockId, extra, formato, null, c),
+      { copia: 'Para el negocio (la que firma el comprador)' });
+    return;
+  }
   // extra: datos de la venta recién hecha (aún no sincronizados en STOCK)
   let p = (typeof STOCK !== 'undefined') ? STOCK.find(x => x.id === stockId) : null;
   if (!p && extra) p = extra;
@@ -1224,7 +1258,7 @@ function printVentaTicket(stockId, extra, formato = 'A5', entregar = null) {
 
   // Hoja A5: una para el cliente y otra para el negocio
   if (formato === 'A5') {
-    const html = _buildVentaA5({ p, businessName, fechaVenta, horaVenta, fGarantia, qrSvgWa });
+    const html = _buildVentaA5({ p, businessName, fechaVenta, horaVenta, fGarantia, qrSvgWa }, cuales);
     if (entregar) entregar('hoja', html, `Venta ${p.marca} ${p.modelo}`);
     else _imprimirTocando('hoja', html, `Venta ${p.marca} ${p.modelo}`);
     return;
@@ -1342,8 +1376,9 @@ ${block('COPIA — Negocio')}
 // tiene el equipo y el movimiento.
 // Sin QZ la ventana se abre YA, en el toque, y se llena cuando llega el equipo
 // de Firestore: si se abriera después de esperar, Chrome la bloquea.
-function reimprimirVentaA5(stockId, extra) {
+function reimprimirVentaA5(stockId, extra, cuales) {
   if (!stockId) { if (typeof toast === 'function') toast('Esa venta no tiene el equipo vinculado', 'error'); return; }
+  if (!cuales) { prElegirCopias('🧾 Comprobante de venta: ¿qué imprimo?', c => reimprimirVentaA5(stockId, extra, c), { copia: 'Para el negocio (la que firma el comprador)' }); return; }
   const conQz = typeof qzActivo === 'function' && qzActivo('hoja');
   const w = conQz ? null : window.open('', '_blank', 'width=520,height=720,scrollbars=yes');
   if (!conQz && !w) { alert('Habilitá los popups para imprimir.\nAjustes del navegador → Permitir popups de este sitio.'); return; }
@@ -1356,7 +1391,7 @@ function reimprimirVentaA5(stockId, extra) {
       if (!w) { _imprimirTocando(tipo, html); return; }
       w.document.open(); w.document.write(html); w.document.close();
       w.addEventListener('load', () => { w.focus(); setTimeout(() => w.print(), 350); });
-    });
+    }, cuales);
   }).catch(e => {
     console.error('reimprimir comprobante:', e);
     if (w) w.close();
@@ -1871,14 +1906,15 @@ function _autofitJs(altoMm) {
 })();<\/script>`;
 }
 
-// `soloCliente`: solo el original (reimprimir porque lo perdió, o la imagen
-// para WhatsApp). Sin eso salen las dos hojas: original + copia del local.
-function _buildA5(rep, soloCliente) {
+// `cuales`: 'original' (la del cliente), 'copia' (la del local) o 'ambas'
+// (lo que sale si no se dice nada). `true` = 'original', como antes.
+function _buildA5(rep, cuales) {
+  const c = cuales === true ? 'original' : (cuales || 'ambas');
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>Orden N°${rep.nOrden || ''}</title>
 <style>${_CSS_A5}${_CSS_COND}${_CSS_ENTREGA}${_CSS_VERIF}</style></head><body>
-${_a5Body(rep, 'Original · para el cliente', 'cliente')}
-${soloCliente ? '' : _a5Body(rep, 'Copia del local · firma el cliente', 'local')}
+${c !== 'copia' ? _a5Body(rep, 'Original · para el cliente', 'cliente') : ''}
+${c !== 'original' ? _a5Body(rep, 'Copia del local · firma el cliente', 'local') : ''}
 ${/* 196mm es el alto útil real (A5 menos 7mm de margen arriba y abajo).
       Se apunta a 192 para dejar 4mm de colchón: los márgenes de la impresora
       nunca son exactos y si se pasa por medio milímetro salta a dos hojas. */''}
@@ -1935,8 +1971,9 @@ function _bizLinea() {
   return [b.dir, b.tel ? 'WhatsApp ' + b.tel : '', b.extra].filter(Boolean).join(' · ');
 }
 
-// La fecha de entrega y el vencimiento de la garantía: si la orden ya se
-// entregó (reimpresión), salen escritos; si no, en blanco para completar.
+// La fecha de entrega: si la orden ya se entregó (reimpresión), sale escrita;
+// si no, en blanco para completar. La garantía se pone como "válida por N días"
+// (Alan, 11/12), sin una fecha de vencimiento para llenar a mano.
 function _prEsc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 function _garDias(rep) { const d = Number(rep && rep.diasGarantia) || 0; return d > 0 ? d : 30; }   // mínimo legal si no se cargó
 function _prFechaAR(d) { return d.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }); }
@@ -1958,13 +1995,12 @@ function _entregaClienteHtml(rep) {
   <div class="entr-t">Entrega y garantía · lo completa el local al entregarte el equipo</div>
   <div class="entr-r">
     <span class="entr-f">Entregado el: ${f ? '<b>' + f.entrega + '</b>' : _blFecha()}</span>
-    <span class="entr-f">Garantía hasta: ${f ? '<b>' + f.vence + '</b>' : _blFecha()}</span>
   </div>
   <div class="entr-fir entr-fir--cli">
     <div><div class="entr-sp"></div><div class="ln"></div>Firma y sello del local</div>
   </div>
   <div class="entr-gar">
-    <b>GARANTÍA ${_garDias(rep)} DÍAS</b> desde la fecha de entrega.
+    <b>GARANTÍA VÁLIDA POR ${_garDias(rep)} DÍAS</b> desde la fecha de entrega.
     <div class="entr-gar-s">Cubre el trabajo realizado y el repuesto colocado (ver exclusiones en las condiciones). <b>Presentá este comprobante para hacerla válida.</b></div>
   </div>
 </div>`;
@@ -1990,7 +2026,7 @@ function _entregaHtml(rep) {
     <div><div class="entr-sp"></div><div class="ln"></div>DNI</div>
   </div>
   <div class="entr-gar">
-    <b>GARANTÍA ${garDias} DÍAS</b> desde la fecha de entrega · vence el ${f ? '<b>' + f.vence + '</b>' : _blFecha()}
+    <b>GARANTÍA VÁLIDA POR ${garDias} DÍAS</b> desde la fecha de entrega
     <div class="entr-gar-s">Cubre el trabajo realizado y el repuesto colocado (ver exclusiones en las condiciones).</div>
   </div>
 </div>`;

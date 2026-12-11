@@ -27,7 +27,7 @@ const EQ = { id: 's1', marca: 'Samsung', modelo: 'Galaxy S21', estado: 'Muy buen
 
 console.log('\n1) Venta en A5: original y copia');
 ctx.__EQ = EQ;
-vm.runInContext("printVentaTicket('s1', __EQ, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s1', __EQ, 'A5', null, 'ambas')", ctx);
 const a5 = ctx.__HTML;
 ok((a5.match(/class="tk"/g) || []).length === 2, 'salen DOS hojas', (a5.match(/class="tk"/g) || []).length);
 ok(/Original · cliente/.test(a5), 'una dice "Original · cliente"');
@@ -53,7 +53,7 @@ ok(!/api\.qrserver|gstatic|https?:\/\//.test(limpio), 'no descarga nada de inter
    (limpio.match(/https?:\/\/[^"'\s<]*/g) || []).slice(0, 3));
 const sinGar = { ...EQ, garantiaMeses: 0 };
 ctx.__EQ = sinGar;
-vm.runInContext("printVentaTicket('s2', __EQ, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s2', __EQ, 'A5', null, 'ambas')", ctx);
 ok(/VENTA SIN GARANTÍA/.test(ctx.__HTML), 'si no hay garantía lo dice claro');
 
 console.log('\n3) El ticket de 80mm sigue disponible');
@@ -115,7 +115,7 @@ ok(/Entrega y garantía/.test(a5rec), 'el A5 de recepción trae el recuadro de E
 ok(/firma el cliente al llevárselo/.test(a5rec) && /lo completa el local al entregarte el equipo/.test(a5rec), 'dice que se completa al retirar (en la copia del local y en el original)');
 ok(/Fecha de entrega/.test(a5rec) && /Saldo abonado/.test(a5rec), 'tiene fecha de entrega y saldo');
 ok(/Firma del cliente/.test(a5rec), 'y la firma del cliente al retirar');
-ok(/GARANTÍA 90 DÍAS/.test(a5rec), 'con la garantía y su vencimiento');
+ok(/GARANTÍA VÁLIDA POR 90 DÍAS/.test(a5rec), 'con la garantía (válida por 90 días)');
 
 console.log('\n6) La boleta NO lleva la llave del teléfono');
 // La hoja se la lleva el cliente y además queda dando vueltas por el mostrador.

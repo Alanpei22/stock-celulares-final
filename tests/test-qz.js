@@ -81,10 +81,8 @@ QZ_FALLA = false;
 console.log('\n4) Enganchado en print.js');
 const pr = leer('print.js');
 const ing = pr.slice(pr.indexOf('async function imprimirIngresoReparacion'), pr.indexOf('function _imprimirTocando'));
-ok(/Promise\.all\(\[[\s\S]*_imprimirDirecto\('hoja'[\s\S]*_imprimirDirecto\('etiqueta'[\s\S]*\]\)/.test(ing),
-   'ingreso: por QZ la hoja y la etiqueta salen a la vez (impresoras distintas, nada que esperar)');
-ok(/!hojaOk\) await _imprimirEnIframe\(hoja\)/.test(ing) && /!etqOk\) await _imprimirEnIframe\(etq\)/.test(ing),
-   'y la que no salió por QZ va por el diálogo');
+ok(/_imprimirDirecto\('hoja', hoja\)\)\) await _imprimirEnIframe\(hoja\)/.test(ing) && /_imprimirDirecto\('etiqueta', etq\)\)\) await _imprimirEnIframe\(etq\)/.test(ing),
+   'ingreso: la hoja (la que se eligió) y la etiqueta van por QZ, y si no salen, por el diálogo');
 // Desde un celular no se intenta: el diálogo de ahí no imprime en el local.
 ok(/_puedeImprimirAca\('hoja'\)/.test(ing) && /_puedeImprimirAca\('etiqueta'\)/.test(ing),
    'y en un aparato que no imprime, ni lo intenta: queda anotado para la compu');

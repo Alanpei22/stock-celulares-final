@@ -209,7 +209,7 @@ setTimeout(() => {
     console.log('\n9) El comprobante A5 imprime solo lo cargado');
     // Venta corta: cuatro datos y nada más.
     ctx.__EQ = { marca: 'Motorola', modelo: 'G54', precio: 300000, forma_pago: 'Efectivo' };
-    run("printVentaTicket(null, __EQ, 'A5')");
+    run("printVentaTicket(null, __EQ, 'A5', null, 'ambas')");
     const corto = get('__HTML');
     ok(/@page\{size:A5 portrait/.test(corto), 'sale en A5');
     ok((corto.match(/class="tk"/g) || []).length === 2, 'original + copia');
@@ -234,7 +234,7 @@ setTimeout(() => {
       clienteNombre: 'Pérez, Juan', clienteDni: '38412907', clienteTel: '1155554433',
       notas: 'Se entrega con vidrio puesto',
     };
-    run("printVentaTicket(null, __EQ, 'A5')");
+    run("printVentaTicket(null, __EQ, 'A5', null, 'ambas')");
     const largo = get('__HTML');
     ok(/N° 0001-00000123/.test(largo), 'número de comprobante en el encabezado');
     ok(/356789102345679/.test(largo), 'IMEI 2');
@@ -269,7 +269,7 @@ setTimeout(() => {
        (limpio.match(/https?:\/\/[^"'\s<]*/g) || []).slice(0, 3));
     // Sin permuta la numeración vuelve a 5
     delete ctx.__EQ.permuta;
-    run("printVentaTicket(null, __EQ, 'A5')");
+    run("printVentaTicket(null, __EQ, 'A5', null, 'ambas')");
     ok(/5\. Conformidad/.test(get('__HTML')), 'sin permuta, Conformidad vuelve a ser la 5');
 
     console.log('\n10) Las ventas viejas se siguen imprimiendo igual');
@@ -278,7 +278,7 @@ setTimeout(() => {
                  almacenamiento: '128 GB', bateria: 95, estado: 'Bueno', precio: 250000,
                  forma_pago: 'Transferencia', garantiaMeses: 3, vendedor: 'Alan',
                  fecha_venta: '2026-05-10T14:00:00.000Z' };
-    run("printVentaTicket(null, __EQ, 'A5')");
+    run("printVentaTicket(null, __EQ, 'A5', null, 'ambas')");
     const viejo = get('__HTML');
     ok(/Redmi Note 12/.test(viejo) && /250\.000/.test(viejo), 'imprime el equipo y el total');
     ok(/GARANTÍA 3 MESES/.test(viejo), 'y la garantía');

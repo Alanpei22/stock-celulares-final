@@ -75,7 +75,7 @@ const EQ = {
   clienteNombre: 'Marina Gómez', clienteDni: '32456789', clienteTel: '1155667788',
 };
 ctx.__EQ = EQ;
-vm.runInContext("printVentaTicket('s1', __EQ, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s1', __EQ, 'A5', null, 'ambas')", ctx);
 const con = ctx.__HTML;
 
 ok(/Comprador/.test(con), 'el comprobante tiene el recuadro del comprador');
@@ -101,7 +101,7 @@ console.log('\n5) Las ventas viejas no se rompen');
 const VIEJA = Object.assign({}, EQ);
 delete VIEJA.clienteNombre; delete VIEJA.clienteDni; delete VIEJA.clienteTel;
 ctx.__EQ2 = VIEJA;
-vm.runInContext("printVentaTicket('s2', __EQ2, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s2', __EQ2, 'A5', null, 'ambas')", ctx);
 const vieja = ctx.__HTML;
 ok(!/Comprador/.test(vieja), 'sin datos no aparece el recuadro vacío');
 // Ojo: `.vfir-n` está en el CSS de TODO comprobante. Hay que buscar el marcado.
@@ -112,7 +112,7 @@ ok(vieja.includes('Galaxy S21') && vieja.includes('520.000'),
 // Con solo el nombre (lo más común: te lo dicen y no sacan el DNI)
 const PARCIAL = Object.assign({}, VIEJA, { clienteNombre: 'Marina Gómez' });
 ctx.__EQ3 = PARCIAL;
-vm.runInContext("printVentaTicket('s3', __EQ3, 'A5')", ctx);
+vm.runInContext("printVentaTicket('s3', __EQ3, 'A5', null, 'ambas')", ctx);
 const parcial = ctx.__HTML;
 ok(/Comprador/.test(parcial) && parcial.includes('Marina Gómez'), 'con solo el nombre alcanza');
 ok(!/DNI/.test(parcial.slice(parcial.indexOf('Comprador'), parcial.indexOf('>Equipo<'))),

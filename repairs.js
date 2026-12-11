@@ -1763,10 +1763,14 @@ async function repImprimirPendientes() {
       printEtiquetasReparaciones(etq);
       await _repMarcarImpreso(etq, 'etiquetaPendiente');
     }
-    for (const r of hoj) {
-      window._printRep = r;
-      if (typeof printRepair === 'function') printRepair('A5');
-      await _repMarcarImpreso([r], 'hojaPendiente');
+    // Las hojas: se elige UNA vez qué sale (original, copia, las dos o nada)
+    // para todas. Las que se dejan sin imprimir igual se sacan de pendientes.
+    const hojas = c => { for (const r of hoj) { window._printRep = r; if (typeof printRepair === 'function') printRepair('A5', c); } };
+    if (hoj.length) {
+      if (typeof prElegirCopias === 'function') {
+        prElegirCopias(`🧾 ${hoj.length === 1 ? 'La boleta pendiente' : hoj.length + ' boletas pendientes'}: ¿qué imprimo?`, hojas);
+      } else hojas('ambas');
+      await _repMarcarImpreso(hoj, 'hojaPendiente');
     }
     toast('🖨️ Listo', 'success');
   } catch (e) {

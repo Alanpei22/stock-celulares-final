@@ -325,7 +325,7 @@ ok(/Funda/.test(c3.__TG || ''), 'el aviso de Telegram nombra lo que se llevó', 
 c3.__EQ = { marca: 'Apple', modelo: 'iPhone 15', precio: 900000, precioTotal: 908000,
             garantiaMeses: 6, fecha_venta: '2026-10-06T12:00:00.000Z',
             articulos: [{ nombre: 'Funda silicona iPhone 15', qty: 1, precioUnit: 8000 }] };
-r3("printVentaTicket(null, __EQ, 'A5')");
+r3("printVentaTicket(null, __EQ, 'A5', null, 'ambas')");
 const html = r3('__HTML');
 ok(/Funda silicona iPhone 15/.test(html), 'el comprobante nombra el artículo');
 ok(/908\.000/.test(html), 'y el total que pagó', (html.match(/\$[\d.]+/g) || []).slice(0, 6));
@@ -336,7 +336,7 @@ ok(/TOTAL<\/td><td>\$\s?908\.000/.test(html.replace(/\s+/g, ' ')),
 // Sin artículos, el comprobante de siempre.
 c3.__EQ2 = { marca: 'Apple', modelo: 'iPhone 15', precio: 900000, garantiaMeses: 6,
              fecha_venta: '2026-10-06T12:00:00.000Z' };
-r3("printVentaTicket(null, __EQ2, 'A5')");
+r3("printVentaTicket(null, __EQ2, 'A5', null, 'ambas')");
 const html2 = r3('__HTML');
 ok(/TOTAL<\/td><td>\$\s?900\.000/.test(html2.replace(/\s+/g, ' ')),
    'sin artículos, el TOTAL es el precio del celular', (html2.match(/TOTAL[\s\S]{0,60}/) || [''])[0]);

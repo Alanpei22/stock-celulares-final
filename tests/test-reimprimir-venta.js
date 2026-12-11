@@ -64,7 +64,7 @@ DOCS.s1 = { marca: 'Samsung', modelo: 'A32', imei: '356789102345678', precio: 18
   notas: 'Arreglado en el local: Módulo',
   ventaComprobante: { marca: 'Samsung', modelo: 'A32', precio: 150000, forma_pago: 'Efectivo', garantiaMeses: 3,
     accesorios: ['Cargador'], clienteNombre: 'Ana Gómez', comprobanteNro: '0042', fecha_venta: '2026-12-08T15:00:00.000Z' } };
-run("reimprimirVentaA5('s1')");
+run("reimprimirVentaA5('s1', null, 'ambas')");
 ok(VENTANAS.length === 1, 'la ventana se abre en el toque, antes de esperar a Firestore (si no, Chrome la frena)');
 ok(/Preparando el comprobante/.test(VENTANAS[0].html), 'mientras tanto dice "Preparando…"');
 await espera();
@@ -77,11 +77,11 @@ ok(!/Arreglado/.test(h), 'y sin lo que se le arregló');
 console.log('\n3) Una venta de antes (sin el comprobante guardado)');
 VENTANAS = [];
 DOCS.s2 = { marca: 'Moto', modelo: 'G32', precio: 120000, vendido: true, forma_pago: 'Transferencia', fecha_venta: '2026-12-01T15:00:00.000Z' };
-run("reimprimirVentaA5('s2', { precio: 110000 })");
+run("reimprimirVentaA5('s2', { precio: 110000 }, 'ambas')");
 await espera();
 ok(/Moto/.test(VENTANAS[0].html) && /110\.000/.test(VENTANAS[0].html) && /Transferencia/.test(VENTANAS[0].html), 'se arma con el equipo y el precio del movimiento');
 VENTANAS = [];
-run("reimprimirVentaA5('no-existe')");
+run("reimprimirVentaA5('no-existe', null, 'ambas')");
 await espera();
 ok(VENTANAS[0] && !VENTANAS[0].abierta && /No pude traer/.test(run('__TOAST')), 'si no lo encuentra, cierra la ventana y avisa');
 

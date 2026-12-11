@@ -411,7 +411,7 @@ console.log('\n12) Al ingresar un equipo salen solas la hoja y la etiqueta');
 const save = rep.slice(rep.indexOf('async function saveRepair('), rep.indexOf('function _senaAlIngresoACaja'));   // la función entera
 ok(/imprimirIngresoReparacion\(newDoc\)/.test(save), 'saveRepair imprime con el doc recién creado (REPAIRS todavía no lo tiene)');
 const fnIng = printSrc.slice(printSrc.indexOf('async function imprimirIngresoReparacion'), printSrc.indexOf('async function imprimirIngresoReparacion') + 1200);
-ok(fnIng.indexOf('_buildA5') >= 0 && fnIng.indexOf('_buildA5') < fnIng.indexOf('_etiquetaRepHtml'), 'primero la hoja A5, después la etiqueta');
+ok(/prElegirCopias\([\s\S]*_buildA5\(rep, cuales\)/.test(fnIng) && fnIng.indexOf('_etiquetaRepHtml') >= 0, 'la hoja A5 se elige (original, copia, las dos o nada); la etiqueta sale sola');
 ok(/await _imprimirEnIframe\(hoja\)/.test(fnIng) && fnIng.indexOf('await _imprimirEnIframe(hoja)') < fnIng.indexOf('await _imprimirEnIframe(etq)'),
    'por el diálogo, la etiqueta espera a que se cierre el de la hoja');
 // document.open() borra los listeners de la ventana: el load puesto antes no
