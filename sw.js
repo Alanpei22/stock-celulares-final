@@ -1,4 +1,4 @@
-const CACHE = 'cel-v458';
+const CACHE = 'cel-v459';
 const SHELL = ['manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'mp-logo.png',
   // Banners de las notificaciones: cacheados para que el aviso salga completo
   // aunque el celu esté con mala señal cuando llega el push.
@@ -34,17 +34,23 @@ self.addEventListener('fetch', e => {
   // JS y CSS: stale-while-revalidate — sirve del caché al instante, actualiza en fondo
   // json entra acá por la tabla de modelos (vendor/tac.json): se baja una vez
   // y queda cacheada como el resto.
+  // JS / CSS / JSON: PRIMERO LA RED. Antes era "lo guardado primero y se
+  // actualiza atrás": después de cada deploy la app seguía mostrando el código
+  // viejo hasta una o dos recargas más (Alan, 11/12: "los cambios no están").
+  // Ahora se pide lo nuevo; lo guardado se usa solo si no hay internet o si
+  // la red tarda más de 4 segundos (señal mala en el local), para no quedar
+  // con la pantalla en blanco.
   if (['js', 'css', 'json'].includes(ext)) {
     e.respondWith(
-      caches.open(CACHE).then(cache =>
-        cache.match(e.request).then(cached => {
-          const networkFetch = fetch(e.request).then(res => {
-            cache.put(e.request, res.clone());
-            return res;
-          });
-          return cached || networkFetch;
-        })
-      )
+      caches.open(CACHE).then(cache => {
+        const red = fetch(e.request).then(res => {
+          if (res && res.ok) cache.put(e.request, res.clone());
+          return res;
+        });
+        const lento = new Promise(ok => setTimeout(ok, 4000)).then(() => cache.match(e.request));
+        return Promise.race([red, lento.then(c => c || red)])
+          .catch(() => cache.match(e.request).then(c => c || Promise.reject(new Error('sin red ni copia'))));
+      })
     );
     return;
   }
