@@ -256,7 +256,7 @@ function _bilFila(m) {
   const destino = m.tipo === 'pase' ? ` → ${BIL_CUENTAS[bilCuenta(m.cuentaDestino)].lbl}` : '';
   return `<div class="bil-mov" onclick="bilBorrar('${_bilEsc(m.id)}')" title="Tocá para borrarlo">
     <div><b>${_bilEsc(m.desc || m.cat || (m.tipo === 'egreso' ? 'Gasto' : 'Ingreso'))}</b>
-      <small>${f} · ${c.ico} ${c.lbl}${destino}${m.cat ? ' · ' + _bilEsc(m.cat) : ''}${auto ? ' · 🏪 del cierre de caja' : ''}${m.dictado ? ' · 🎤' : ''}</small>
+      <small>${f} · ${c.ico} ${c.lbl}${destino}${m.cat ? ' · ' + _bilEsc(m.cat) : ''}${auto ? ' · 🏪 del cierre de caja' : ''}${m.origen === 'retiro' ? ' · 🏧 retiro de la caja' : ''}${m.dictado ? ' · 🎤' : ''}</small>
       ${m.adjuntoId ? `<button type="button" class="bil-adj" onclick="bilVerAdjunto('${_bilEsc(m.adjuntoId)}', event)">📎 Ver boleta / factura</button>` : ''}</div>
     <b class="${cls}">${signo}${bilPlata(Math.abs(Number(m.monto) || 0)).replace('−', '')}</b></div>`;
 }
@@ -367,6 +367,9 @@ async function bilBorrar(id) {
   const lista = BIL.vista === 'personal' ? BIL.personal : BIL.negMes;
   const m = lista.find(x => x.id === id);
   if (!m) return;
+  // Los retiros dueño entran solos desde la caja del día (caja_extra.js): si se
+  // borraran acá, la caja los volvería a anotar. Se tocan desde la caja.
+  if (m.origen === 'retiro') { alert('Este viene de un 🏧 Retiro dueño de la caja del local. Si está mal, borralo o corregilo desde la caja del día y acá se acomoda solo.'); return; }
   if (!confirm(`¿Borrar "${m.desc || m.cat || 'movimiento'}" de ${bilPlata(m.monto)}?`)) return;
   try {
     await _bilCol().doc(id).delete();

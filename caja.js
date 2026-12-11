@@ -611,6 +611,8 @@ function listenMovimientos() {
       _vsInvalidar();
       renderMovimientos();
       renderStats();
+      // 🏧 Los retiros dueño del día pasan solos a la Caja Dueño (caja_extra.js)
+      if (typeof cdSincronizarRetiros === 'function') cdSincronizarRetiros(currentDate, MOVIMIENTOS, snap.metadata.fromCache);
     }, err => {
       console.error('listenMovimientos onSnapshot error:', err);
       // fallback to get()

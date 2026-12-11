@@ -751,6 +751,131 @@ async function _cdAplicar(mov, quitar) {
   } catch (err) { console.error('[caja dueño] saldo:', err); }
 }
 
+// ── 🏧 Retiro dueño → Caja Dueño (Alan, 11/12) ────────────────────────────
+// Antes, un "Retiro dueño" anotado en la caja del día salía de la caja y no
+// entraba en ningún lado: la Caja Dueño solo se enteraba de lo que se ponía
+// a mano en "¿cuánto te llevás?" al cerrar. Ahora cada retiro entra solo en
+// la Caja Dueño (y por lo tanto en la Billetera → Negocio), en la cuenta del
+// medio con que se sacó.
+//
+// No se anota al guardar el movimiento sino CONCILIANDO: con los movimientos
+// del día a la vista, se compara qué retiros hay en la caja y cuáles están
+// en la Caja Dueño, y se agrega / saca / corrige lo que falte. Así sirve igual
+// si lo cargó un empleado (que no puede escribir en la Caja Dueño: lo pasa la
+// compu del dueño cuando abre la caja), si llegó por Telegram, si se editó
+// el monto, si se borró o si se deshizo el borrado.
+// Cada uno usa un id fijo ('retiro-<id del movimiento>-<cuenta>') y se escribe
+// en una transacción junto con el saldo: si dos compus del dueño concilian a
+// la vez, no se cuenta dos veces.
+// Solo desde el 11/12/2026: los retiros de antes ya se contaron (o no) a mano.
+const CD_RETIRO_DESDE = '2026-12-11';
+const _CD_METODO_CUENTA = { 'Efectivo': 'efectivo', 'Dólares': 'efectivo', 'Transferencia': 'banco', 'MercadoPago': 'mp', 'Débito': 'banco', 'Crédito': 'banco' };
+const _cdCuentaDeMetodo = met => _CD_METODO_CUENTA[met] || 'efectivo';
+
+// Cuánto del retiro salió de cada cuenta (pago dividido incluido)
+function cdRetiroPartes(m) {
+  const p = { efectivo: 0, banco: 0, mp: 0 };
+  const monto = Number(m && m.monto) || 0, m2 = Number(m && m.monto2) || 0;
+  if (Array.isArray(m.pagos) && m.pagos.length) {
+    m.pagos.forEach(x => { if (x) p[_cdCuentaDeMetodo(x.metodo)] += Number(x.monto) || 0; });
+  } else if (m.metodoPago2 && m2 > 0) {
+    p[_cdCuentaDeMetodo(m.metodoPago)] += monto - m2;
+    p[_cdCuentaDeMetodo(m.metodoPago2)] += m2;
+  } else {
+    p[_cdCuentaDeMetodo(m.metodoPago)] += monto;
+  }
+  return p;
+}
+
+// Lo que tendría que haber en la Caja Dueño por los retiros de ese día: { id: mov }
+function cdRetirosEsperados(fecha, movs) {
+  const out = {};
+  if (!fecha || fecha < CD_RETIRO_DESDE) return out;
+  (movs || []).forEach(m => {
+    if (!m || !m.id || m.tipo !== 'egreso' || m.categoria !== RETIRO_CAT_HIST) return;
+    const partes = cdRetiroPartes(m);
+    Object.keys(partes).forEach(c => {
+      const monto = Math.round(partes[c]);
+      if (monto <= 0) return;
+      out['retiro-' + m.id + '-' + c] = {
+        fecha, tipo: 'ingreso', monto, cuenta: c, origen: 'retiro', cajaMovId: m.id,
+        desc: '🏧 Retiro de la caja' + (m.descripcion ? ' · ' + String(m.descripcion).slice(0, 80) : ''),
+        ts: m.createdAt || new Date().toISOString(),
+      };
+    });
+  });
+  return out;
+}
+
+// Qué hay que hacer: { agregar: [[id, mov]], sacar: [[id, mov]] }
+// (un monto cambiado = sacar el viejo y agregar el nuevo)
+function cdRetirosDiferencias(esperados, hay) {
+  const agregar = [], sacar = [];
+  Object.keys(hay).forEach(id => {
+    const q = esperados[id];
+    if (!q || Number(q.monto) !== Number(hay[id].monto)) sacar.push([id, hay[id]]);
+  });
+  Object.keys(esperados).forEach(id => {
+    if (!hay[id] || Number(hay[id].monto) !== Number(esperados[id].monto)) agregar.push([id, esperados[id]]);
+  });
+  return { agregar, sacar };
+}
+
+function _cdSaldoCambios(mov, quitar) {
+  const d = cdEfecto(mov), s = quitar ? -1 : 1, inc = firebase.firestore.FieldValue.increment;
+  return {
+    saldo: inc(s * d.saldo), ingresos: inc(s * d.ingresos), egresos: inc(s * d.egresos),
+    cuentas: { efectivo: inc(s * d.cuentas.efectivo), banco: inc(s * d.cuentas.banco), mp: inc(s * d.cuentas.mp) },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+let _cdRetCola = Promise.resolve();
+const _cdRetFirma = {};   // fecha → lo último conciliado (para no leer de nuevo si no cambió nada)
+// La llama la caja cada vez que cambian los movimientos del día (listenMovimientos).
+function cdSincronizarRetiros(fecha, movs, desdeCache) {
+  if (desdeCache || !fecha || fecha < CD_RETIRO_DESDE) return null;   // del caché pueden faltar movimientos: no se borra nada con eso
+  if (typeof tpCuentaDueno === 'function' && !tpCuentaDueno()) return null;   // solo el dueño escribe en la Caja Dueño
+  const esperados = cdRetirosEsperados(fecha, movs);
+  const firma = Object.keys(esperados).sort().map(id => id + ':' + esperados[id].monto).join('|');
+  if (_cdRetFirma[fecha] === firma) return null;
+  _cdRetCola = _cdRetCola.then(() => _cdConciliarRetiros(fecha, esperados, firma))
+    .catch(e => { console.warn('[caja dueño] retiros:', e); });
+  return _cdRetCola;
+}
+
+async function _cdConciliarRetiros(fecha, esperados, firma) {
+  const col = db.collection('caja_dueno_movimientos');
+  const snap = await col.where('fecha', '==', fecha).get();
+  const hay = {};
+  snap.docs.forEach(d => { const x = d.data(); if (x.origen === 'retiro') hay[d.id] = x; });
+  const { agregar, sacar } = cdRetirosDiferencias(esperados, hay);
+  for (const [id] of sacar) {
+    await db.runTransaction(async t => {
+      const ref = col.doc(id), doc = await t.get(ref);
+      if (!doc.exists) return;
+      t.delete(ref);
+      t.set(_cdSaldoRef(), _cdSaldoCambios(doc.data(), true), { merge: true });
+    });
+  }
+  let nuevos = 0;
+  for (const [id, mov] of agregar) {
+    await db.runTransaction(async t => {
+      const ref = col.doc(id), doc = await t.get(ref);
+      if (doc.exists) return;
+      t.set(ref, mov);
+      t.set(_cdSaldoRef(), _cdSaldoCambios(mov), { merge: true });
+      nuevos += mov.monto;
+    });
+  }
+  _cdRetFirma[fecha] = firma;
+  if (nuevos > 0 && typeof toast === 'function') toast('🏧 ' + fmt(nuevos) + ' del retiro → Caja Dueño', 'success');
+  // Si la Caja Dueño está abierta, que se vea al toque
+  if ((agregar.length || sacar.length) && typeof _loadCajaDueno === 'function'
+      && document.getElementById('cd-movs-list') && document.getElementById('cd-mgmt-overlay')
+      && !document.getElementById('cd-mgmt-overlay').classList.contains('hidden')) _loadCajaDueno();
+}
+
 // Cuenta todo de nuevo y reescribe el documento. Se usa la primera vez (no
 // existe todavía) y desde el botón, si el número dejara de cerrar.
 async function recalcularSaldoCajaDueno(avisar) {
@@ -839,6 +964,9 @@ async function deleteCajaDueno(id) {
       const ref = db.collection('caja_dueno_movimientos').doc(id);
       const doc = await ref.get();
       const m = doc.exists ? doc.data() : null;
+      // Un retiro que vino solo de la caja del día se volvería a anotar al
+      // conciliar: se borra (o corrige) desde el movimiento de la caja.
+      if (m && m.origen === 'retiro') { alert('Este viene de un 🏧 Retiro dueño de la caja del ' + String(m.fecha || '').slice(8, 10) + '/' + String(m.fecha || '').slice(5, 7) + '.\n\nBorralo o corregilo desde ese movimiento de la caja y acá se acomoda solo.'); return; }
       await ref.delete();
       if (m) await _cdAplicar(m, true);
       toast('Movimiento eliminado', 'success');
