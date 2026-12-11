@@ -730,6 +730,8 @@ function toggleHdrMenu() {
     sheetGrupo(toggleHdrMenu, 'Datos', '💾', 'Estadísticas, costos y backup', 'Estadísticas, cargar costos, movimientos, exportar, backup', [
       // El menú ya está en diez renglones (tests/test-menus.js): va adentro.
       // Estadísticas vino acá para dejarle lugar arriba al Control de stock.
+      { icon: '📒', label: 'Equipos vendidos', sub: 'Qué se vendió, a quién, con su IMEI y la garantía',
+        onClick: () => (typeof vrAbrir === 'function') && vrAbrir() },
       { icon: '📊', label: 'Estadísticas', hide: !_puede('reporte'), onClick: () => document.getElementById('stats-btn')?.click() },
       { icon: '💵', label: 'Cargar costos', sub: 'Todos los equipos en una lista (modo dueño)', hide: _soloDueno(),
         onClick: () => (typeof abrirCostosLista === 'function') && abrirCostosLista('equipo') },
@@ -836,6 +838,9 @@ function toggleDashMenu() {
     // 📲 Íconos en la pantalla del celu para Caja, Nueva reparación y Escanear venta (atajo.js)
     { icon: '📲', label: 'Accesos directos en el celu', sub: 'Íconos para Caja, Nueva reparación, Equipo listo y Escanear venta',
       onClick: () => { location.href = 'atajos.html'; } },
+    // Alan (11/12): "no tengo una base de datos de los equipos que vendí" (vendidos-registro.js)
+    { icon: '📒', label: 'Equipos vendidos', sub: 'Qué se vendió, a quién, con su IMEI y la garantía',
+      onClick: () => (typeof vrAbrir === 'function') && vrAbrir() },
     { icon: '📅', label: 'Estado del día', sub: 'El de "ya estamos abiertos", para WhatsApp e Instagram', hide: _soloDueno(),
       onClick: () => (typeof estAbrir === 'function') && estAbrir() },
     // Cuentas y horas del personal, juntos: el menú no pasa de diez renglones

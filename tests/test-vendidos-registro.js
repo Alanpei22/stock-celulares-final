@@ -1,0 +1,58 @@
+// 📒 Equipos vendidos: qué se vendió y a quién.
+// Alan (11/12): "no tengo una base de datos de los equipos que vendí: no hay
+// algo que me diga qué equipo vendí, a quién se lo vendí".
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const DIR = path.join(__dirname, '..') + '/';
+let fails = 0;
+const ok = (c, l, x) => { console.log((c ? '  OK  ' : '  FAIL') + ' · ' + l + (c ? '' : '  → ' + JSON.stringify(x))); if (!c) fails++; };
+const leer = f => fs.readFileSync(DIR + f, 'utf8');
+const ctx = { console, Math, Date, JSON, Number, String, Array, Object, Set, RegExp, localStorage: { getItem: () => null, setItem() {} } };
+vm.createContext(ctx);
+vm.runInContext(leer('vendidos-registro.js'), ctx, { filename: 'vendidos-registro.js' });
+const run = c => vm.runInContext(c, ctx);
+const AHORA = Date.parse('2026-12-11T12:00:00-03:00');
+ctx.STOCK = [
+  { id: 'a', vendido: true, marca: 'Samsung', modelo: 'A32', almacenamiento: '128GB', imei: '356789102345678', precio: 180000,
+    fecha_venta: '2026-12-08T15:00:00.000Z', forma_pago: 'Efectivo', vendedor: 'Nacho', clienteNombre: 'Ana Gómez', clienteTel: '11 2345-6789', clienteDni: '30111222',
+    ventaComprobante: { precio: 150000, garantiaMeses: 3, fecha_venta: '2026-12-08T15:00:00.000Z' } },
+  { id: 'b', vendido: true, marca: 'Motorola', modelo: 'G32', imei: '351111222233334', precio: 120000, fecha_venta: '2026-06-01T15:00:00.000Z',
+    forma_pago: 'Transferencia', garantiaHasta: '2026-09-01T15:00:00.000Z', clienteNombre: 'Pedro Ruiz', clienteTel: '1199998888' },
+  { id: 'c', vendido: true, marca: 'iPhone', modelo: '11', precio: 300000, fecha_venta: '2026-11-20T15:00:00.000Z' },
+  { id: 'd', vendido: false, marca: 'iPhone', modelo: '13', precio: 600000 },
+];
+const F = run(`vrFilas(STOCK, ${AHORA})`);
+
+console.log('\n1) La lista');
+ok(F.length === 3 && F.map(r => r.id).join() === 'a,c,b', 'solo los vendidos, el más nuevo arriba', F.map(r => r.id));
+ok(F[0].equipo === 'Samsung A32 128GB' && F[0].imei === '356789102345678' && F[0].nombre === 'Ana Gómez' && F[0].tel === '11 2345-6789' && F[0].dni === '30111222', 'con el equipo, el IMEI y el comprador');
+ok(F[0].precio === 150000, 'el precio COBRADO (el del comprobante), no el de lista', F[0].precio);
+ok(F[0].enGarantia && /^2027-03-0/.test(F[0].garantiaHasta), 'garantía: 3 meses desde la venta, vigente', F[0].garantiaHasta);
+ok(!F[2].enGarantia && F[2].garantiaHasta.startsWith('2026-09-01'), 'la de junio ya venció');
+ok(F[1].sinComprador && !F[0].sinComprador, 'la que no tiene datos del comprador queda marcada');
+
+console.log('\n2) Buscar y filtrar');
+const f = o => { ctx.__f = o; return run('vrFiltrar(_F, __f)').map(r => r.id).join(); };
+ctx._F = F; run('var _F = this._F');
+ok(f({ q: '345678' }) === 'a', 'por parte del IMEI');
+ok(f({ q: '11 2345 6789' }) === 'a' && f({ q: '1199998888' }) === 'b', 'por teléfono, con o sin espacios');
+ok(f({ q: '30111222' }) === 'a', 'por DNI');
+ok(f({ q: 'ana' }) === 'a' && f({ q: 'gomez' }) === 'a', 'por nombre, sin importar tildes');
+ok(f({ q: 'iphone' }) === 'c' && f({ q: 'motorola g32' }) === 'b', 'por modelo');
+ok(f({ mes: '2026-12' }) === 'a' && f({ tipo: 'garantia' }) === 'a' && f({ tipo: 'sindatos' }) === 'c', 'por mes, en garantía y sin datos del comprador');
+ok(JSON.stringify(run('vrMeses(_F)')) === '["2026-12","2026-11","2026-06"]', 'los meses para elegir, el más nuevo primero');
+
+console.log('\n3) Excel');
+const csv = run('vrCsv(_F, true)');
+ok(csv.startsWith('﻿') && /^.?Fecha;Equipo;Color;IMEI;IMEI 2;Comprador;Teléfono;DNI;Precio;Forma de pago;Vendió;Garantía hasta/.test(csv), 'columnas con ; (para el Excel en castellano)');
+ok(/2026-12-08;Samsung A32 128GB;;356789102345678;;Ana Gómez;11 2345-6789;30111222;150000;Efectivo;Nacho;2027-03-0/.test(csv), 'una fila por venta', csv.split('\r\n')[1]);
+ok(!/Precio/.test(run('vrCsv(_F, false)')), 'sin modo dueño, el Excel va sin precios');
+
+console.log('\n4) Enganchado');
+ok(/src="vendidos-registro\.js"/.test(leer('index.html')) && /src="vendidos-registro\.js"/.test(leer('caja.html')), 'en la página principal y en la caja');
+ok((leer('app.js').match(/label: 'Equipos vendidos'/g) || []).length === 2 && /label: 'Equipos vendidos'/.test(leer('caja.js')), 'en el menú de Inicio, en Stock → Datos y en Caja → Informes');
+const src = leer('vendidos-registro.js');
+ok(/if \(typeof cargarVendidos === 'function'\) return cargarVendidos\(forzar\)/.test(src) && /Date\.now\(\) - g\.t < VR_TTL/.test(src), 'cupo: usa los vendidos que ya trae el Stock (o su caché)');
+ok(/reimprimirVentaA5\('\$\{id\}'\)/.test(src) && /vrWhatsApp\('\$\{id\}'\)/.test(src) && /openDetail\('\$\{id\}'\)/.test(src), 'desde cada venta: comprobante A5, WhatsApp y la ficha');
+
+console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
+process.exit(fails ? 1 : 0);

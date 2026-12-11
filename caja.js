@@ -1197,6 +1197,9 @@ function toggleCajaMenu() {
       { icon: '📅', label: 'Informe anual', sub: 'El año del negocio: mes por mes, rubros, lo más vendido', hide: !isOwner, onClick: () => (typeof informeAnualAbrir === 'function') && informeAnualAbrir() },
       // 📥 La caja vieja de las planillas de Drive (importar-historial.js)
       { icon: '📥', label: 'Importar historial', sub: 'La caja de las planillas de Drive (2025…)', hide: !(isOwner || (typeof tpEsDueno === 'function' && tpEsDueno())), onClick: () => (typeof impAbrir === 'function') && impAbrir() },
+      // Alan (11/12): qué equipo se vendió y a quién (vendidos-registro.js)
+      { icon: '📒', label: 'Equipos vendidos', sub: 'Qué se vendió, a quién, con su IMEI y la garantía',
+        onClick: () => (typeof vrAbrir === 'function') && vrAbrir() },
       { icon: '📈', label: 'Equipos vendidos por mes', sub: 'Los últimos meses juntos: si venís para arriba o para abajo', hide: !isOwner,
         onClick: () => (typeof vmAbrir === 'function') && vmAbrir() },
     ]),
