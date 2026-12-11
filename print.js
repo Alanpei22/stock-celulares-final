@@ -1422,6 +1422,15 @@ const _CSS_SENA = `
 .spagos td{font-size:8.2px;border-bottom:.5px dotted #000;padding:2px 5px}
 .spagos .n{text-align:right;font-weight:700;white-space:nowrap}
 .spagos tr.hoy td{font-weight:800}
+.sreng{width:100%;border-collapse:collapse;margin-bottom:2px}
+.sreng th{font-size:6.4px;text-transform:uppercase;letter-spacing:.08em;border:.8px solid #000;padding:2px 4px;text-align:left;background:#fff}
+.sreng td{font-size:8px;border:.6px solid #000;padding:0 4px;height:6.4mm;vertical-align:middle}
+.sreng .n{text-align:right;white-space:nowrap}
+.sreng tr.sis td{height:4.6mm;font-weight:700}
+.sreng tr.bl td{color:#555}
+.sreng td.sist{font-size:6px;font-weight:400;text-align:center;font-style:italic}
+.sreng th:last-child,.sreng td:last-child{width:26%}
+.sreng-p{font-size:6.6px;margin-bottom:5px;text-align:center}
 .slim{border:1.3px solid #000;padding:3px 7px;margin-bottom:5px;font-size:8.4px}`;
 
 // Encabezado común de los dos comprobantes.
@@ -1550,9 +1559,47 @@ ${_autofitJs(192)}
 }
 
 // ── PLAN AHORRO ───────────────────────────────────────────────
-// Se imprime en CADA pago: el cliente se lleva el detalle de lo que lleva
-// puesto y lo que le falta. Es la libreta del plan.
-function _planBody(d, label) {
+// Antes se imprimía en CADA pago (las dos hojas). Ahora (Alan, 11/12) el
+// ORIGINAL del cliente es una libreta: trae los pagos que ya están en el
+// sistema y RENGLONES EN BLANCO para anotar a mano cada entrega nueva (fecha,
+// importe, cuánto lleva, cuánto falta, firma del local). Así no hace falta
+// imprimir una hoja por pago: se anota en su papel y en el sistema queda
+// registrado igual (plan.pagos). La copia del negocio sigue con el detalle.
+// Mínimo de renglones del original (sistema + en blanco) y en blanco seguro.
+const PLAN_RENGLONES = 12, PLAN_EN_BLANCO_MIN = 4;
+
+function _planRenglonesHtml(p) {
+  const pagos = Array.isArray(p.pagos) ? p.pagos : [];
+  const total = Number(p.precioPactado) || 0;
+  // Con un plan largo no entran todos: los de antes van en un renglón
+  // ("pagos 1 a 6"), y se muestran los últimos.
+  const muestra = 8;
+  const ocultos = Math.max(0, pagos.length - muestra);
+  let lleva = 0;
+  const filas = [];
+  if (ocultos) {
+    const antes = pagos.slice(0, ocultos).reduce((s, x) => s + (Number(x.monto) || 0), 0);
+    lleva += antes;
+    filas.push(`<tr class="sis"><td>1–${ocultos}</td><td>—</td><td class="n">${_prMoney(antes)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="sist">en sistema</td></tr>`);
+  }
+  pagos.slice(ocultos).forEach((x, i) => {
+    lleva += Number(x.monto) || 0;
+    filas.push(`<tr class="sis"><td>${ocultos + i + 1}</td><td>${_prDate(String(x.fecha || '').slice(0, 10))}</td><td class="n">${_prMoney(x.monto)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="sist">en sistema</td></tr>`);
+  });
+  const blancos = Math.max(PLAN_EN_BLANCO_MIN, PLAN_RENGLONES - filas.length);
+  const desde = pagos.length + 1;
+  for (let i = 0; i < blancos; i++) {
+    filas.push(`<tr class="bl"><td>${desde + i}</td><td>____/____/______</td><td class="n">$</td><td class="n">$</td><td class="n">$</td><td></td></tr>`);
+  }
+  return `<table class="sreng">
+    <tr><th>N°</th><th>Fecha</th><th class="n">Entrega</th><th class="n">Lleva</th><th class="n">Falta</th><th>Firma del local</th></tr>
+    ${filas.join('')}
+  </table>
+  <div class="sreng-p">Cada entrega se anota acá y queda registrada en el sistema del local.</div>`;
+}
+
+function _planBody(d, label, copia) {
+  const esCliente = copia === 'cliente';
   const p = d.p;
   const pagos = Array.isArray(p.pagos) ? p.pagos : [];
   const total = Number(p.precioPactado) || 0;
@@ -1586,7 +1633,8 @@ function _planBody(d, label) {
     <div class="sbar-t">${pct}% del plan</div>
   </div>
 
-  ${ultimos.length ? `
+  ${esCliente ? _planRenglonesHtml(p) : ''}
+  ${!esCliente && ultimos.length ? `
   <table class="spagos">
     <tr><th>Pago</th><th>Fecha</th><th>Forma</th><th class="n">Importe</th></tr>
     ${ocultos > 0 ? `<tr><td colspan="4" style="font-size:7px">… ${ocultos} pago${ocultos === 1 ? '' : 's'} anterior${ocultos === 1 ? '' : 'es'} por ${_prMoney(acum - ultimos.reduce((s, x) => s + (Number(x.monto) || 0), 0))}</td></tr>` : ''}
@@ -1617,13 +1665,20 @@ function _planBody(d, label) {
   </div>
 
   ${_senaFirmas(d, (p.cliente || {}).nombre)}
-  <div class="vpie">Traé este comprobante en cada pago · ${d.businessName}</div>
+  <div class="vpie">${esCliente ? 'Traé este comprobante en cada pago para anotar la entrega' : 'Detalle de pagos según el sistema'} · ${d.businessName}</div>
 </div>`;
 }
 
 // plan: el documento del plan (con `pagos` ya incluyendo el de hoy)
 // pagoHoy / metodoHoy: lo que se acaba de entregar (0 = solo reimprimir)
-function printPlanAhorro(plan, pagoHoy, metodoHoy) {
+// cuales: 'original' | 'copia' | 'ambas'; si no se dice, pregunta (con
+// "No imprimir": si el cliente trae su libreta, se anota a mano y listo).
+function printPlanAhorro(plan, pagoHoy, metodoHoy, cuales) {
+  if (!cuales) {
+    prElegirCopias('🧾 Plan ahorro: ¿qué imprimo?', c => printPlanAhorro(plan, pagoHoy, metodoHoy, c),
+      { original: 'Para el cliente, con renglones para anotar las entregas', copia: 'Para el negocio, con el detalle del sistema' });
+    return;
+  }
   const d = _senaDatos(plan);
   d.p = plan;
   d.pagoHoy = Number(pagoHoy) || 0;
@@ -1632,8 +1687,8 @@ function printPlanAhorro(plan, pagoHoy, metodoHoy) {
   _openPrint(`<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>Plan ahorro — ${_pr((plan.equipo || {}).modelo)}</title>
 <style>${_CSS_VENTA_A5}${_CSS_SENA}</style></head><body>
-${_planBody(d, 'Original · cliente')}
-${_planBody(d, 'Copia · negocio')}
+${cuales !== 'copia' ? _planBody(d, 'Original · cliente', 'cliente') : ''}
+${cuales !== 'original' ? _planBody(d, 'Copia · negocio', 'negocio') : ''}
 ${_autofitJs(192)}
 </body></html>`, 'Plan ahorro');
 }

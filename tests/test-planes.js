@@ -281,6 +281,24 @@ ctx.__PLAN.pagos = Array.from({ length: 15 }, (_, i) => ({ fecha: '2026-0' + (i 
 run('printPlanAhorro(__PLAN, 20000, "Efectivo")');
 ok(/pagos anteriores por/.test(ctx.__HTML), 'con 15 pagos resume los viejos en una línea');
 
+console.log('\n9b) Libreta: renglones para anotar las entregas (Alan, 11/12)');
+ctx.__PLAN.pagos = [{ fecha: '2026-06-05', monto: 80000, metodo: 'Efectivo' }, { fecha: '2026-08-20', monto: 345000, metodo: 'Transferencia' }];
+run('printPlanAhorro(__PLAN, 0, "", "ambas")');
+const [libCli, libNeg] = ctx.__HTML.split('<div class="tk">').slice(1);
+ok(/class="sreng"/.test(libCli) && !/class="sreng"/.test(libNeg), 'el original del cliente trae la tabla de renglones; la copia del negocio, el detalle del sistema');
+ok((libCli.match(/<tr class="sis">/g) || []).length === 2 && (libCli.match(/<tr class="bl">/g) || []).length === 10, 'los 2 pagos del sistema ya escritos y 10 renglones en blanco (12 en total)');
+ok(/<td>3<\/td><td>____\/____\/______<\/td>/.test(libCli), 'el primer renglón en blanco sigue la numeración (N° 3)');
+ok(/\$425\.000<\/td><td class="n">\$295\.000/.test(libCli), 'en cada pago del sistema: cuánto lleva y cuánto falta');
+ok(/Firma del local/.test(libCli) && /queda registrada en el sistema/.test(libCli), 'columna para la firma del local y la aclaración');
+ctx.__PLAN.pagos = Array.from({ length: 15 }, (_, i) => ({ fecha: '2026-05-05', monto: 20000 }));
+run('printPlanAhorro(__PLAN, 0, "", "original")');
+ok((ctx.__HTML.match(/class="tk"/g) || []).length === 1, 'se puede imprimir solo el original');
+ok((ctx.__HTML.match(/<tr class="bl">/g) || []).length === 4 && /<td>1–7<\/td>/.test(ctx.__HTML), 'plan largo: los viejos en un renglón y siempre quedan 4 en blanco');
+run('printPlanAhorro(__PLAN, 0, "", "copia")');
+ok((ctx.__HTML.match(/class="tk"/g) || []).length === 1 && /Copia · negocio/.test(ctx.__HTML), 'o solo la copia');
+ok(/if \(!cuales\) \{\s*prElegirCopias\('🧾 Plan ahorro/.test(fs.readFileSync(DIR + 'print.js', 'utf8')), 'al registrar una entrega pregunta qué imprimir (o nada, si se anota a mano)');
+ctx.__PLAN.pagos = [{ fecha: '2026-06-05', monto: 80000, metodo: 'Efectivo' }, { fecha: '2026-08-20', monto: 345000, metodo: 'Transferencia' }];
+
 console.log('\n10) UNA hoja A5 por comprobante, nunca dos en la misma');
 // La reserva ocupa 126 mm de los 196 útiles: si se cae la regla del corte,
 // el original y la copia entran juntos en la misma hoja y el cliente se va
