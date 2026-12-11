@@ -251,6 +251,97 @@ Reglas:
     }
   }
 
+  // ── billeteraDictado: lo que Alan dice en voz alta → movimientos ──────────
+  // Alan (11/12): "un botón para grabar mi voz y le digo 'gasté 2000 en
+  // repuestos, pero vendí 5000 en otra cosa' y se encarga de anotar todo como
+  // corresponde". El navegador pasa la voz a texto; acá se arma un movimiento
+  // por cada cosa que dijo. Nunca se guarda solo: la app los muestra para
+  // confirmar. Lo que no se entiende, no se inventa (va en "duda").
+  if (action === 'billeteraDictado') {
+    const texto = String(data.texto || '').trim().slice(0, 2000);
+    if (!texto) return json({ error: 'No se escuchó nada' }, 400);
+    const cats = data.categorias && typeof data.categorias === 'object' ? data.categorias : {};
+    const lista = (o) => (Array.isArray(o) ? o.map(String).slice(0, 12) : []).map(c => `"${c}"`).join(', ');
+    const def = data.billetera === 'personal' ? 'personal' : 'negocio';
+    const prompt =
+`Sos el que anota la plata de Alan, dueño de TechPoint (un local de venta y reparación de celulares en Argentina). Alan dictó esto en voz alta (puede tener errores de dictado):
+«${texto}»
+
+Armá un movimiento por cada cosa que dijo. Respondé ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown):
+{"movimientos":[{"tipo":"egreso","monto":0,"desc":"","cat":"","cuenta":"efectivo","billetera":"${def}"}],"duda":""}
+Reglas:
+- tipo: "ingreso" si entró plata (vendí, cobré, me pagaron, me dieron), "egreso" si salió (gasté, pagué, compré, saqué). Nada de pases ni ajustes.
+- monto: en pesos, número entero sin símbolos. "2 lucas" = 2000, "5 mil" = 5000, "1 palo" = 1000000, "dos mil quinientos" = 2500. Si no dijo el monto de algo, no lo pongas y explicalo en "duda".
+- desc: corto y claro, como lo anotaría él ("Repuestos", "Venta de funda", "Nafta"). Primera letra en mayúscula.
+- cuenta: "efectivo", "banco" (transferencia, banco, cuenta, CBU) o "mp" (MercadoPago, Mercado Pago, QR). Si no lo dice, "efectivo".
+- billetera: "${def}" salvo que diga claramente que es personal ("de la casa", "mío", "personal", "para mí") → "personal", o del local/negocio → "negocio".
+- cat: la que mejor corresponda. Negocio, gastos: ${lista(cats.negocio_gasto) || '"Otros"'}; negocio, ingresos: ${lista(cats.negocio_ingreso) || '"Otros"'}. Personal, gastos: ${lista(cats.personal_gasto) || '"Otros"'}; personal, ingresos: ${lista(cats.personal_ingreso) || '"Otros"'}. Repuestos, pantallas, módulos o accesorios para el local → "Mercadería" o "Proveedores".
+- duda: vacío si entendiste todo; si algo no quedó claro, una frase corta diciendo qué.`;
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 1500, messages: [{ role: 'user', content: prompt }] })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error?.message || 'Error de API');
+      if (result.stop_reason === 'refusal') return json({ error: 'No se pudo entender' }, 422);
+      const out = (result.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+      const r = parsearDictado(out, def);
+      if (!r) return json({ error: 'No se pudo entender lo que dijiste. Probá de nuevo.' }, 422);
+      return json(r);
+    } catch (err) {
+      return json({ error: err.message }, 500);
+    }
+  }
+
+  // ── billeteraComprobante: foto de una boleta o PDF de una factura → movimiento ──
+  // Alan (11/12): "que pueda sacar fotos a boletas o subir archivos de
+  // facturas". Puede ser algo que pagó (gasto) o algo que cobró (factura que
+  // emitió). Lo que no se lee, vacío: nunca se inventa un monto.
+  if (action === 'billeteraComprobante') {
+    const b64 = String(data.base64 || '');
+    const tipoArch = String(data.mediaType || 'image/jpeg');
+    if (!b64) return json({ error: 'Falta el archivo' }, 400);
+    if (b64.length > 4_000_000) return json({ error: 'El archivo es muy grande' }, 413);
+    const esPdf = tipoArch === 'application/pdf';
+    if (!esPdf && !/^image\/(jpeg|png|webp|gif)$/.test(tipoArch)) return json({ error: 'Formato no soportado' }, 415);
+    const cats = data.categorias && typeof data.categorias === 'object' ? data.categorias : {};
+    const lista = (o) => (Array.isArray(o) ? o.map(String).slice(0, 12) : []).map(c => `"${c}"`).join(', ');
+    const prompt =
+`Esto es ${esPdf ? 'un PDF' : 'una foto'} de una boleta, ticket o factura de Alan, dueño de TechPoint (local de celulares en Argentina).
+Leelo y respondé ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown):
+{"legible":true,"tipo":"egreso","monto":0,"fecha":"","proveedor":"","desc":"","cat":""}
+Reglas:
+- legible: false si no es un comprobante o no se puede leer; en ese caso lo demás vacío o en 0.
+- tipo: "egreso" si es algo que se PAGÓ (una compra, un servicio, un impuesto). "ingreso" si es una factura EMITIDA por TechPoint o un cobro a su favor.
+- monto: el TOTAL en pesos, número sin símbolos (la coma es decimal, el punto separa miles). Si no se lee, 0.
+- fecha: AAAA-MM-DD si figura, sino vacío.
+- proveedor: quién la emitió (comercio, empresa) o a quién se le cobró. Vacío si no figura.
+- desc: corto ("Luz Edenor", "Pantallas Samsung", "Factura a Juan Pérez").
+- cat: gastos: ${lista(cats.negocio_gasto) || '"Otros"'} o ${lista(cats.personal_gasto) || '"Otros"'}; ingresos: ${lista(cats.negocio_ingreso) || '"Otros"'}.
+- No inventes nada que no esté escrito.`;
+    try {
+      const bloque = esPdf
+        ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } }
+        : { type: 'image', source: { type: 'base64', media_type: tipoArch, data: b64 } };
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 1200, messages: [{ role: 'user', content: [bloque, { type: 'text', text: prompt }] }] })
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error?.message || 'Error de API');
+      if (result.stop_reason === 'refusal') return json({ error: 'No se pudo leer' }, 422);
+      const out = (result.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+      const c = parsearComprobante(out);
+      if (!c) return json({ error: 'No se pudo leer el comprobante' }, 422);
+      return json({ comprobante: c });
+    } catch (err) {
+      return json({ error: err.message }, 500);
+    }
+  }
+
   // ── leerEtiquetaEquipo: foto de la etiqueta del proveedor → datos del equipo ──
   // Alan (18/11) carga los equipos desde el celu. La etiqueta trae el IMEI en
   // código de barras y el resto escrito (modelo, capacidad, color, batería,
@@ -521,6 +612,56 @@ export function oficinaLeerRespuesta(result) {
   };
   if (!ia.respuesta && !ia.pasos.length && !ia.borradores.length) return { error: 'No se le ocurrió nada. Probá de nuevo.' };
   return { ia };
+}
+
+// Montos como número o como texto argentino ("$ 12.500,50"). Solo positivos.
+function _montoAR(v) {
+  if (typeof v === 'number') return isFinite(v) && v > 0 ? Math.round(v) : 0;
+  let s = String(v || '').replace(/[^\d.,-]/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = parseFloat(s);
+  return isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+const _CUENTAS_BIL = ['efectivo', 'banco', 'mp'];
+
+// La respuesta del dictado → movimientos sanos (billetera.js). Lo que no tiene
+// monto se descarta. null si no hay nada que anotar y tampoco una duda.
+export function parsearDictado(texto, def = 'negocio') {
+  const m = String(texto || '').match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  let o;
+  try { o = JSON.parse(m[0]); } catch { return null; }
+  const movimientos = (Array.isArray(o && o.movimientos) ? o.movimientos : []).map(x => ({
+    tipo: x && x.tipo === 'ingreso' ? 'ingreso' : 'egreso',
+    monto: _montoAR(x && x.monto),
+    desc: String((x && x.desc) || '').trim().slice(0, 80),
+    cat: String((x && x.cat) || '').trim().slice(0, 40),
+    cuenta: _CUENTAS_BIL.includes(x && x.cuenta) ? x.cuenta : 'efectivo',
+    billetera: (x && x.billetera) === 'personal' ? 'personal' : (x && x.billetera) === 'negocio' ? 'negocio' : (def === 'personal' ? 'personal' : 'negocio'),
+  })).filter(x => x.monto > 0).slice(0, 20);
+  const duda = String((o && o.duda) || '').trim().slice(0, 200);
+  if (!movimientos.length && !duda) return null;
+  return { movimientos, duda };
+}
+
+// La respuesta de la boleta / factura → un movimiento sano. null si no se leyó.
+export function parsearComprobante(texto) {
+  const m = String(texto || '').match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  let o;
+  try { o = JSON.parse(m[0]); } catch { return null; }
+  if (!o || o.legible === false) return null;
+  const monto = _montoAR(o.monto);
+  if (!monto) return null;
+  return {
+    tipo: o.tipo === 'ingreso' ? 'ingreso' : 'egreso',
+    monto,
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : '',
+    proveedor: String(o.proveedor || '').trim().slice(0, 60),
+    desc: String(o.desc || '').trim().slice(0, 80),
+    cat: String(o.cat || '').trim().slice(0, 40),
+  };
 }
 
 // La respuesta del modelo → un ticket con tipos sanos. Los montos se aceptan

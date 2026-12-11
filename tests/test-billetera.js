@@ -44,7 +44,7 @@ const src = leer('billetera.js');
 ok(/db\.collection\('caja_dueno_movimientos'\)/.test(src) && /doc\('cajaDuenoSaldo'\)/.test(src), 'el negocio es la Caja Dueño: lo que se aparta al cerrar la caja entra solo');
 ok(/where\('fecha', '>=', ini\)\.where\('fecha', '<=', fin\)\.onSnapshot/.test(src), 'en vivo: el cierre del local aparece al toque');
 ok(/tpCuentaDueno\(\)/.test(src) && /match \/caja_dueno_movimientos\/\{doc\} \{ allow read, write: if esDueno\(\); \}/.test(leer('firestore.rules')), 'solo el dueño (y la colección ya es solo del dueño en las reglas)');
-ok(/m\.billetera !== 'personal'/.test(leer('caja_extra.js')) && /billetera === 'personal'\) return false/.test(leer('finanzas-report.js')), 'la Caja Dueño y el informe financiero dejan afuera lo personal');
+ok((leer('caja_extra.js').match(/filter\(m => !m\.billetera\)/g) || []).length === 2 && /if \(m\.billetera\) return false/.test(leer('finanzas-report.js')), 'la Caja Dueño y el informe financiero dejan afuera lo personal y las boletas guardadas');
 ok(/<script src="billetera\.js"><\/script>/.test(leer('billetera.html')) && /manifest-billetera\.json/.test(leer('billetera.html')) && /href="billetera\.html"/.test(leer('caja.html')), 'página aparte, instalable, y se entra desde la Caja Dueño');
 
 console.log('\n4) Empezar de cero (Alan, 11/12: "que se borre el historial que tiene")');
@@ -62,5 +62,33 @@ ok(aj0.length === 2 && aj0[0].monto === -920000 && aj0[1].monto === 15000 && aj0
 ok(run("bilAjustesACero({ efectivo: 1000 }, 't', true)")[0].billetera === 'personal', 'los de personal van marcados como personales');
 ok(!/\.delete\(\)[^\n]*historial/.test(src) && /doc\('billetera'\)/.test(src) && /no se borra nada/i.test(src), 'no borra nada: guarda desde cuándo arranca (config/billetera)');
 
-console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
-process.exit(fails ? 1 : 0);
+console.log('\n5) 🎤 Dictar y 📷 boletas (Alan, 11/12)');
+const props = run(`bilPropuestas([{ tipo: 'egreso', monto: 2000, desc: 'Repuestos', cat: 'Mercadería', cuenta: 'efectivo', billetera: 'negocio' },
+  { tipo: 'ingreso', monto: 5000, desc: 'Venta', cuenta: 'mp' }, { tipo: 'egreso', monto: 0, desc: 'sin monto' }], 'negocio')`);
+ok(props.length === 2 && props.every(p => p.ok) && props[1].cuenta === 'mp' && props[1].billetera === 'negocio', '"gasté 2000 en repuestos y vendí 5000": dos movimientos para revisar (lo sin monto no)', props);
+ctx.__p = props[0];
+const mov = run("bilMovDePropuesta(__p, '2026-12-11', 't')");
+ok(mov.tipo === 'egreso' && mov.monto === 2000 && mov.cat === 'Mercadería' && !mov.billetera, 'el del negocio se guarda como siempre (va al saldo de la Caja Dueño)');
+ctx.__p = Object.assign({}, props[1], { billetera: 'personal', monto: '5000' });
+ok(run("bilMovDePropuesta(__p, '2026-12-11', 't')").billetera === 'personal' && run("bilMovDePropuesta(__p, '2026-12-11', 't')").monto === 5000, 'el que marcaste personal, a personal');
+ok(/action: 'billeteraDictado'/.test(src) && /action: 'billeteraComprobante'/.test(src), 'la IA arma los movimientos (dictado y boleta)');
+ok(/bilAnotarPropuestas/.test(src) && !/bilInterpretar[\s\S]{0,1200}_bilCol\(\)\.add/.test(src), 'nunca se guarda solo: primero se revisa y se toca "Anotar"');
+ok(/SpeechRecognition \|\| window\.webkitSpeechRecognition/.test(src) && /rec\.lang = 'es-AR'/.test(src), 'la voz la pasa a texto el navegador, en castellano');
+ok(/billetera: 'adjunto', tipo: 'adjunto'/.test(src) && /m\.adjuntoId = adjuntoId/.test(src) && /bilVerAdjunto/.test(src), 'la boleta o la factura queda guardada con el movimiento (📎), en la colección privada del dueño');
+ok(/filter\(m => !m\.billetera\)/.test(src), 'las boletas guardadas no aparecen como movimientos del negocio');
+ok(/accept = 'image\/\*,application\/pdf'/.test(src) && /BIL_ADJ_MAX = 700 \* 1024/.test(src), 'fotos y PDF, hasta 700 KB (entra en un documento)');
+
+(async () => {
+  console.log('\n6) Lo que contesta la IA (api/ai.js)');
+  const ai = await import('data:text/javascript;base64,' + Buffer.from(leer('api/ai.js').replace(/^import .*$/m, 'const corteSiNoAutorizadoEdge = async () => null;')).toString('base64'));
+  const d = ai.parsearDictado('{"movimientos":[{"tipo":"egreso","monto":"2.000","desc":"Repuestos","cat":"Mercadería"},{"tipo":"ingreso","monto":5000,"desc":"Venta","cuenta":"mp","billetera":"personal"},{"tipo":"egreso","monto":0,"desc":"x"}],"duda":""}', 'negocio');
+  ok(d.movimientos.length === 2 && d.movimientos[0].monto === 2000 && d.movimientos[0].cuenta === 'efectivo' && d.movimientos[0].billetera === 'negocio' && d.movimientos[1].billetera === 'personal', 'el dictado: montos limpios, cuenta y billetera (sin monto no va)', d);
+  ok(ai.parsearDictado('nada') === null && ai.parsearDictado('{"movimientos":[],"duda":"No dijiste cuánto"}').duda === 'No dijiste cuánto', 'si no entendió, lo dice (no inventa)');
+  const c = ai.parsearComprobante('{"legible":true,"tipo":"egreso","monto":"$ 12.500,50","fecha":"2026-12-01","proveedor":"Edenor","desc":"Luz","cat":"Servicios"}');
+  ok(c && c.monto === 12501 && c.fecha === '2026-12-01' && c.desc === 'Luz', 'la boleta: total en pesos y fecha', c);
+  ok(ai.parsearComprobante('{"legible":false}') === null && ai.parsearComprobante('{"legible":true,"monto":0}') === null, 'ilegible o sin monto: no se inventa');
+  const api = leer('api/ai.js');
+  ok(/action === 'billeteraComprobante'/.test(api) && /type: 'document', source: \{ type: 'base64', media_type: 'application\/pdf'/.test(api), 'lee fotos y también facturas en PDF');
+  console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
+  process.exit(fails ? 1 : 0);
+})();

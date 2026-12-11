@@ -168,7 +168,8 @@ function bilEscucharMes() {
   if (BIL.unsubNeg) BIL.unsubNeg();
   const ini = BIL.mes + '-01', fin = BIL.mes + '-31';
   BIL.unsubNeg = _bilCol().where('fecha', '>=', ini).where('fecha', '<=', fin).onSnapshot(s => {
-    BIL.negMes = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(m => !bilEsPersonal(m));
+    // Sin lo personal ni las boletas/facturas guardadas (billetera: 'adjunto')
+    BIL.negMes = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(m => !m.billetera);
     bilPintar();
   }, e => console.error('[billetera] negocio:', e));
 }
@@ -219,6 +220,11 @@ function bilPintar() {
       <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<div onclick="bilAjustar('${k}')" title="Tocá para poner cuánto hay de verdad"><small>${c.ico} ${c.lbl}</small><b>${bilPlata(tot.cuentas[k])}</b></div>`).join('')}</div>
       <small class="bil-ayuda">Tocá una cuenta para poner cuánto hay de verdad (por ejemplo, al empezar).</small>
     </div>
+    <div class="bil-ia-btns">
+      <button type="button" onclick="bilDictar()">🎤 Dictar</button>
+      <button type="button" onclick="bilComprobante()">📷 Boleta / factura</button>
+    </div>
+    <div id="bil-ia">${_bilIaHtml()}</div>
     <div class="bil-acc">
       <button type="button" class="ing" onclick="bilForm('ingreso')">＋ Ingreso</button>
       <button type="button" class="eg" onclick="bilForm('egreso')">− Gasto</button>
@@ -250,7 +256,8 @@ function _bilFila(m) {
   const destino = m.tipo === 'pase' ? ` → ${BIL_CUENTAS[bilCuenta(m.cuentaDestino)].lbl}` : '';
   return `<div class="bil-mov" onclick="bilBorrar('${_bilEsc(m.id)}')" title="Tocá para borrarlo">
     <div><b>${_bilEsc(m.desc || m.cat || (m.tipo === 'egreso' ? 'Gasto' : 'Ingreso'))}</b>
-      <small>${f} · ${c.ico} ${c.lbl}${destino}${m.cat ? ' · ' + _bilEsc(m.cat) : ''}${auto ? ' · 🏪 del cierre de caja' : ''}</small></div>
+      <small>${f} · ${c.ico} ${c.lbl}${destino}${m.cat ? ' · ' + _bilEsc(m.cat) : ''}${auto ? ' · 🏪 del cierre de caja' : ''}${m.dictado ? ' · 🎤' : ''}</small>
+      ${m.adjuntoId ? `<button type="button" class="bil-adj" onclick="bilVerAdjunto('${_bilEsc(m.adjuntoId)}', event)">📎 Ver boleta / factura</button>` : ''}</div>
     <b class="${cls}">${signo}${bilPlata(Math.abs(Number(m.monto) || 0)).replace('−', '')}</b></div>`;
 }
 
@@ -364,7 +371,266 @@ async function bilBorrar(id) {
   try {
     await _bilCol().doc(id).delete();
     if (!bilEsPersonal(m)) await _bilAplicarNegocio(m, true);
+    // La boleta / factura va con él (si ningún otro movimiento la usa)
+    if (m.adjuntoId && ![...BIL.negMes, ...BIL.personal].some(x => x.id !== id && x.adjuntoId === m.adjuntoId)) {
+      await _bilCol().doc(m.adjuntoId).delete().catch(() => {});
+    }
   } catch (e) { console.error('[billetera] borrar:', e); alert('No se pudo borrar'); }
+}
+
+
+// ══════════════════════════════════════════════════════════
+//  🎤 DICTAR y 📷 BOLETAS / FACTURAS (Alan, 11/12)
+// ══════════════════════════════════════════════════════════
+//  "Un botón para grabar mi voz y le digo 'gasté 2000 en repuestos, pero
+//  vendí 5000 en otra cosa' y se encarga de anotar todo como corresponde;
+//  también que pueda sacar fotos a boletas o subir archivos de facturas".
+//  · La voz la pasa a texto el navegador (Web Speech, en castellano). Donde no
+//    hay (algunos iPhone con la app instalada), queda el cuadro de texto: el
+//    micrófono del teclado escribe lo que decís.
+//  · La IA (api/ai.js → billeteraDictado / billeteraComprobante) arma los
+//    movimientos. NUNCA se guarda solo: aparecen para revisar, corregir y
+//    tocar "Anotar".
+//  · La boleta o la factura queda guardada con el movimiento (📎): en la
+//    misma colección privada del dueño, como documento aparte (billetera:
+//    'adjunto'). Foto achicada a ~700 KB; PDF hasta 700 KB.
+const BIL_ADJ_MAX = 700 * 1024;
+let _bilRec = null;
+
+function bilCategoriasParaIA() {
+  return { negocio_gasto: BIL_CATS.negocio.gasto, negocio_ingreso: BIL_CATS.negocio.ingreso,
+           personal_gasto: BIL_CATS.personal.gasto, personal_ingreso: BIL_CATS.personal.ingreso };
+}
+function bilVozDisponible() {
+  return typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+// Las propuestas de la IA → filas para revisar (todas tildadas)
+function bilPropuestas(movs, def) {
+  return (movs || []).filter(m => Number(m && m.monto) > 0).map(m => ({
+    ok: true, tipo: m.tipo === 'ingreso' ? 'ingreso' : 'egreso', monto: Math.round(Number(m.monto)),
+    desc: String(m.desc || ''), cat: String(m.cat || ''), cuenta: bilCuenta(m.cuenta),
+    billetera: m.billetera === 'personal' ? 'personal' : m.billetera === 'negocio' ? 'negocio' : def,
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test(m.fecha || '') ? m.fecha : '',
+  }));
+}
+// Una fila revisada → el movimiento que se guarda
+function bilMovDePropuesta(p, fecha, ts) {
+  const m = { fecha: p.fecha || fecha, ts, tipo: p.tipo === 'ingreso' ? 'ingreso' : 'egreso', monto: Math.round(Number(p.monto) || 0),
+    cuenta: bilCuenta(p.cuenta), desc: String(p.desc || '').trim() || p.cat || (p.tipo === 'ingreso' ? 'Ingreso' : 'Gasto') };
+  if (p.cat) m.cat = p.cat;
+  if (p.billetera === 'personal') m.billetera = 'personal';
+  return m;
+}
+
+// ── 🎤 Dictar ─────────────────────────────────────────────
+function bilDictar() {
+  BIL.form = null;
+  BIL.ia = { modo: 'voz', texto: '', escuchando: false, pensando: false, props: null, duda: '', error: '' };
+  bilPintar();
+  if (bilVozDisponible()) bilEscuchar();
+  else setTimeout(() => document.getElementById('bil-voz-txt')?.focus(), 60);
+}
+function bilEscuchar() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || !BIL.ia) return;
+  try { _bilRec && _bilRec.abort(); } catch (e) {}
+  const rec = new SR();
+  rec.lang = 'es-AR'; rec.interimResults = true; rec.continuous = true;
+  const base = BIL.ia.texto ? BIL.ia.texto + ' ' : '';
+  rec.onresult = ev => {
+    let t = '';
+    for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+    if (BIL.ia) { BIL.ia.texto = (base + t).trim(); const el = document.getElementById('bil-voz-txt'); if (el) el.value = BIL.ia.texto; }
+  };
+  rec.onerror = ev => { if (BIL.ia) { BIL.ia.escuchando = false; if (ev.error === 'not-allowed') BIL.ia.error = 'El navegador no dejó usar el micrófono. Permitilo o escribilo abajo.'; bilPintar(); } };
+  rec.onend = () => { if (BIL.ia && BIL.ia.escuchando) { BIL.ia.escuchando = false; bilPintar(); } };
+  _bilRec = rec;
+  BIL.ia.escuchando = true;
+  try { rec.start(); } catch (e) { BIL.ia.escuchando = false; }
+  bilPintar();
+}
+function bilDejarDeEscuchar() {
+  try { _bilRec && _bilRec.stop(); } catch (e) {}
+  if (BIL.ia) { BIL.ia.escuchando = false; bilPintar(); }
+}
+async function bilInterpretar() {
+  const ia = BIL.ia;
+  if (!ia) return;
+  const el = document.getElementById('bil-voz-txt');
+  if (el) ia.texto = el.value.trim();
+  try { _bilRec && _bilRec.stop(); } catch (e) {}
+  ia.escuchando = false;
+  if (!ia.texto) { ia.error = 'Decí o escribí qué querés anotar.'; bilPintar(); return; }
+  ia.pensando = true; ia.error = ''; bilPintar();
+  try {
+    const res = await apiFetch('/api/ai', { method: 'POST', body: JSON.stringify({ action: 'billeteraDictado',
+      data: { texto: ia.texto, billetera: BIL.vista, categorias: bilCategoriasParaIA() } }) });
+    const r = await res.json();
+    if (!res.ok || r.error) throw new Error(r.error || 'No se pudo');
+    ia.props = bilPropuestas(r.movimientos, BIL.vista);
+    ia.duda = r.duda || '';
+    if (!ia.props.length) ia.error = ia.duda || 'No encontré montos para anotar.';
+  } catch (e) { ia.error = (e && e.message) || 'No se pudo entender (¿sin conexión?)'; }
+  ia.pensando = false;
+  bilPintar();
+}
+
+// ── 📷 Boleta / factura ───────────────────────────────────
+function bilComprobante() {
+  let inp = document.getElementById('bil-archivo');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file'; inp.id = 'bil-archivo'; inp.accept = 'image/*,application/pdf'; inp.style.display = 'none';
+    inp.onchange = () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) bilLeerArchivo(f); };
+    document.body.appendChild(inp);
+  }
+  inp.click();
+}
+function _bilFotoAJpeg(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        let lado = 1600, q = 0.75, url = '';
+        for (let i = 0; i < 6; i++) {
+          const k = Math.min(1, lado / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          url = c.toDataURL('image/jpeg', q);
+          if (url.length * 0.75 <= BIL_ADJ_MAX) break;
+          lado = Math.round(lado * 0.8); q = Math.max(0.5, q - 0.06);
+        }
+        resolve(url.split(',')[1]);
+      };
+      img.onerror = () => reject(new Error('No se pudo abrir la foto'));
+      img.src = e.target.result;
+    };
+    r.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    r.readAsDataURL(file);
+  });
+}
+function _bilArchivoBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = e => resolve(String(e.target.result).split(',')[1]);
+    r.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    r.readAsDataURL(file);
+  });
+}
+async function bilLeerArchivo(file) {
+  BIL.form = null;
+  const esPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  BIL.ia = { modo: 'archivo', pensando: true, props: null, duda: '', error: '', adjunto: null, nombre: file.name || '' };
+  bilPintar();
+  try {
+    if (esPdf && file.size > BIL_ADJ_MAX) throw new Error('El PDF pesa más de 700 KB: no entra. Sacale una foto o mandá uno más liviano.');
+    const base64 = esPdf ? await _bilArchivoBase64(file) : await _bilFotoAJpeg(file);
+    const mediaType = esPdf ? 'application/pdf' : 'image/jpeg';
+    BIL.ia.adjunto = { base64, mediaType, nombre: file.name || (esPdf ? 'factura.pdf' : 'boleta.jpg') };
+    const res = await apiFetch('/api/ai', { method: 'POST', body: JSON.stringify({ action: 'billeteraComprobante',
+      data: { base64, mediaType, categorias: bilCategoriasParaIA() } }) });
+    const r = await res.json();
+    const c = res.ok && r.comprobante;
+    BIL.ia.props = bilPropuestas([c ? { ...c, desc: c.desc || c.proveedor, billetera: BIL.vista } : { tipo: 'egreso', monto: 1, desc: '', billetera: BIL.vista }], BIL.vista);
+    if (!c) { BIL.ia.props[0].monto = ''; BIL.ia.duda = 'No pude leer el monto: completalo vos. El archivo queda guardado igual.'; }
+  } catch (e) { BIL.ia.error = (e && e.message) || 'No se pudo leer'; }
+  BIL.ia.pensando = false;
+  bilPintar();
+}
+
+// ── Revisar y anotar ──────────────────────────────────────
+function bilPropSet(i, k, v) {
+  const p = BIL.ia && BIL.ia.props && BIL.ia.props[i];
+  if (!p) return;
+  if (k === 'monto') p.monto = String(v).replace(/[^\d]/g, '');
+  else if (k === 'ok') p.ok = !!v;
+  else p[k] = v;
+  if (k !== 'monto' && k !== 'desc') bilPintar();
+}
+function bilIaCancelar() { try { _bilRec && _bilRec.abort(); } catch (e) {} BIL.ia = null; bilPintar(); }
+
+async function bilAnotarPropuestas(btn) {
+  const ia = BIL.ia;
+  if (!ia || !ia.props) return;
+  const elegidas = ia.props.filter(p => p.ok && Number(p.monto) > 0);
+  if (!elegidas.length) { alert('No hay nada tildado con monto'); return; }
+  if (btn) btn.disabled = true;
+  const fecha = bilHoyAR(), ts = new Date().toISOString();
+  try {
+    let adjuntoId = null;
+    if (ia.adjunto) {
+      const ref = await _bilCol().add({ billetera: 'adjunto', tipo: 'adjunto', fecha, ts, mediaType: ia.adjunto.mediaType,
+        nombre: ia.adjunto.nombre, data: ia.adjunto.base64 });
+      adjuntoId = ref.id;
+    }
+    for (const p of elegidas) {
+      const m = bilMovDePropuesta(p, fecha, ts);
+      if (adjuntoId) m.adjuntoId = adjuntoId;
+      if (ia.modo === 'voz') m.dictado = String(ia.texto || '').slice(0, 300);
+      await _bilCol().add(m);
+      if (!m.billetera) await _bilAplicarNegocio(m);
+    }
+    BIL.ia = null;
+    bilPintar();
+  } catch (e) {
+    console.error('[billetera] anotar:', e);
+    alert('No se pudo guardar (¿sin conexión?)');
+    if (btn) btn.disabled = false;
+  }
+}
+
+// 📎 Ver la boleta / factura de un movimiento
+async function bilVerAdjunto(id, ev) {
+  if (ev) ev.stopPropagation();
+  const w = window.open('', '_blank');
+  try {
+    const d = await _bilCol().doc(id).get();
+    if (!d.exists) throw new Error('No está el archivo');
+    const a = d.data();
+    const bin = atob(a.data || ''), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: a.mediaType || 'image/jpeg' }));
+    if (w) w.location.href = url; else location.href = url;
+  } catch (e) { if (w) w.close(); alert('No se pudo abrir el archivo'); }
+}
+
+function _bilIaHtml() {
+  const ia = BIL.ia;
+  if (!ia) return '';
+  const tit = ia.modo === 'voz' ? '🎤 Dictar' : '📷 Boleta / factura';
+  let cuerpo = '';
+  if (ia.modo === 'voz' && !ia.props) {
+    cuerpo = `<div class="bil-voz${ia.escuchando ? ' on' : ''}">${ia.escuchando ? '🔴 Escuchando… hablá tranquilo' : bilVozDisponible() ? 'Tocá 🎤 y decí, por ejemplo: "gasté 2000 en repuestos y vendí 5000 de una funda por MercadoPago"' : 'Escribí lo que querés anotar (o usá el micrófono del teclado)'}</div>
+      <textarea id="bil-voz-txt" class="bil-in" rows="3" placeholder="gasté 2000 en repuestos, pero vendí 5000 en otra cosa">${_bilEsc(ia.texto)}</textarea>
+      <div class="bil-fbtn">${bilVozDisponible() ? (ia.escuchando ? '<button type="button" onclick="bilDejarDeEscuchar()">⏹ Parar</button>' : '<button type="button" onclick="bilEscuchar()">🎤 Hablar</button>') : '<button type="button" onclick="bilIaCancelar()">Cancelar</button>'}
+        <button type="button" class="ok" onclick="bilInterpretar()" ${ia.pensando ? 'disabled' : ''}>${ia.pensando ? 'Pensando…' : '✨ Anotar con IA'}</button></div>`;
+  } else if (ia.pensando) {
+    cuerpo = `<div class="bil-voz">${ia.modo === 'archivo' ? '🔎 Leyendo ' + _bilEsc(ia.nombre || 'el archivo') + '…' : 'Pensando…'}</div>`;
+  } else if (ia.props) {
+    const ctas = (i, v) => Object.entries(BIL_CUENTAS).map(([k, c]) => `<option value="${k}"${v === k ? ' selected' : ''}>${c.ico} ${c.lbl}</option>`).join('');
+    cuerpo = `${ia.modo === 'voz' ? `<div class="bil-dicho">“${_bilEsc(ia.texto)}”</div>` : `<div class="bil-dicho">📎 ${_bilEsc(ia.nombre)}</div>`}
+      ${ia.duda ? `<div class="bil-duda">🤔 ${_bilEsc(ia.duda)}</div>` : ''}
+      ${ia.props.map((p, i) => `<div class="bil-prop${p.ok ? '' : ' off'}">
+        <label class="bil-prop-ok"><input type="checkbox" ${p.ok ? 'checked' : ''} onchange="bilPropSet(${i},'ok',this.checked)"></label>
+        <div class="bil-prop-cuerpo">
+          <div class="bil-prop-fila">
+            <button type="button" class="bil-prop-tipo ${p.tipo === 'ingreso' ? 'ing' : 'eg'}" onclick="bilPropSet(${i},'tipo','${p.tipo === 'ingreso' ? 'egreso' : 'ingreso'}')">${p.tipo === 'ingreso' ? '＋ Entró' : '− Salió'}</button>
+            <input class="bil-in bil-prop-monto" inputmode="numeric" value="${_bilEsc(p.monto)}" placeholder="$" oninput="bilPropSet(${i},'monto',this.value)">
+          </div>
+          <input class="bil-in" value="${_bilEsc(p.desc)}" placeholder="Detalle" oninput="bilPropSet(${i},'desc',this.value)">
+          <div class="bil-prop-fila">
+            <select class="bil-in" onchange="bilPropSet(${i},'cuenta',this.value)">${ctas(i, p.cuenta)}</select>
+            <button type="button" class="bil-chip on" onclick="bilPropSet(${i},'billetera','${p.billetera === 'personal' ? 'negocio' : 'personal'}')">${p.billetera === 'personal' ? '🏠 Personal' : '🏪 Negocio'}</button>
+          </div>
+          ${p.cat ? `<small class="bil-prop-cat">${_bilEsc(p.cat)}</small>` : ''}
+        </div></div>`).join('')}
+      <div class="bil-fbtn"><button type="button" onclick="bilIaCancelar()">Cancelar</button><button type="button" class="ok" onclick="bilAnotarPropuestas(this)">✅ Anotar ${ia.props.filter(p => p.ok).length}</button></div>`;
+  }
+  return `<div class="bil-card"><div class="bil-tit">${tit}</div>${ia.error ? `<div class="bil-duda">⚠️ ${_bilEsc(ia.error)}</div>` : ''}${cuerpo}
+    ${!ia.props && !ia.pensando && ia.modo === 'archivo' ? '<div class="bil-fbtn"><button type="button" onclick="bilIaCancelar()">Cerrar</button><button type="button" class="ok" onclick="bilComprobante()">Probar con otro</button></div>' : ''}</div>`;
 }
 
 if (typeof document !== 'undefined' && document.getElementById && typeof window !== 'undefined' && window.BIL_AUTOARRANQUE !== false) {

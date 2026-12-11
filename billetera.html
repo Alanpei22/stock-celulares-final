@@ -62,6 +62,23 @@
     .bil-mov small { display:block; color:var(--t2); font-size:.75rem; margin-top:2px; }
     .bil-mov > b { white-space:nowrap; }
     .bil-vacio { text-align:center; color:var(--t2); padding:26px 10px; }
+    .bil-ia-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+    .bil-ia-btns button { border:1px solid #a16207; background:#2a1f08; color:#fcd34d; font:inherit; font-weight:800; padding:13px 8px; border-radius:12px; cursor:pointer; font-size:.98rem; }
+    .bil-voz { background:#0b1324; border:1px dashed var(--borde); border-radius:12px; padding:10px; color:var(--t2); font-size:.85rem; margin-bottom:6px; }
+    .bil-voz.on { color:#fca5a5; border-color:#ef4444; }
+    .bil-dicho { color:var(--t2); font-style:italic; font-size:.85rem; margin-bottom:8px; }
+    .bil-duda { background:#3b2a0b; color:#fde68a; border-radius:10px; padding:8px 10px; font-size:.85rem; margin-bottom:8px; }
+    .bil-prop { display:flex; gap:8px; border:1px solid var(--borde); border-radius:12px; padding:8px; margin:6px 0; }
+    .bil-prop.off { opacity:.45; }
+    .bil-prop-ok input { width:20px; height:20px; margin-top:10px; }
+    .bil-prop-cuerpo { flex:1; min-width:0; }
+    .bil-prop-fila { display:flex; gap:6px; align-items:center; }
+    .bil-prop-fila .bil-in { margin:4px 0; }
+    .bil-prop-tipo { border:1px solid var(--borde); background:#0b1324; font:inherit; font-weight:800; padding:11px 10px; border-radius:12px; cursor:pointer; white-space:nowrap; }
+    .bil-prop-tipo.ing { color:var(--ing); } .bil-prop-tipo.eg { color:var(--eg); }
+    .bil-prop-monto { font-weight:800; }
+    .bil-prop-cat { color:var(--t2); font-size:.75rem; }
+    .bil-adj { margin-top:6px; border:1px solid var(--borde); background:none; color:#93c5fd; font:inherit; font-size:.75rem; font-weight:700; border-radius:8px; padding:4px 8px; cursor:pointer; }
     .bil-cero { background:#3b2a0b; border:1px solid #a16207; border-radius:14px; padding:12px; margin-bottom:12px; display:flex; flex-direction:column; gap:6px; }
     .bil-cero span { color:#fde68a; font-size:.85rem; }
     .bil-cero button { border:0; background:var(--oro); color:#fff; font:inherit; font-weight:800; padding:11px; border-radius:10px; cursor:pointer; }
