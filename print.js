@@ -1855,7 +1855,7 @@ function _a5Body(rep, label, copia) {
     <div class="fir-t">Recibimos tu equipo</div>
     <div class="fir-txt">El equipo quedó en ${_prEsc(shop === 'TECHPOINT' ? 'TechPoint' : shop)} en el estado descrito. <b>Guardá este comprobante:</b> lo necesitás para retirarlo y para la garantía.</div>
     <div class="fir-g fir-g--cli${qrSvgSeg ? ' fir-g--qr' : ''}">
-      <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Firma y sello · recibió por ${_prEsc(shop === 'TECHPOINT' ? 'TechPoint' : shop)}</div>
+      <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Firma · recibió por ${_prEsc(shop === 'TECHPOINT' ? 'TechPoint' : shop)}</div>
       ${qrSvgSeg ? `<div class="fir-qr">${qrSvgSeg}<span>Seguí tu reparación</span></div>` : ''}
     </div>
   </div>`}
@@ -2052,7 +2052,7 @@ function _entregaClienteHtml(rep) {
     <span class="entr-f">Entregado el: ${f ? '<b>' + f.entrega + '</b>' : _blFecha()}</span>
   </div>
   <div class="entr-fir entr-fir--cli">
-    <div><div class="entr-sp"></div><div class="ln"></div>Firma y sello del local</div>
+    <div><div class="entr-sp"></div><div class="ln"></div>Firma del local</div>
   </div>
   <div class="entr-gar">
     <b>GARANTÍA VÁLIDA POR ${_garDias(rep)} DÍAS</b> desde la fecha de entrega.
