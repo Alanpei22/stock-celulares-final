@@ -1820,7 +1820,7 @@ function _a5Body(rep, label, copia) {
   </div>
 
   ${_clA5(rep)}
-  ${_verifHtml()}
+  ${_verifHtml(rep)}
   ${_importanteHtml()}
 
   ${(accs || rep.observaciones) ? `<div class="box">
@@ -2105,16 +2105,23 @@ const _CSS_ENTREGA = `
 // ╔══════════════════════════════════════════════════════════════╗
 // ║  VERIFICACIÓN AL RECIBIR — casilleros SÍ/NO para tildar      ║
 // ╚══════════════════════════════════════════════════════════════╝
+// Antes se tildaban siempre a mano. Ahora se marcan en el formulario
+// (repairs.js REP_VERIF, `rep.verif`) y salen con la cruz; lo que no se marcó
+// sale en blanco para completarlo a mano. Mismas claves que REP_VERIF.
 const _VERIF_ITEMS = [
-  'Se vio encendido',
-  'Incluye bandeja porta SIM',
-  'Se probaron funciones',
-  'Carga',
+  { k: 'enciende',  t: 'Prende (se vio encendido)' },
+  { k: 'carga',     t: 'Carga' },
+  { k: 'funciones', t: 'Se probaron funciones' },
+  { k: 'bandeja',   t: 'Trae bandeja porta SIM' },
+  { k: 'chip',      t: 'Trae chip' },
+  { k: 'mojado',    t: 'Se mojó / tiene humedad' },
 ];
 
-function _verifHtml() {
-  const filas = _VERIF_ITEMS.map(t =>
-    `<div class="vf"><span class="vf-l">${t}</span><span class="vf-b"><i class="bx"></i>SÍ<i class="bx"></i>NO</span></div>`
+function _verifHtml(rep) {
+  const v = (rep && rep.verif) || {};
+  const caja = on => `<i class="bx${on ? ' bx--on' : ''}">${on ? '✕' : ''}</i>`;
+  const filas = _VERIF_ITEMS.map(({ k, t }) =>
+    `<div class="vf"><span class="vf-l">${t}</span><span class="vf-b">${caja(v[k] === 'si')}SÍ${caja(v[k] === 'no')}NO</span></div>`
   ).join('');
   return `<div class="verif">
   <div class="verif-t">Verificación al recibir el equipo</div>
@@ -2143,7 +2150,8 @@ const _CSS_VERIF = `
 .verif-g{display:grid;grid-template-columns:1fr 1fr;gap:1px 14px}
 .vf{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:7.4px}
 .vf-b{white-space:nowrap;font-size:6.8px;font-weight:700}
-.bx{display:inline-block;width:2.6mm;height:2.6mm;border:.8px solid #000;margin:0 1.5px 0 5px;vertical-align:-.4mm}
+.bx{display:inline-block;width:2.6mm;height:2.6mm;border:.8px solid #000;margin:0 1.5px 0 5px;vertical-align:-.4mm;font-style:normal;text-align:center}
+.bx--on{font-size:2.6mm;line-height:2.3mm;font-weight:900}
 .imp{border:1.6px solid #000;padding:3px 7px;margin-bottom:4px}
 .imp-t{font-size:7.6px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px}
 .imp-l{margin:0;padding-left:9px}

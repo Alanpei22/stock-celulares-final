@@ -1119,6 +1119,14 @@ body.dark .chpin-error { color: #EF9A9A; }
 .acc-check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
 .acc-check input[type="checkbox"] { width: 17px; height: 17px; cursor: pointer; accent-color: var(--accent); }
 .acc-check span { font-size: .86rem; color: var(--pri); user-select: none; }
+/* ✅ Al recibirlo (repairs.js REP_VERIF): Sí / No por renglón */
+.rv-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 14px; }
+.rv-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rv-l { font-size: .86rem; color: var(--pri); }
+.rv-b { display: flex; gap: 4px; flex-shrink: 0; }
+.rv-btn { min-width: 46px; padding: 6px 10px; border-radius: 9px; border: 1.5px solid var(--border, rgba(128,128,128,.3)); background: none; color: var(--pri); font-weight: 700; font-size: .82rem; cursor: pointer; font-family: inherit; }
+.rv-btn.on.si { background: #16a34a; border-color: #16a34a; color: #fff; }
+.rv-btn.on.no { background: #dc2626; border-color: #dc2626; color: #fff; }
 
 /* ── REPAIR ACTION BUTTONS ── */
 .btn-garantia {

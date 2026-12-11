@@ -1176,6 +1176,43 @@ function loadChecklist(data) {
   _updateClFormSummary();
 }
 
+// ── ✅ Al recibirlo (Alan, 11/12) ──────────────────────────────
+// En la hoja había casilleros SÍ / NO para tildar a mano (se vio encendido,
+// carga, bandeja SIM, se probaron funciones). Ahora se marcan en el formulario
+// y la hoja sale con la cruz puesta (print.js _verifHtml). Lo que no se marca
+// sale en blanco, como antes, para completarlo a mano si hace falta.
+// Guardado en la reparación como `verif: { clave: 'si' | 'no' }`.
+const REP_VERIF = [
+  { k: 'enciende',  l: 'Prende' },
+  { k: 'carga',     l: 'Carga' },
+  { k: 'funciones', l: 'Se probaron funciones' },
+  { k: 'bandeja',   l: 'Trae bandeja SIM' },
+  { k: 'chip',      l: 'Trae chip' },
+  { k: 'mojado',    l: 'Se mojó / tiene humedad' },
+];
+let _repVerif = {};
+function repVerifPintar() {
+  const cont = document.getElementById('rep-verif');
+  if (!cont) return;
+  cont.innerHTML = REP_VERIF.map(({ k, l }) => {
+    const v = _repVerif[k] || '';
+    return `<div class="rv-fila"><span class="rv-l">${l}</span><span class="rv-b">
+      <button type="button" class="rv-btn${v === 'si' ? ' on si' : ''}" onclick="repVerifSet('${k}','si')">Sí</button>
+      <button type="button" class="rv-btn${v === 'no' ? ' on no' : ''}" onclick="repVerifSet('${k}','no')">No</button>
+    </span></div>`;
+  }).join('');
+}
+function repVerifSet(k, v) {
+  if (_repVerif[k] === v) delete _repVerif[k]; else _repVerif[k] = v;   // tocar de nuevo = sin marcar
+  repVerifPintar();
+}
+function readVerif() {
+  const out = {};
+  REP_VERIF.forEach(({ k }) => { if (_repVerif[k] === 'si' || _repVerif[k] === 'no') out[k] = _repVerif[k]; });
+  return out;
+}
+function loadVerif(data) { _repVerif = Object.assign({}, data || {}); repVerifPintar(); }
+
 function resetChecklist() {
   document.querySelectorAll('#cl-form-body .cl-item').forEach(item => {
     const dot = item.querySelector('.cl-dot');
@@ -2118,6 +2155,7 @@ function openRepairForm(id) {
     refreshStaffSelect(r.tecnico || '');
     _setGarantiaForm(r.diasGarantia || 0);
     loadChecklist(r.checklist || {});
+    loadVerif(r.verif);
     _loadSeguimientoForm(r);
 
     const accs = r.accesorios || [];
@@ -2190,6 +2228,7 @@ function openRepairForm(id) {
     });
     _setGarantiaForm(0);
     resetChecklist();
+    loadVerif({});
     _resetSeguimientoForm();
     window._currentPatronDots = null;
     window._currentPatronImg  = null;
@@ -2389,6 +2428,7 @@ async function _saveRepairAhora() {
 
   const diasGarantia = _readGarantiaForm();
   const checklist    = readChecklist();
+  const verif        = readVerif();
   const seguimientoFecha = (document.getElementById('rep-fi-seg-fecha') || {}).value || null;
   const seguimientoNota  = (document.getElementById('rep-fi-seg-nota')  || {}).value?.trim() || null;
 
@@ -2435,7 +2475,7 @@ async function _saveRepairAhora() {
         ...existing,
         marca, modelo, arreglo, arreglos, falla, condicion, codigo, imei, patron, patronImg, monto, sena, costo, presupuesto, tecnico,
         fechaIngreso: _repIngresoISO(),
-        fechaEstimada, nombre, tlf, dni, accesorios, observaciones: obs, diasGarantia, checklist,
+        fechaEstimada, nombre, tlf, dni, accesorios, observaciones: obs, diasGarantia, checklist, verif,
         seguimientoFecha, seguimientoNota, seguimientoAck: seguimientoFecha ? (existing.seguimientoFecha === seguimientoFecha ? (existing.seguimientoAck || false) : false) : null
       };
       if (foto) updateData.foto = foto;
@@ -2518,7 +2558,7 @@ async function _saveRepairAhora() {
         fechaIngreso: ahora,
         estadoHistorial: [{ estado: 'reparando', fecha: ahora }],
         esGarantia: false,
-        diasGarantia, checklist,
+        diasGarantia, checklist, verif,
         seguimientoFecha: seguimientoFecha || null,
         seguimientoNota: seguimientoNota || null,
         seguimientoAck: false,
