@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-boleta-dos-copias.js': '🧾 Boleta de reparación: original para el cliente + copia del local con sus firmas; garantía desde la entrega',
   'test-retiros-caja-dueno.js': '🏧 Los retiros dueño de la caja pasan solos a la Caja Dueño (y a la Billetera)',
   'test-billetera.js':      '👛 Billetera: negocio (Caja Dueño, con lo del cierre) y personal, separados y solo del dueño',
   'test-vendidos-registro.js': '📒 Equipos vendidos: qué se vendió y a quién, buscador (IMEI, cliente), garantía y Excel',

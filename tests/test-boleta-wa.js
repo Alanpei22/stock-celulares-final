@@ -10,14 +10,14 @@ const pr = leer('print.js'), rep = leer('repairs.js'), idx = leer('index.html');
 
 console.log('\n1) Las tres opciones');
 const menu = pr.slice(pr.indexOf('function opcionesBoletaReparacion'), pr.indexOf('function opcionesBoletaReparacion') + 900);
-ok(/label: 'Imprimir'/.test(menu) && /label: 'Mandar por WhatsApp'/.test(menu) && /label: 'Descargar imagen'/.test(menu), 'imprimir, WhatsApp y descargar');
+ok(/label: 'Imprimir las dos'/.test(menu) && /label: 'Solo la del cliente'/.test(menu) && /label: 'Mandar por WhatsApp'/.test(menu) && /label: 'Descargar imagen'/.test(menu), 'imprimir, WhatsApp y descargar');
 ok(/opcionesBoletaReparacion\('\$\{r\.id\}'\)/.test(rep), 'el botón 🖨 Boleta de la tarjeta abre las opciones');
 ok(/onclick="whatsappBoletaReparacion\(window\._printRep\)"/.test(idx) && /onclick="descargarBoletaReparacion\(window\._printRep\)"/.test(idx), 'y están en la ficha');
 ok(/onclick="printPromptBoletaWa\(\)"/.test(idx), 'y en la barra después del ingreso');
 
 console.log('\n2) WhatsApp');
 const wa = pr.slice(pr.indexOf('async function whatsappBoletaReparacion'), pr.indexOf('async function _imgAPng'));
-ok(/_qzPaginasPng\(_buildA5\(rep\), '\.tk'/.test(pr), 'la imagen es la misma hoja A5 que se imprime');
+ok(/_qzPaginasPng\(_buildA5\(rep, true\), '\.tk'/.test(pr), 'la imagen es la misma hoja A5 que se imprime (solo el original del cliente)');
 ok(wa.indexOf('navigator.clipboard.write') < wa.indexOf('waAbrir(url)'), 'se copia ANTES de abrir WhatsApp (después Chrome no deja)');
 ok(/if \(!copiada\) await descargarBoletaReparacion\(rep\)/.test(wa), 'si no se puede copiar, se descarga para adjuntarla');
 ok(/navigator\.share\(\{ files: \[archivo\]/.test(wa), 'en el celular se comparte el archivo directo');

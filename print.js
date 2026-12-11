@@ -41,6 +41,8 @@ function _today() {
   return new Date().toLocaleDateString('es-AR', { timeZone:'America/Argentina/Buenos_Aires', day:'2-digit', month:'2-digit', year:'numeric' });
 }
 // Calcula fecha fin de garantía desde hoy
+// (ya no lo usa la boleta de reparación: contaba desde HOY y la garantía corre
+// desde la entrega; ver _entregaFechas)
 function _garantiaFin(dias) {
   const n = Number(dias) || 0;
   if (!n) return null;
@@ -842,7 +844,7 @@ async function imprimirEtiquetaIngreso(rep) {
 async function _boletaImagen(rep) {
   if (typeof _qzPaginasPng !== 'function') throw new Error('falta qz-print.js');
   if (typeof upsertSeguimientoPublico === 'function') upsertSeguimientoPublico(rep);  // que el QR ande
-  const pags = await _qzPaginasPng(_buildA5(rep), '.tk', 134, 196, 200, false);
+  const pags = await _qzPaginasPng(_buildA5(rep, true), '.tk', 134, 196, 200, false);
   if (!pags.length) throw new Error('no se armó la hoja');
   const bin = atob(pags[0]);
   const bytes = new Uint8Array(bin.length);
@@ -857,11 +859,11 @@ function _boletaRep(idOrRep) {
   return lista.find(r => r.id === idOrRep) || window._printRep || null;
 }
 
-function imprimirBoletaReparacion(idOrRep) {
+function imprimirBoletaReparacion(idOrRep, soloCliente) {
   const rep = _boletaRep(idOrRep);
   if (!rep) { if (typeof toast === 'function') toast('No encontré esa reparación', 'error'); return; }
   window._printRep = rep;
-  printRepair('A5');
+  printRepair('A5', soloCliente);
 }
 
 async function descargarBoletaReparacion(idOrRep) {
@@ -937,7 +939,8 @@ function opcionesBoletaReparacion(id) {
   if (!rep) return;
   if (typeof openSheet !== 'function') { imprimirBoletaReparacion(rep); return; }
   openSheet(`Boleta N° ${rep.nOrden || ''}`, [
-    { icon: '🖨️', label: 'Imprimir', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep); } },
+    { icon: '🖨️', label: 'Imprimir las dos', sub: 'Original del cliente + copia del local (la que firma)', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep); } },
+    { icon: '🧾', label: 'Solo la del cliente', sub: 'Si perdió la suya o necesita otra', onClick: () => { closeSheet(); imprimirBoletaReparacion(rep, true); } },
     { icon: '🟢', label: 'Mandar por WhatsApp', sub: rep.tlf ? 'A ' + (rep.nombre || rep.tlf) + ', como imagen' : 'No tiene teléfono cargado',
       onClick: () => { closeSheet(); whatsappBoletaReparacion(rep); } },
     { icon: '⬇️', label: 'Descargar imagen', sub: _boletaNombre(rep), onClick: () => { closeSheet(); descargarBoletaReparacion(rep); } },
@@ -965,13 +968,13 @@ function _imprimirTocando(tipo, html, titulo) {
 // El comprobante de RECEPCIÓN se imprime siempre en A5: es el único formato
 // que quedó (se sacaron A4, 80mm y BT del menú). El parámetro se mantiene por
 // compatibilidad con las llamadas que ya existían.
-function printRepair(format) {
+function printRepair(format, soloCliente) {
   const rep = window._printRep;
   if (!rep) return;
   // Asegurar el doc de seguimiento público (para que el QR funcione,
   // también en reparaciones viejas que se reimprimen)
   if (typeof upsertSeguimientoPublico === 'function') upsertSeguimientoPublico(rep);
-  _imprimirTocando('hoja', _buildA5(rep));
+  _imprimirTocando('hoja', _buildA5(rep, soloCliente));
 }
 
 // ══════════════════════════════════════════
@@ -1654,17 +1657,30 @@ function _arreglosA5(rep) {
   }</div>`;
 }
 
-function _a5Body(rep, label) {
+// DOS HOJAS (Alan, 11/12): antes salía una sola, "Comprobante del cliente",
+// con los lugares para firmar al dejar y al retirar el equipo. Pero esa hoja
+// se la llevaba el cliente, así que el local no se quedaba con nada firmado:
+// ni la conformidad con el estado del equipo y las condiciones (lo que
+// respalda un reclamo o un equipo abandonado) ni el "recibí conforme".
+// Mandarle la boleta por WhatsApp no alcanza: muchos dejan su único celular.
+//   copia 'cliente' → ORIGINAL que se lleva el cliente: firma el local
+//                      ("recibido por") y al entregar se le anota la fecha y
+//                      hasta cuándo tiene garantía.
+//   copia 'local'   → la que firma el cliente al dejarlo y al retirarlo, y
+//                      queda en el local.
+// Las condiciones van en las dos: el cliente firma que las acepta.
+function _a5Body(rep, label, copia) {
+  const esLocal = copia === 'local';
   const shop  = (window._DAKI_NAME || 'TechPoint').toUpperCase();
   const saldo = _prSaldo(rep);
   const accs  = _prAccs(rep.accesorios);
-  const garFin = rep.diasGarantia > 0 ? _garantiaFin(rep.diasGarantia) : null;
   // El patrón de desbloqueo NO se imprime. La boleta se la lleva el cliente y
   // además queda dando vueltas por el mostrador: es la llave del teléfono en
   // papel. El técnico lo ve dibujado en la ficha de la app.
   // El QR va DENTRO del recuadro de firmas: aprovecha el alto que ese bloque ya
   // ocupa, así no le suma milímetros a la hoja (el A5 entra justo).
-  const qrSvgSeg = (typeof qrSeguimientoSvg === 'function') ? qrSeguimientoSvg(rep, 25) : '';
+  // (la copia del local no lo lleva: el que sigue la reparación es el cliente)
+  const qrSvgSeg = (!esLocal && typeof qrSeguimientoSvg === 'function') ? qrSeguimientoSvg(rep, 25) : '';
 
   return `
 <div class="tk">
@@ -1676,7 +1692,7 @@ function _a5Body(rep, label) {
     </div>
     <div class="hd-r">
       <div class="orden">ORDEN N° ${_pr(rep.nOrden)}</div>
-      <div class="copia">${label}</div>
+      <div class="copia${esLocal ? ' copia--local' : ''}">${label}</div>
     </div>
   </div>
 
@@ -1729,22 +1745,32 @@ function _a5Body(rep, label) {
     <tr class="hl"><td>SALDO A PAGAR AL RETIRAR</td><td class="a">${_prMoney(saldo)}</td></tr>
   </table>
 
-  ${garFin ? `<div class="gar"><b>GARANTÍA ${rep.diasGarantia} DÍAS</b> — válida hasta ${garFin}. Cubre exclusivamente el trabajo realizado.</div>` : ''}
-
+  ${/* Antes acá decía "GARANTÍA N DÍAS — válida hasta <fecha>", con la fecha
+        contada desde el día que se IMPRIMÍA (el del ingreso). Pero la garantía
+        corre desde la ENTREGA (lo dicen las condiciones): si la reparación
+        tardaba dos semanas, la fecha quedaba corrida, y además la hoja decía la
+        garantía dos veces con fechas distintas. Ahora va una sola vez, en el
+        recuadro de la entrega, con la fecha de entrega real. */ ''}
   ${_condicionesHtml(rep)}
 
-  <div class="fir-box">
+  ${esLocal ? `<div class="fir-box">
     <div class="fir-t">Conformidad del cliente al dejar el equipo</div>
     <div class="fir-txt">Declaro que los datos y el estado del equipo son los descritos, y acepto las condiciones del servicio detalladas arriba.</div>
-    <div class="fir-g${qrSvgSeg ? ' fir-g--qr' : ''}">
+    <div class="fir-g">
       <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Firma del cliente</div>
       <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Aclaración</div>
-      <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Firma del técnico</div>
+      <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Recibió por ${_prEsc(shop === 'TECHPOINT' ? 'TechPoint' : shop)}</div>
+    </div>
+  </div>` : `<div class="fir-box">
+    <div class="fir-t">Recibimos tu equipo</div>
+    <div class="fir-txt">El equipo quedó en ${_prEsc(shop === 'TECHPOINT' ? 'TechPoint' : shop)} en el estado descrito. <b>Guardá este comprobante:</b> lo necesitás para retirarlo y para la garantía.</div>
+    <div class="fir-g fir-g--cli${qrSvgSeg ? ' fir-g--qr' : ''}">
+      <div class="fir-c"><div class="fir-sp"></div><div class="ln"></div>Firma y sello · recibió por ${_prEsc(shop === 'TECHPOINT' ? 'TechPoint' : shop)}</div>
       ${qrSvgSeg ? `<div class="fir-qr">${qrSvgSeg}<span>Seguí tu reparación</span></div>` : ''}
     </div>
-  </div>
+  </div>`}
 
-  ${_entregaHtml(rep)}
+  ${esLocal ? _entregaHtml(rep) : _entregaClienteHtml(rep)}
 </div>`;
 }
 
@@ -1798,6 +1824,9 @@ body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;font-size:8.4px;line-
 .fir-sp{height:15mm}
 .fir-g--qr .fir-sp{height:11mm}
 .fir-g .ln{border-top:.8px solid #000;margin-bottom:1.5px}
+.fir-g--cli{grid-template-columns:1fr}
+.fir-g--cli.fir-g--qr{grid-template-columns:1fr auto;gap:14mm}
+.copia--local{border:1px solid #000;padding:.5px 4px;display:table;margin-left:auto}
 .fir-qr{text-align:center;line-height:1.1}
 .fir-qr svg{width:19mm;height:19mm;display:block;margin:0 auto}
 .fir-qr span{font-size:5.6px;font-weight:700;display:block;margin-top:.5px}
@@ -1842,11 +1871,14 @@ function _autofitJs(altoMm) {
 })();<\/script>`;
 }
 
-function _buildA5(rep) {
+// `soloCliente`: solo el original (reimprimir porque lo perdió, o la imagen
+// para WhatsApp). Sin eso salen las dos hojas: original + copia del local.
+function _buildA5(rep, soloCliente) {
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>Orden N°${rep.nOrden || ''}</title>
 <style>${_CSS_A5}${_CSS_COND}${_CSS_ENTREGA}${_CSS_VERIF}</style></head><body>
-${_a5Body(rep, 'Comprobante del cliente')}
+${_a5Body(rep, 'Original · para el cliente', 'cliente')}
+${soloCliente ? '' : _a5Body(rep, 'Copia del local · firma el cliente', 'local')}
 ${/* 196mm es el alto útil real (A5 menos 7mm de margen arriba y abajo).
       Se apunta a 192 para dejar 4mm de colchón: los márgenes de la impresora
       nunca son exactos y si se pasa por medio milímetro salta a dos hojas. */''}
@@ -1903,15 +1935,51 @@ function _bizLinea() {
   return [b.dir, b.tel ? 'WhatsApp ' + b.tel : '', b.extra].filter(Boolean).join(' · ');
 }
 
+// La fecha de entrega y el vencimiento de la garantía: si la orden ya se
+// entregó (reimpresión), salen escritos; si no, en blanco para completar.
+function _prEsc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+function _garDias(rep) { const d = Number(rep && rep.diasGarantia) || 0; return d > 0 ? d : 30; }   // mínimo legal si no se cargó
+function _prFechaAR(d) { return d.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }); }
+function _entregaFechas(rep) {
+  const t = rep && rep.fechaEntrega ? new Date(rep.fechaEntrega) : null;
+  if (!t || isNaN(t)) return null;
+  const vence = new Date(t.getTime() + _garDias(rep) * 86400000);
+  return { entrega: _prFechaAR(t), vence: _prFechaAR(vence) };
+}
+function _blFecha() { const bl = n => '<u>' + '&nbsp;'.repeat(n) + '</u>'; return `${bl(4)}/${bl(4)}/${bl(6)}`; }
+
+// En el ORIGINAL del cliente: al entregarle el equipo, el local le anota la
+// fecha y hasta cuándo tiene garantía, y firma. Es lo que el cliente presenta
+// si vuelve por garantía.
+function _entregaClienteHtml(rep) {
+  const f = _entregaFechas(rep);
+  return `
+<div class="entr">
+  <div class="entr-t">Entrega y garantía · lo completa el local al entregarte el equipo</div>
+  <div class="entr-r">
+    <span class="entr-f">Entregado el: ${f ? '<b>' + f.entrega + '</b>' : _blFecha()}</span>
+    <span class="entr-f">Garantía hasta: ${f ? '<b>' + f.vence + '</b>' : _blFecha()}</span>
+  </div>
+  <div class="entr-fir entr-fir--cli">
+    <div><div class="entr-sp"></div><div class="ln"></div>Firma y sello del local</div>
+  </div>
+  <div class="entr-gar">
+    <b>GARANTÍA ${_garDias(rep)} DÍAS</b> desde la fecha de entrega.
+    <div class="entr-gar-s">Cubre el trabajo realizado y el repuesto colocado (ver exclusiones en las condiciones). <b>Presentá este comprobante para hacerla válida.</b></div>
+  </div>
+</div>`;
+}
+
+// En la COPIA DEL LOCAL: el "recibí conforme" que firma el cliente al retirar.
 function _entregaHtml(rep) {
-  const dias = Number(rep && rep.diasGarantia) || 0;
-  const garDias = dias > 0 ? dias : 30; // mínimo legal si no se cargó garantía
+  const garDias = _garDias(rep);
+  const f = _entregaFechas(rep);
   const bl = n => '<u>' + '&nbsp;'.repeat(n) + '</u>';
   return `
 <div class="entr">
-  <div class="entr-t">Entrega y garantía · a completar al retirar el equipo</div>
+  <div class="entr-t">Retiro del equipo · firma el cliente al llevárselo</div>
   <div class="entr-r">
-    <span class="entr-f">Fecha de entrega: ${bl(4)}/${bl(4)}/${bl(6)}</span>
+    <span class="entr-f">Fecha de entrega: ${f ? '<b>' + f.entrega + '</b>' : _blFecha()}</span>
     <span class="entr-f">Hora: ${bl(7)}</span>
     <span class="entr-f">Saldo abonado: $${bl(12)}</span>
   </div>
@@ -1922,8 +1990,8 @@ function _entregaHtml(rep) {
     <div><div class="entr-sp"></div><div class="ln"></div>DNI</div>
   </div>
   <div class="entr-gar">
-    <b>GARANTÍA ${garDias} DÍAS</b> desde la fecha de entrega · vence el ${bl(4)}/${bl(4)}/${bl(6)}
-    <div class="entr-gar-s">Cubre el trabajo realizado y el repuesto colocado (ver exclusiones en las condiciones). <b>Presentá este comprobante para hacerla válida.</b></div>
+    <b>GARANTÍA ${garDias} DÍAS</b> desde la fecha de entrega · vence el ${f ? '<b>' + f.vence + '</b>' : _blFecha()}
+    <div class="entr-gar-s">Cubre el trabajo realizado y el repuesto colocado (ver exclusiones en las condiciones).</div>
   </div>
 </div>`;
 }
@@ -1937,6 +2005,7 @@ const _CSS_ENTREGA = `
 .entr-txt{font-size:6.2px;margin-bottom:7px}
 .entr-fir{display:grid;grid-template-columns:1.3fr 1.3fr .8fr;gap:10px;font-size:6.4px;text-align:center}
 .entr-sp{height:12mm}
+.entr-fir--cli{grid-template-columns:1fr;max-width:60%}
 .entr-fir .ln{border-top:.8px solid #000;margin-bottom:1.5px}
 .entr-gar{border-top:.7px solid #000;margin-top:5px;padding-top:2.5px;font-size:7.4px}
 .entr-gar u{text-decoration:none;border-bottom:.7px solid #000;display:inline-block;min-width:9mm}

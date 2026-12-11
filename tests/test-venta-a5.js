@@ -112,7 +112,7 @@ ctx.__REP = { id: 'r1', nOrden: 7123, marca: 'Samsung', modelo: 'A54', arreglo: 
               tokenSeguimiento: 'k3n8x2p9qm4vb7ctd5ef' };
 const a5rec = vm.runInContext('_buildA5(__REP)', ctx);
 ok(/Entrega y garantía/.test(a5rec), 'el A5 de recepción trae el recuadro de ENTREGA');
-ok(/a completar al retirar/.test(a5rec), 'dice que se completa al retirar');
+ok(/firma el cliente al llevárselo/.test(a5rec) && /lo completa el local al entregarte el equipo/.test(a5rec), 'dice que se completa al retirar (en la copia del local y en el original)');
 ok(/Fecha de entrega/.test(a5rec) && /Saldo abonado/.test(a5rec), 'tiene fecha de entrega y saldo');
 ok(/Firma del cliente/.test(a5rec), 'y la firma del cliente al retirar');
 ok(/GARANTÍA 90 DÍAS/.test(a5rec), 'con la garantía y su vencimiento');
