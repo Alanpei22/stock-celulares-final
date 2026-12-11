@@ -62,6 +62,24 @@ usa la app en el mostrador, no un programador.
   La vertical es para el **estado de WhatsApp**: arriba (~250px) y abajo
   (~280px) WhatsApp pone el nombre y el "Responder", ahí no va nada importante.
 
+## La Billetera (billetera.html + billetera.js)
+
+- **Cuando Alan dice "la billetera", es SIEMPRE esta webapp** (Alan, 11/12:
+  "cuando quiera modificar esto, le vamos a decir LA BILLETERA"). Link:
+  `/billetera.html`. Solo la ve el dueño.
+- Dos carteras: **🏪 Negocio** = la misma Caja Dueño del local (no una copia:
+  `caja_dueno_movimientos` sin campo `billetera` + saldo en
+  `config/cajaDuenoSaldo`) y **🏠 Personal** (misma colección con
+  `billetera: 'personal'`). "➡️ Pasar a Personal" saca de una y pone en la otra.
+- Entra solo en Negocio: lo que se lleva al cerrar la caja, transferencias/MP
+  del día y los 🏧 Retiro dueño (conciliados desde la caja del día,
+  `cdSincronizarRetiros` en `caja_extra.js`, desde el 11/12/2026).
+- 🎤 Dictar y 📷 Boleta / factura: la IA (`api/ai.js`, `billeteraDictado` y
+  `billeteraComprobante`) propone, nada se guarda sin tocar "Anotar". Las
+  boletas van en la misma colección con `billetera: 'adjunto'` (no en Storage).
+- Todo lo que tenga campo `billetera` queda afuera de la Caja Dueño y del
+  informe financiero. Pruebas: `test-billetera.js`, `test-retiros-caja-dueno.js`.
+
 ## Cosas que no son obvias
 
 - **Las reglas de Firebase NO viajan con el push.** Si cambiás
