@@ -101,6 +101,20 @@ ok(run("cvLeer('mov')").vendidoPor === 'Pedro Gomez', 'uno nuevo se guarda proli
 const rs = run(`cvResumen(${JSON.stringify([{ tipo: 'ingreso', vendidoPor: 'nacho', monto: 100, fecha: '2026-12-09' }, { tipo: 'ingreso', vendidoPor: 'Nacho ', monto: 200, fecha: '2026-12-09' }, { tipo: 'ingreso', vendidoPor: 'NACHO', monto: 300, fecha: '2026-12-09' }])}, '2026-12')`);
 ok(rs.length === 1 && rs[0].nombre === 'Nacho' && rs[0].total === 600, 'en el informe, las ventas con el nombre escrito distinto son de la misma persona', rs.map(r => [r.nombre, r.total]));
 ok(/JSON\.stringify\(crudos\) !== JSON\.stringify\(limpios\)/.test(leer('canal-venta.js')), 'al abrir el informe, el dueño deja la lista guardada limpia');
+
+console.log('\n2c) Apodos: "Dani y Daniela son la misma persona" (Alan, 11/12)');
+ctx.localStorage.setItem('cvAjustesVenta', JSON.stringify({ nombres: ['Dani', 'Nacho', 'daniela', 'dani'], compartidas: [] }));
+run('_cvAj = null');
+ok(JSON.stringify(run('cvVendedoras()')) === '["Daniela","Nacho"]', 'una sola pastillita: Daniela', run('cvVendedoras()'));
+ctx.localStorage.setItem('cvAjustesVenta', JSON.stringify({ nombres: ['Dani', 'Nacho'], compartidas: [] }));
+run('_cvAj = null');
+ok(JSON.stringify(run('cvVendedoras()')) === '["Daniela","Nacho"]', 'aunque en la lista guardada esté solo "Dani", se muestra "Daniela"', run('cvVendedoras()'));
+els['mov-cv-nombre'].value = 'dani';
+ok(run("cvLeer('mov')").vendidoPor === 'Daniela', 'si escriben "dani", la venta queda a nombre de Daniela');
+const rd = run(`cvResumen(${JSON.stringify([{ tipo: 'ingreso', vendidoPor: 'Dani', monto: 100, fecha: '2026-12-09' }, { tipo: 'ingreso', vendidoPor: 'Daniela', monto: 200, fecha: '2026-12-09' }, { tipo: 'ingreso', canal: 'online', vendedorOnline: 'DANI', monto: 50, fecha: '2026-12-09' }])}, '2026-12')`);
+ok(rd.length === 1 && rd[0].nombre === 'Daniela' && rd[0].total === 350, 'en el informe, las ventas de "Dani" (también las viejas) se suman a Daniela', rd.map(x => [x.nombre, x.total]));
+ok(JSON.stringify(run("cvNombresDeTexto('Dani, Nacho, Daniela')")) === '["Daniela","Nacho"]', 'al editar la lista a mano, "Dani" y "Daniela" quedan en una');
+ok(run("cvNombreDeLista('Danielita')") === 'Danielita', 'otros nombres parecidos no se tocan');
 run('_cvAj = null'); ctx.localStorage.setItem('cvAjustesVenta', 'null');
 
 console.log('\n3) El informe: cuánto vendió cada uno y la comisión de las online');

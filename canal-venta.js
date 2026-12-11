@@ -75,10 +75,23 @@ function cvAjustes() {
 //    venta queda a nombre de esa persona y no aparece otra pastillita;
 //  · en el informe, las ventas viejas con el nombre escrito distinto se
 //    suman a la misma persona.
-function _cvClave(n) {
+function _cvClaveCruda(n) {
   return String(n == null ? '' : n).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 }
+// APODOS: la misma persona con dos nombres (Alan, 11/12: "Dani y Daniela son
+// la misma persona"). Salían dos pastillitas y en el informe sus ventas se
+// partían en dos. Con esto "Dani" ES "Daniela" en todos lados: la pastillita
+// es una sola, si escriben "Dani" la venta queda a nombre de Daniela, y las
+// ventas viejas anotadas como "Dani" se suman a ella. Se agregan acá:
+// apodo (en minúscula, sin tildes) → el nombre que se muestra.
+const CV_APODOS = { 'dani': 'Daniela' };
+function _cvClave(n) {
+  const k = _cvClaveCruda(n);
+  return CV_APODOS[k] ? _cvClaveCruda(CV_APODOS[k]) : k;
+}
+// El nombre "oficial" de un apodo; si no es apodo, el mismo escrito prolijo
+function _cvNombreReal(n) { return CV_APODOS[_cvClaveCruda(n)] || cvNombreLindo(n); }
 function cvNombreLindo(n) {
   return String(n == null ? '' : n).trim().replace(/\s+/g, ' ').slice(0, 30).split(' ')
     .map(w => (w === w.toLowerCase() || w === w.toUpperCase()) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w)
@@ -86,7 +99,7 @@ function cvNombreLindo(n) {
 }
 function cvVendedoras() {
   const vistos = new Set();
-  return (cvAjustes().nombres || []).map(cvNombreLindo).filter(n => {
+  return (cvAjustes().nombres || []).map(_cvNombreReal).filter(n => {
     const k = _cvClave(n); if (!k || vistos.has(k)) return false; vistos.add(k); return true;
   }).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
 }
@@ -94,7 +107,7 @@ function cvVendedoras() {
 function cvNombreDeLista(n) {
   const k = _cvClave(n);
   if (!k) return '';
-  return cvVendedoras().find(x => _cvClave(x) === k) || cvNombreLindo(n);
+  return cvVendedoras().find(x => _cvClave(x) === k) || _cvNombreReal(n);
 }
 // Una lectura por apertura de la pantalla (y queda guardada en el aparato)
 async function cvCargarVendedoras() {
@@ -110,7 +123,7 @@ async function cvCargarVendedoras() {
 }
 function cvNombresDeTexto(t) {
   const vistos = new Set();
-  return String(t || '').split(/[,\n]+/).map(cvNombreLindo).filter(x => {
+  return String(t || '').split(/[,\n]+/).map(_cvNombreReal).filter(x => {
     const k = _cvClave(x); if (!k || vistos.has(k)) return false; vistos.add(k); return true;
   }).slice(0, 20);
 }
@@ -235,7 +248,7 @@ function cvFalta(p) {
 // mal escrito, se corrige desde 💸 Comisiones → ⚙️ Vendedores.
 const CV_MAX_NOMBRES = 20;
 function cvRecordarNombre(nombre) {
-  const n = cvNombreLindo(nombre);
+  const n = _cvNombreReal(nombre);
   if (!n) return false;
   const aj = cvAjustes();
   const lista = aj.nombres || [];
