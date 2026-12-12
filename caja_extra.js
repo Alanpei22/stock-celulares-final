@@ -895,8 +895,13 @@ function cdMovsQueCuentan(movs, inicio) {
   // Lo de la billetera PERSONAL y las boletas/facturas guardadas (billetera.js,
   // campo `billetera`) viven en esta misma colección (es la que solo lee el
   // dueño), pero no son movimientos del negocio: afuera.
+  // Con punto de arranque, los ajustes que puso el "empezar de cero" tampoco:
+  // eran para dejar todo en $0, no plata que se movió (misma regla que
+  // bilDesdeInicio en billetera.js; importa si el arranque se corre a las
+  // 00:00 de ese día con "📅 Contar desde otro día").
+  const esCero = m => m.tipo === 'ajuste' && (m.origen === 'cero' || m.desc === 'Billetera: empecé de cero');
   return (movs || []).filter(m => m && !m.billetera)
-    .filter(m => !inicio || String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio);
+    .filter(m => !inicio || (!esCero(m) && String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio));
 }
 async function _cdInicioBilletera() {
   try {

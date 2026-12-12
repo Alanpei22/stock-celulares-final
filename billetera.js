@@ -107,16 +107,41 @@ const _bilIniRef = () => db.collection('config').doc('billetera');
 // y de ahí para atrás no se muestra. El historial queda guardado en la Caja
 // Dueño. Para que el saldo arranque en $0 se anota un ajuste por cuenta con
 // lo que había (así la Caja Dueño y la Billetera siguen diciendo lo mismo).
+// Los ajustes que puso el "empezar de cero" no son plata que entró o salió:
+// eran para dejar las cuentas en $0. Con un punto de arranque no cuentan nunca
+// (si el arranque se corre para atrás, ver bilContarDesde, contarlos dejaría
+// el saldo mal).
+function bilEsAjusteCero(m) {
+  return !!m && m.tipo === 'ajuste' && (m.origen === 'cero' || m.desc === 'Billetera: empecé de cero');
+}
 function bilDesdeInicio(movs, inicio) {
   if (!inicio) return movs || [];
-  return (movs || []).filter(m => String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio);
+  return (movs || []).filter(m => !bilEsAjusteCero(m) && String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio);
+}
+// El día (Argentina) del punto de arranque, para mostrarlo
+function bilDiaInicio(inicio) { return inicio ? bilHoyAR(Date.parse(inicio) + 1) : ''; }
+// "11/12" o "11/12/2026" → el arranque a las 00:00 de ese día en Argentina
+// (03:00 UTC; se guarda un milisegundo antes porque se compara con ">").
+function bilInicioDeDia(txt, hoy) {
+  const m = String(txt || '').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?$/);
+  if (!m) return null;
+  const h = hoy || bilHoyAR();
+  let anio = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : Number(h.slice(0, 4));
+  const armar = a => `${a}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+  let dia = armar(anio);
+  // "28/12" escrito en enero: el diciembre pasado. Un día que todavía no llegó
+  // de ESTE mes ("13/12" el 12/12) no: es un error de tipeo, se rechaza abajo.
+  if (!m[3] && dia > h && dia.slice(5, 7) > h.slice(5, 7)) dia = armar(anio - 1);
+  const t = Date.parse(dia + 'T03:00:00.000Z');
+  if (!isFinite(t) || bilHoyAR(t) !== dia || dia > h) return null;   // fecha que no existe, o del futuro
+  return new Date(t - 1).toISOString();
 }
 // Los ajustes que dejan cada cuenta en cero (solo las que no están en cero)
 function bilAjustesACero(cuentas, ts, personal) {
   return Object.keys(BIL_CUENTAS).map(k => {
     const v = Math.round(Number(cuentas && cuentas[k]) || 0);
     if (!v) return null;
-    const m = { fecha: String(ts).slice(0, 10), ts, tipo: 'ajuste', monto: -v, cuenta: k, desc: 'Billetera: empecé de cero' };
+    const m = { fecha: String(ts).slice(0, 10), ts, tipo: 'ajuste', monto: -v, cuenta: k, desc: 'Billetera: empecé de cero', origen: 'cero' };
     if (personal) m.billetera = 'personal';
     return m;
   }).filter(Boolean);
@@ -133,6 +158,35 @@ async function bilEmpezarDeCero() {
     BIL.mes = bilHoyAR().slice(0, 7);
     bilEscucharMes();
   } catch (e) { console.error('[billetera] empezar de cero:', e); alert('No se pudo (¿sin conexión?)'); }
+}
+
+// ── 📅 Contar desde el día… (Alan, 12/12: "necesito que la billetera me
+// cuente lo del día de ayer") ── El "empezar de cero" arrancó a la HORA en que
+// se tocó: lo de ese mismo día que pasó antes (un retiro a la mañana, por
+// ejemplo) quedaba afuera. Esto corre el arranque a las 00:00 del día que se
+// elija y vuelve a contar el saldo del negocio con lo que hay desde ahí (sin
+// los ajustes del cero). Antes de guardar muestra los números y pregunta.
+async function bilContarDesde() {
+  const def = bilDiaInicio(BIL.inicio) || bilHoyAR(Date.now() - 864e5);
+  const r = prompt('📅 ¿Desde qué día cuento? (día/mes)\n\nLa Billetera arranca a las 00:00 de ese día: lo de antes no se cuenta.',
+    def.slice(8, 10) + '/' + def.slice(5, 7));
+  if (r === null) return;
+  const inicio = bilInicioDeDia(r);
+  if (!inicio) { alert('No entendí la fecha (o es del futuro). Escribila así: 11/12'); return; }
+  try {
+    const snap = await _bilCol().get();
+    const todos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const neg = bilSumar(bilDesdeInicio(todos.filter(m => !m.billetera), inicio));
+    const per = bilSumar(bilDesdeInicio(todos.filter(m => m.billetera === 'personal'), inicio));
+    const antes = _bilNegCuentas(), totAntes = antes.efectivo + antes.banco + antes.mp;
+    const totNeg = neg.cuentas.efectivo + neg.cuentas.banco + neg.cuentas.mp;
+    const dd = bilDiaInicio(inicio);
+    if (!confirm(`📅 Contar desde el ${dd.slice(8, 10)}/${dd.slice(5, 7)} a las 00:00\n\n🏪 Negocio: ahora dice ${bilPlata(totAntes)} → quedaría ${bilPlata(totNeg)}\n🏠 Personal: ${bilPlata(per.cuentas.efectivo + per.cuentas.banco + per.cuentas.mp)}\n\nSi después algo no coincide con lo que tenés de verdad, tocá la cuenta y poné el número real.\n\n¿Lo dejo así?`)) return;
+    await _bilSaldoRef().set({ ...neg, updatedAt: new Date().toISOString() });
+    await _bilIniRef().set({ inicio, por: 'dueño', contarDesde: dd }, { merge: true });
+    BIL.mes = dd.slice(0, 7);
+    bilEscucharMes();
+  } catch (e) { console.error('[billetera] contar desde:', e); alert('No se pudo (¿sin conexión?)'); }
 }
 
 async function bilArrancar() {
@@ -244,7 +298,7 @@ function bilPintar() {
       <div class="bil-cat"><span>${_bilEsc(c.cat)}</span><i style="width:${Math.max(4, Math.round(c.total / maxCat * 100))}%"></i><b>${bilPlata(c.total)}</b></div>`).join('')}</div>` : ''}
     <div class="bil-tit">Movimientos</div>
     <div class="bil-lista">${movs.length ? movs.map(_bilFila).join('') : `<div class="bil-vacio">Nada anotado en ${bilMesTxt(BIL.mes)}.</div>`}</div>
-    ${BIL.inicio ? `<div class="bil-pie">Empezaste de cero el ${String(BIL.inicio).slice(8, 10)}/${String(BIL.inicio).slice(5, 7)}/${String(BIL.inicio).slice(0, 4)} · <button type="button" onclick="bilEmpezarDeCero()">🧹 Volver a empezar de cero</button></div>` : ''}`;
+    ${BIL.inicio ? `<div class="bil-pie">Cuenta desde el ${bilDiaInicio(BIL.inicio).slice(8, 10)}/${bilDiaInicio(BIL.inicio).slice(5, 7)}/${bilDiaInicio(BIL.inicio).slice(0, 4)} · <button type="button" onclick="bilContarDesde()">📅 Contar desde otro día</button> · <button type="button" onclick="bilEmpezarDeCero()">🧹 Volver a empezar de cero</button></div>` : ''}`;
 }
 
 function _bilFila(m) {

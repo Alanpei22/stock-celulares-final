@@ -65,6 +65,34 @@ ok(aj0.length === 2 && aj0[0].monto === -920000 && aj0[1].monto === 15000 && aj0
 ok(run("bilAjustesACero({ efectivo: 1000 }, 't', true)")[0].billetera === 'personal', 'los de personal van marcados como personales');
 ok(!/\.delete\(\)[^\n]*historial/.test(src) && /doc\('billetera'\)/.test(src) && /no se borra nada/i.test(src), 'no borra nada: guarda desde cuándo arranca (config/billetera)');
 
+console.log('\n4b) 📅 Contar desde el día (Alan, 12/12: "que la billetera me cuente lo del día de ayer")');
+// 11/12: retiro a la mañana (09:00 AR), "empezar de cero" al mediodía (con el
+// saldo guardado de entonces) y el cierre a la noche.
+const DIA = [
+  { ts: '2026-12-10T23:00:00.000Z', tipo: 'ingreso', monto: 400000, cuenta: 'efectivo', fecha: '2026-12-10' },        // anteayer: no
+  { ts: '2026-12-11T12:00:00.000Z', tipo: 'ingreso', monto: 50000, cuenta: 'efectivo', fecha: '2026-12-11', origen: 'retiro' },   // 09:00 AR
+  { ts: '2026-12-11T15:00:00.000Z', tipo: 'ajuste', monto: -9000000, cuenta: 'efectivo', fecha: '2026-12-11', desc: 'Billetera: empecé de cero' },
+  { ts: '2026-12-11T23:30:00.000Z', tipo: 'ingreso', monto: 300000, cuenta: 'efectivo', fecha: '2026-12-11' },
+  { ts: '2026-12-12T01:00:00.000Z', tipo: 'egreso', monto: 20000, cuenta: 'mp', fecha: '2026-12-11' },
+];
+const desdeHora = run(`bilSumar(bilDesdeInicio(${JSON.stringify(DIA)}, '2026-12-11T15:00:00.000Z'))`);
+ok(desdeHora.saldo === 280000, 'con el arranque a la hora del "cero", el retiro de la mañana quedaba afuera ($280.000)', desdeHora.saldo);
+const ini = run("bilInicioDeDia('11/12', '2026-12-12')");
+ok(ini === '2026-12-11T02:59:59.999Z', '"11/12" = desde las 00:00 de ese día en Argentina', ini);
+const desdeDia = run(`bilSumar(bilDesdeInicio(${JSON.stringify(DIA)}, ${JSON.stringify(ini)}))`);
+ok(desdeDia.saldo === 330000 && desdeDia.cuentas.efectivo === 350000 && desdeDia.cuentas.mp === -20000, 'desde las 00:00 del 11/12: entra el retiro de la mañana, y el ajuste del cero no cuenta ($330.000)', desdeDia);
+ok(run("bilDiaInicio('2026-12-11T02:59:59.999Z')") === '2026-12-11' && run("bilDiaInicio('2026-12-11T15:00:00.000Z')") === '2026-12-11', 'abajo dice el día en hora argentina (no el día anterior)');
+ok(run("bilInicioDeDia('13/12', '2026-12-12')") === null && run("bilInicioDeDia('31/02', '2026-12-12')") === null && run("bilInicioDeDia('hola', '2026-12-12')") === null, 'fechas del futuro, que no existen o mal escritas: no');
+ok(run("bilInicioDeDia('28/12', '2027-01-05')") === '2026-12-28T02:59:59.999Z' && run("bilInicioDeDia('11/12/2026', '2026-12-12')") === ini, '"28/12" escrito en enero es el diciembre pasado; con año también vale');
+ok(run("bilAjustesACero({ efectivo: 5 }, 't', false)")[0].origen === 'cero', 'los ajustes del cero nuevos quedan marcados');
+ok(/onclick="bilContarDesde\(\)"/.test(src) && /¿Lo dejo así\?/.test(src), 'botón "📅 Contar desde otro día" abajo, y pregunta mostrando los números antes de guardar');
+{ const cx = leer('caja_extra.js');
+  const cctx = { console, Promise };
+  vm.createContext(cctx); vm.runInContext(cx.slice(cx.indexOf('function cdMovsQueCuentan'), cx.indexOf('async function _cdInicioBilletera')), cctx);
+  cctx.D = DIA; cctx.I = ini;
+  const r = vm.runInContext('cdMovsQueCuentan(D, I)', cctx);
+  ok(r.length === 3 && !r.some(m => m.tipo === 'ajuste'), 'el Recalcular de la Caja Dueño usa la misma regla (los dos dicen lo mismo)', r.length); }
+
 console.log('\n5) 🎤 Dictar y 📷 boletas (Alan, 11/12)');
 const props = run(`bilPropuestas([{ tipo: 'egreso', monto: 2000, desc: 'Repuestos', cat: 'Mercadería', cuenta: 'efectivo', billetera: 'negocio' },
   { tipo: 'ingreso', monto: 5000, desc: 'Venta', cuenta: 'mp' }, { tipo: 'egreso', monto: 0, desc: 'sin monto' }], 'negocio')`);
