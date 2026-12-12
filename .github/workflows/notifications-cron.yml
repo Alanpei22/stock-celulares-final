@@ -16,6 +16,10 @@ on:
     # Estado del día: cada hora en punto. La función decide si le toca, según
     # la hora configurada en la app.
     - cron: '0 * * * *'
+    # Transferencias y MercadoPago del día → Billetera: a las 20:00 AR (23:00
+    # UTC, las dos líneas de arriba de las 23:00 cubren toda la semana) y un
+    # repaso a las 23:30 AR = 02:30 UTC, por si entró algo después del cierre.
+    - cron: '30 2 * * *'
   workflow_dispatch: {} # permite disparar manualmente desde GitHub UI
 
 jobs:
@@ -74,3 +78,20 @@ jobs:
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "Content-Type: application/json" \
             --data '{"estado":true}'
+
+  # 🏦📱 Alan (12/12): "que automáticamente en la billetera se ponga el total
+  # de las transferencias todos los días a las 8 de la noche. Transferencia a
+  # Mercado Pago". api/_cron-transferencias.js (no se duplica si corre dos veces).
+  transferencias-billetera:
+    if: github.event.schedule == '0 23 * * 3-6' || github.event.schedule == '0 23 * * 0,1,2' || github.event.schedule == '30 2 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/cron (transferencias)
+        env:
+          BASE_URL: ${{ secrets.BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsSL -X POST "$BASE_URL/api/cron?tarea=transferencias" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}'

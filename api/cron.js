@@ -19,6 +19,8 @@ const TAREAS = {
   'reparaciones-demoradas': () => import('./_cron-reparaciones-demoradas.js'),
   'resumen-diario':         () => import('./_cron-resumen-diario.js'),
   'resumen-telegram':       () => import('./_cron-resumen-telegram.js'),
+  // 🏦📱 Transferencias y MercadoPago del día → Billetera (20:00 y 23:30)
+  'transferencias':         () => import('./_cron-transferencias.js'),
 };
 
 export default async function handler(req, res) {

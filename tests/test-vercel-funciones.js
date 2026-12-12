@@ -28,7 +28,7 @@ Object.keys(v.functions || {}).forEach(f => ok(fs.existsSync(DIR + f), `vercel.j
 console.log('\n3) Cada tarea apunta a un archivo que existe');
 const cron = leer('api/cron.js');
 const tareas = [...cron.matchAll(/import\('\.\/(_cron-[\w-]+\.js)'\)/g)].map(m => m[1]);
-ok(tareas.length === 4 && tareas.every(f => fs.existsSync(DIR + 'api/' + f)), 'api/cron.js: las 4 tareas existen', tareas);
+ok(tareas.length === 5 && tareas.every(f => fs.existsSync(DIR + 'api/' + f)), 'api/cron.js: las 5 tareas existen', tareas);
 ok(/CRON_SECRET/.test(cron) && /status\(401\)/.test(cron), 'y pide el CRON_SECRET antes de hacer nada');
 ok(/import\('\.\/_accesorios\.js'\)/.test(leer('api/equipos.js')) && fs.existsSync(DIR + 'api/_accesorios.js'), 'api/equipos.js carga los accesorios de api/_accesorios.js');
 ok(/fetch\('\/api\/equipos\?tipo=accesorios'/.test(leer('accesorios.js')), 'la página /accesorios pide a /api/equipos?tipo=accesorios');
