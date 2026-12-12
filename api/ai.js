@@ -263,12 +263,16 @@ Reglas:
     const cats = data.categorias && typeof data.categorias === 'object' ? data.categorias : {};
     const lista = (o) => (Array.isArray(o) ? o.map(String).slice(0, 12) : []).map(c => `"${c}"`).join(', ');
     const def = data.billetera === 'personal' ? 'personal' : 'negocio';
+    // La fecha de hoy la manda la app (hora argentina), para entender "ayer",
+    // "el lunes", "el 5" (Alan, 12/12: cargar lo de tal día).
+    const hoy = /^\d{4}-\d{2}-\d{2}$/.test(String(data.hoy || '')) ? String(data.hoy) : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    const diaSem = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(hoy + 'T12:00:00Z').getUTCDay()];
     const prompt =
-`Sos el que anota la plata de Alan, dueño de TechPoint (un local de venta y reparación de celulares en Argentina). Alan dictó esto en voz alta (puede tener errores de dictado):
+`Sos el que anota la plata de Alan, dueño de TechPoint (un local de venta y reparación de celulares en Argentina). Hoy es ${diaSem} ${hoy}. Alan dictó esto en voz alta (puede tener errores de dictado):
 «${texto}»
 
 Armá un movimiento por cada cosa que dijo. Respondé ÚNICAMENTE con este JSON (sin texto antes ni después, sin markdown):
-{"movimientos":[{"tipo":"egreso","monto":0,"desc":"","cat":"","cuenta":"efectivo","billetera":"${def}"}],"duda":""}
+{"movimientos":[{"tipo":"egreso","monto":0,"desc":"","cat":"","cuenta":"efectivo","billetera":"${def}","fecha":""}],"duda":""}
 Reglas:
 - tipo: "ingreso" si entró plata (vendí, cobré, me pagaron, me dieron), "egreso" si salió (gasté, pagué, compré, saqué). Nada de pases ni ajustes.
 - monto: en pesos, número entero sin símbolos. "2 lucas" = 2000, "5 mil" = 5000, "1 palo" = 1000000, "dos mil quinientos" = 2500. Si no dijo el monto de algo, no lo pongas y explicalo en "duda".
@@ -276,6 +280,7 @@ Reglas:
 - cuenta: "efectivo", "banco" (transferencia, banco, cuenta, CBU) o "mp" (MercadoPago, Mercado Pago, QR). Si no lo dice, "efectivo".
 - billetera: "${def}" salvo que diga claramente que es personal ("de la casa", "mío", "personal", "para mí") → "personal", o del local/negocio → "negocio".
 - cat: la que mejor corresponda. Negocio, gastos: ${lista(cats.negocio_gasto) || '"Otros"'}; negocio, ingresos: ${lista(cats.negocio_ingreso) || '"Otros"'}. Personal, gastos: ${lista(cats.personal_gasto) || '"Otros"'}; personal, ingresos: ${lista(cats.personal_ingreso) || '"Otros"'}. Repuestos, pantallas, módulos o accesorios para el local → "Mercadería" o "Proveedores".
+- fecha: "AAAA-MM-DD" solo si dice cuándo fue ("ayer", "el lunes", "el sábado pasado", "el 5"), calculada desde hoy (${hoy}) y nunca en el futuro. Si no dice cuándo, "" (es hoy).
 - duda: vacío si entendiste todo; si algo no quedó claro, una frase corta diciendo qué.`;
     try {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -287,7 +292,7 @@ Reglas:
       if (!res.ok) throw new Error(result.error?.message || 'Error de API');
       if (result.stop_reason === 'refusal') return json({ error: 'No se pudo entender' }, 422);
       const out = (result.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-      const r = parsearDictado(out, def);
+      const r = parsearDictado(out, def, hoy);
       if (!r) return json({ error: 'No se pudo entender lo que dijiste. Probá de nuevo.' }, 422);
       return json(r);
     } catch (err) {
@@ -627,7 +632,16 @@ const _CUENTAS_BIL = ['efectivo', 'banco', 'mp'];
 
 // La respuesta del dictado → movimientos sanos (billetera.js). Lo que no tiene
 // monto se descarta. null si no hay nada que anotar y tampoco una duda.
-export function parsearDictado(texto, def = 'negocio') {
+// La fecha que dijo ("ayer", "el lunes"): solo si es válida, no del futuro y
+// de los últimos 90 días; si no, vacía (= hoy).
+function _fechaDictada(f, hoy) {
+  const s = String(f || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !hoy) return '';
+  const t = Date.parse(s + 'T12:00:00Z'), h = Date.parse(hoy + 'T12:00:00Z');
+  if (!isFinite(t) || new Date(t).toISOString().slice(0, 10) !== s || t > h || h - t > 90 * 864e5) return '';
+  return s === hoy ? '' : s;
+}
+export function parsearDictado(texto, def = 'negocio', hoy = '') {
   const m = String(texto || '').match(/\{[\s\S]*\}/);
   if (!m) return null;
   let o;
@@ -639,6 +653,7 @@ export function parsearDictado(texto, def = 'negocio') {
     cat: String((x && x.cat) || '').trim().slice(0, 40),
     cuenta: _CUENTAS_BIL.includes(x && x.cuenta) ? x.cuenta : 'efectivo',
     billetera: (x && x.billetera) === 'personal' ? 'personal' : (x && x.billetera) === 'negocio' ? 'negocio' : (def === 'personal' ? 'personal' : 'negocio'),
+    fecha: _fechaDictada(x && x.fecha, hoy),
   })).filter(x => x.monto > 0).slice(0, 20);
   const duda = String((o && o.duda) || '').trim().slice(0, 200);
   if (!movimientos.length && !duda) return null;

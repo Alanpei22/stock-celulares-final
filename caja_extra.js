@@ -891,7 +891,7 @@ async function _cdConciliarRetiros(fecha, esperados, firma) {
 // empezó de cero, cuenta solo lo de después (con la misma regla que la
 // Billetera, bilDesdeInicio): lo de antes ya quedó cerrado en $0.
 // Y desde el botón, antes de pisar el saldo, muestra los dos números y pregunta.
-function cdMovsQueCuentan(movs, inicio) {
+function cdMovsQueCuentan(movs, inicio, dias) {
   // Lo de la billetera PERSONAL y las boletas/facturas guardadas (billetera.js,
   // campo `billetera`) viven en esta misma colección (es la que solo lee el
   // dueño), pero no son movimientos del negocio: afuera.
@@ -900,21 +900,25 @@ function cdMovsQueCuentan(movs, inicio) {
   // bilDesdeInicio en billetera.js; importa si el arranque se corre a las
   // 00:00 de ese día con "📅 Contar desde otro día").
   const esCero = m => m.tipo === 'ajuste' && (m.origen === 'cero' || m.desc === 'Billetera: empecé de cero');
+  // `dias`: los días de antes del arranque que se sumaron a mano en la
+  // Billetera ("➕ Sumar este día"): todo lo de esa fecha cuenta.
+  const sumados = Array.isArray(dias) ? dias : [];
   return (movs || []).filter(m => m && !m.billetera)
-    .filter(m => !inicio || (!esCero(m) && String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio));
+    .filter(m => !inicio || (!esCero(m) && (String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio || sumados.includes(m.fecha))));
 }
 async function _cdInicioBilletera() {
   try {
     const d = await db.collection('config').doc('billetera').get();
-    const ini = d.exists ? (d.data() || {}).inicio : null;
-    return typeof ini === 'string' && ini ? ini : null;
-  } catch (e) { return null; }
+    const x = d.exists ? (d.data() || {}) : {};
+    return { inicio: typeof x.inicio === 'string' && x.inicio ? x.inicio : null, dias: Array.isArray(x.dias) ? x.dias : [] };
+  } catch (e) { return { inicio: null, dias: [] }; }
 }
 const _cdTotalCuentas = t => { const c = (cdConCuentas(t) || {}).cuentas || {}; return (Number(c.efectivo) || 0) + (Number(c.banco) || 0) + (Number(c.mp) || 0); };
 async function recalcularSaldoCajaDueno(avisar) {
-  const [snap, inicio] = await Promise.all([db.collection('caja_dueno_movimientos').get(), _cdInicioBilletera()]);
+  const [snap, arr] = await Promise.all([db.collection('caja_dueno_movimientos').get(), _cdInicioBilletera()]);
+  const inicio = arr.inicio;
   if (typeof cupoContar === 'function') cupoContar('caja_dueno_movimientos', snap.size);
-  const movs = cdMovsQueCuentan(snap.docs.map(d => d.data()), inicio);
+  const movs = cdMovsQueCuentan(snap.docs.map(d => d.data()), inicio, arr.dias);
   const t = cdSumar(movs);
   if (avisar) {
     let antes = null;

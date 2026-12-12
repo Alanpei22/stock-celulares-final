@@ -84,7 +84,18 @@
     .bil-cero button { border:0; background:var(--oro); color:#fff; font:inherit; font-weight:800; padding:11px; border-radius:10px; cursor:pointer; }
     .bil-pie { text-align:center; color:var(--t2); font-size:.78rem; margin:18px 0 6px; }
     .bil-pie button { border:0; background:none; color:var(--t2); text-decoration:underline; font:inherit; cursor:pointer; }
-  </style>
+  /* 📅 Fechas, ver un día y sumar un día (billetera.js, Alan 12/12) */
+.bil-fechas{align-items:center}
+.bil-fecha-in{background:transparent;color:inherit;border:1.5px solid rgba(148,163,184,.35);border-radius:999px;padding:6px 10px;font:inherit;font-size:13px;color-scheme:dark}
+.bil-fecha-in.on{border-color:#d4a76a;background:rgba(212,167,106,.15)}
+.bil-fecha-txt{display:block;margin-top:4px;opacity:.75}
+.bil-ver-dia{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 10px;font-size:14px;opacity:.9}
+.bil-ver-dia input{background:transparent;color:inherit;border:1.5px solid rgba(148,163,184,.35);border-radius:10px;padding:6px 8px;font:inherit;color-scheme:dark}
+.bil-dia-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
+.bil-dia-cab button{background:none;border:0;color:inherit;font-size:18px;cursor:pointer;opacity:.7}
+.bil-mov.fuera{opacity:.45}
+.bil-ok-dia{align-self:center;color:#4ade80;font-weight:700;margin-right:auto}
+</style>
 </head>
 <body>
   <div class="bil-top">

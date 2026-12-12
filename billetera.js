@@ -97,6 +97,8 @@ const BIL = {
   inicio: null, inicioLeido: false,   // "empezar de cero": desde cuándo se muestra
   unsubNeg: null, unsubSaldo: null, unsubPer: null, unsubIni: null,
   form: null,
+  dias: [],      // días de antes del arranque sumados a mano
+  dia: null,     // "📅 Ver un día": { fecha, movs, cargando }
 };
 const _bilCol = () => db.collection('caja_dueno_movimientos');
 const _bilSaldoRef = () => db.collection('config').doc('cajaDuenoSaldo');
@@ -114,10 +116,16 @@ const _bilIniRef = () => db.collection('config').doc('billetera');
 function bilEsAjusteCero(m) {
   return !!m && m.tipo === 'ajuste' && (m.origen === 'cero' || m.desc === 'Billetera: empecé de cero');
 }
-function bilDesdeInicio(movs, inicio) {
+// `dias`: días de antes del arranque que se sumaron a mano ("➕ Sumar este
+// día", Alan 12/12): todo lo de esa fecha cuenta, sin mover el arranque.
+function bilDesdeInicio(movs, inicio, dias) {
   if (!inicio) return movs || [];
-  return (movs || []).filter(m => !bilEsAjusteCero(m) && String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio);
+  const sumados = Array.isArray(dias) ? dias : [];
+  return (movs || []).filter(m => !bilEsAjusteCero(m) &&
+    (String(m.ts || ((m.fecha || '') + 'T23:59:59')) > inicio || sumados.includes(m.fecha)));
 }
+// ¿Este movimiento cuenta en la Billetera?
+function bilCuenta_(m, inicio, dias) { return bilDesdeInicio([m], inicio, dias).length === 1; }
 // El día (Argentina) del punto de arranque, para mostrarlo
 function bilDiaInicio(inicio) { return inicio ? bilHoyAR(Date.parse(inicio) + 1) : ''; }
 // "11/12" o "11/12/2026" → el arranque a las 00:00 de ese día en Argentina
@@ -152,7 +160,7 @@ async function bilEmpezarDeCero() {
   try {
     const neg = _bilNegCuentas();
     for (const m of bilAjustesACero(neg, ts, false)) { await _bilCol().add(m); await _bilAplicarNegocio(m); }
-    const per = bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio)).cuentas;
+    const per = bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio, BIL.dias)).cuentas;
     for (const m of bilAjustesACero(per, ts, true)) await _bilCol().add(m);
     await _bilIniRef().set({ inicio: ts, por: 'dueño' }, { merge: true });
     BIL.mes = bilHoyAR().slice(0, 7);
@@ -176,8 +184,8 @@ async function bilContarDesde() {
   try {
     const snap = await _bilCol().get();
     const todos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    const neg = bilSumar(bilDesdeInicio(todos.filter(m => !m.billetera), inicio));
-    const per = bilSumar(bilDesdeInicio(todos.filter(m => m.billetera === 'personal'), inicio));
+    const neg = bilSumar(bilDesdeInicio(todos.filter(m => !m.billetera), inicio, BIL.dias));
+    const per = bilSumar(bilDesdeInicio(todos.filter(m => m.billetera === 'personal'), inicio, BIL.dias));
     const antes = _bilNegCuentas(), totAntes = antes.efectivo + antes.banco + antes.mp;
     const totNeg = neg.cuentas.efectivo + neg.cuentas.banco + neg.cuentas.mp;
     const dd = bilDiaInicio(inicio);
@@ -189,6 +197,77 @@ async function bilContarDesde() {
   } catch (e) { console.error('[billetera] contar desde:', e); alert('No se pudo (¿sin conexión?)'); }
 }
 
+// ── 📅 Ver lo de un día, y ➕ sumarlo si quedó afuera (Alan, 12/12) ──
+// Se lee ese día solo (una consulta por fecha). Si es de antes del arranque
+// y no está sumado, se ofrece "➕ Sumar este día": entra todo lo de esa fecha
+// sin mover el arranque (config/billetera.dias) y el saldo del negocio suma lo
+// que tenía. "➖ Sacar este día" lo deshace.
+function _bilDelDia(movs, vista) {
+  return (movs || []).filter(m => m && m.tipo !== 'adjunto' && !bilEsAjusteCero(m) &&
+    (vista === 'personal' ? m.billetera === 'personal' : !m.billetera));
+}
+// Lo de un día que todavía no cuenta (el que se sumaría)
+function bilFaltanDelDia(movs, inicio, dias) {
+  return (movs || []).filter(m => !bilCuenta_(m, inicio, dias));
+}
+async function bilVerDia(fecha) {
+  const f = bilFechaValida(fecha);
+  if (!f) return;
+  BIL.dia = { fecha: f, movs: [], cargando: true };
+  bilPintar();
+  try {
+    const snap = await _bilCol().where('fecha', '==', f).get();
+    BIL.dia = { fecha: f, todos: snap.docs.map(d => ({ id: d.id, ...d.data() })), cargando: false };
+  } catch (e) { console.error('[billetera] ver día:', e); BIL.dia = { fecha: f, todos: [], cargando: false, error: true }; }
+  bilPintar();
+  document.getElementById('bil-dia')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function bilCerrarDia() { BIL.dia = null; bilPintar(); }
+async function bilSumarDia(sacar) {
+  const d = BIL.dia;
+  if (!d || !d.todos || !BIL.inicio) return;
+  const neg = _bilDelDia(d.todos, 'negocio');
+  // Lo que cambia en el saldo del negocio: lo que entra (o sale) por el día
+  const diasSin = (BIL.dias || []).filter(x => x !== d.fecha), diasCon = diasSin.concat(d.fecha);
+  const cambia = sacar
+    ? neg.filter(m => bilCuenta_(m, BIL.inicio, diasCon) && !bilCuenta_(m, BIL.inicio, diasSin))
+    : neg.filter(m => !bilCuenta_(m, BIL.inicio, diasSin) && bilCuenta_(m, BIL.inicio, diasCon));
+  const t = bilSumar(cambia), tot = t.cuentas.efectivo + t.cuentas.banco + t.cuentas.mp;
+  const dd = bilFechaTxt(d.fecha);
+  if (!confirm(sacar
+    ? `➖ Sacar el ${dd} de la Billetera\n\nEl negocio ${tot >= 0 ? 'baja' : 'sube'} ${bilPlata(Math.abs(tot))}.\n\n¿Lo saco?`
+    : `➕ Sumar el ${dd} a la Billetera\n\nEntran ${cambia.length} movimiento${cambia.length === 1 ? '' : 's'} del negocio: ${tot >= 0 ? '+' : '−'}${bilPlata(Math.abs(tot)).replace('−', '')}.\n(Y lo personal de ese día, si hay.)\n\n¿Lo sumo?`)) return;
+  try {
+    for (const m of cambia) await _bilAplicarNegocio(m, !!sacar);
+    const fv = firebase.firestore.FieldValue;
+    await _bilIniRef().set({ dias: sacar ? fv.arrayRemove(d.fecha) : fv.arrayUnion(d.fecha) }, { merge: true });
+  } catch (e) { console.error('[billetera] sumar día:', e); alert('No se pudo (¿sin conexión?)'); }
+}
+function _bilDiaHtml() {
+  const d = BIL.dia;
+  if (!d) return '';
+  const per = BIL.vista === 'personal';
+  const cab = `<div class="bil-dia-cab"><b>📅 ${bilFechaTxt(d.fecha).replace(/^./, c => c.toUpperCase())}</b><button type="button" onclick="bilCerrarDia()">✕</button></div>`;
+  if (d.cargando) return `<div class="bil-card" id="bil-dia">${cab}<div class="bil-vacio">Buscando…</div></div>`;
+  if (d.error) return `<div class="bil-card" id="bil-dia">${cab}<div class="bil-vacio">No se pudo leer ese día (¿sin conexión?).</div></div>`;
+  const movs = _bilDelDia(d.todos, BIL.vista).sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+  const t = bilSumar(movs);
+  const faltan = BIL.inicio ? bilFaltanDelDia(movs, BIL.inicio, BIL.dias) : [];
+  const sumado = (BIL.dias || []).includes(d.fecha);
+  const fila = m => _bilFila(m).replace('<div class="bil-mov"', `<div class="bil-mov${BIL.inicio && !bilCuenta_(m, BIL.inicio, BIL.dias) ? ' fuera' : ''}"`);
+  return `<div class="bil-card" id="bil-dia">${cab}
+    <div class="bil-res">
+      <div><small>Entró</small><b class="ing">${bilPlata(t.ingresos)}</b></div>
+      <div><small>${per ? 'Gasté' : 'Salió'}</small><b class="eg">${bilPlata(t.egresos)}</b></div>
+      <div><small>Quedó</small><b>${bilPlata(t.ingresos - t.egresos)}</b></div>
+    </div>
+    <div class="bil-lista">${movs.length ? movs.map(fila).join('') : `<div class="bil-vacio">Nada anotado ese día${per ? ' en personal' : ' en el negocio'}.</div>`}</div>
+    ${faltan.length && !sumado ? `<div class="bil-duda">Este día es de antes de que la Billetera empezara a contar: ${faltan.length === movs.length ? 'no está sumado' : faltan.length + ' de estos no se cuentan'}.</div>
+      <div class="bil-fbtn"><button type="button" class="ok" style="grid-column:1/-1;width:100%" onclick="bilSumarDia(false)">➕ Sumar este día</button></div>` : ''}
+    ${sumado ? `<div class="bil-fbtn"><span class="bil-ok-dia">✓ Día sumado a la Billetera</span><button type="button" onclick="bilSumarDia(true)">➖ Sacar este día</button></div>` : ''}
+  </div>`;
+}
+
 async function bilArrancar() {
   const u = await requireAuth('login.html?next=billetera.html');
   if (!u) return;
@@ -198,7 +277,9 @@ async function bilArrancar() {
   }
   try { BIL.vista = localStorage.getItem('bilVista') === 'personal' ? 'personal' : 'negocio'; } catch (e) {}
   BIL.unsubIni = _bilIniRef().onSnapshot(d => {
-    BIL.inicio = (d.exists && d.data().inicio) || null; BIL.inicioLeido = true; bilPintar();
+    BIL.inicio = (d.exists && d.data().inicio) || null; BIL.inicioLeido = true;
+    BIL.dias = (d.exists && Array.isArray(d.data().dias)) ? d.data().dias : [];
+    bilPintar();
   }, e => { console.error('[billetera] inicio:', e); BIL.inicioLeido = true; });
   bilEscucharSaldo();
   bilEscucharPersonal();
@@ -244,12 +325,12 @@ function _bilNegCuentas() {
 function _bilSaldoActual() {
   // Lo personal se suma desde el "empezar de cero"; lo del negocio sale del
   // saldo de la Caja Dueño (que quedó en $0 con los ajustes de ese momento)
-  if (BIL.vista === 'personal') return bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio));
+  if (BIL.vista === 'personal') return bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio, BIL.dias));
   const c = _bilNegCuentas();
   return { saldo: c.efectivo + c.banco + c.mp, cuentas: c };
 }
 function _bilMovsMes() {
-  const l = bilDesdeInicio(BIL.vista === 'personal' ? bilDelMes(BIL.personal, BIL.mes) : BIL.negMes, BIL.inicio);
+  const l = bilDesdeInicio(BIL.vista === 'personal' ? bilDelMes(BIL.personal, BIL.mes) : BIL.negMes, BIL.inicio, BIL.dias);
   return l.slice().sort((a, b) => String(b.ts || b.fecha).localeCompare(String(a.ts || a.fecha)));
 }
 
@@ -289,6 +370,8 @@ function bilPintar() {
     <div class="bil-mes">
       <button type="button" onclick="bilMover(-1)">◀</button><b>${bilMesTxt(BIL.mes)}</b><button type="button" onclick="bilMover(1)">▶</button>
     </div>
+    <label class="bil-ver-dia">📅 Ver lo de un día <input type="date" max="${bilHoyAR()}" value="${BIL.dia ? BIL.dia.fecha : ''}" onchange="bilVerDia(this.value)"></label>
+    <div>${_bilDiaHtml()}</div>
     <div class="bil-res">
       <div><small>Entró</small><b class="ing">${bilPlata(mes.ingresos)}</b></div>
       <div><small>Gasté</small><b class="eg">${bilPlata(mes.egresos)}</b></div>
@@ -316,9 +399,37 @@ function _bilFila(m) {
 }
 
 // ── Anotar ────────────────────────────────────────────────
+// ── 📅 Fechas (Alan, 12/12) ──
+// Una fecha AAAA-MM-DD que existe, no es del futuro y es de los últimos 2 años
+function bilFechaValida(f, hoy) {
+  const s = String(f || ''), h = hoy || bilHoyAR();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const t = Date.parse(s + 'T12:00:00Z');
+  if (!isFinite(t) || new Date(t).toISOString().slice(0, 10) !== s || s > h || Date.parse(h + 'T12:00:00Z') - t > 730 * 864e5) return '';
+  return s;
+}
+const _BIL_DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function bilFechaTxt(f, hoy) {
+  const h = hoy || bilHoyAR();
+  if (f === h) return 'hoy';
+  if (f === bilHoyAR(Date.parse(h + 'T15:00:00Z') - 864e5)) return 'ayer';
+  return `${_BIL_DIAS_SEM[new Date(f + 'T12:00:00Z').getUTCDay()]} ${f.slice(8, 10)}/${f.slice(5, 7)}`;
+}
+// Hoy / Ayer / otro día. `alCambiar` lleva % donde va la fecha elegida.
+function _bilFechaHtml(fecha, alCambiar) {
+  const hoy = bilHoyAR(), ayer = bilHoyAR(Date.now() - 864e5), f = fecha || hoy;
+  const ir = v => alCambiar.replace('%', `'${v}'`);
+  return `<div class="bil-lbl">¿Cuándo fue?</div><div class="bil-chips bil-fechas">
+    <button type="button" class="bil-chip${f === hoy ? ' on' : ''}" onclick="${ir(hoy)}">Hoy</button>
+    <button type="button" class="bil-chip${f === ayer ? ' on' : ''}" onclick="${ir(ayer)}">Ayer</button>
+    <input type="date" class="bil-fecha-in${f !== hoy && f !== ayer ? ' on' : ''}" max="${hoy}" value="${f}" title="Otro día"
+      onchange="if (bilFechaValida(this.value)) { ${alCambiar.replace('%', 'this.value')} }">
+  </div>${f !== hoy && f !== ayer ? `<small class="bil-fecha-txt">📅 ${bilFechaTxt(f)}</small>` : ''}`;
+}
+
 function bilForm(tipo) {
   const per = BIL.vista === 'personal';
-  BIL.form = { tipo, cuenta: tipo === 'pase' ? 'banco' : 'efectivo', destino: 'efectivo',
+  BIL.form = { tipo, fecha: bilHoyAR(), cuenta: tipo === 'pase' ? 'banco' : 'efectivo', destino: 'efectivo',
     cat: tipo === 'apersonal' ? '' : ((BIL_CATS[per ? 'personal' : 'negocio'][tipo === 'egreso' ? 'gasto' : 'ingreso'] || [])[0] || '') };
   if (tipo === 'pase') BIL.form.cat = '';
   bilPintar();
@@ -343,6 +454,7 @@ function _bilFormHtml() {
     <div class="bil-chips">${chips('cuenta', f.cuenta)}</div>
     ${f.tipo === 'pase' || f.tipo === 'apersonal' ? `<div class="bil-lbl">${f.tipo === 'apersonal' ? 'Entra en mi billetera personal en' : 'Va a'}</div><div class="bil-chips">${chips('destino', f.destino)}</div>` : ''}
     ${f.tipo === 'apersonal' ? '' : '<input id="bil-desc" class="bil-in" type="text" maxlength="80" placeholder="Detalle (opcional)">'}
+    ${_bilFechaHtml(f.fecha, "bilFormSet('fecha', %)")}
     <div class="bil-fbtn"><button type="button" onclick="bilCancelar()">Cancelar</button><button type="button" class="ok" onclick="bilGuardar(this)">Guardar</button></div>
   </div>`;
 }
@@ -366,7 +478,9 @@ async function bilGuardar(btn) {
   if (monto <= 0) { alert('Poné un monto'); return; }
   if ((f.tipo === 'pase') && f.cuenta === f.destino) { alert('Elegí dos cuentas distintas'); return; }
   const per = BIL.vista === 'personal';
-  const fecha = bilHoyAR(), ts = new Date().toISOString();
+  // El día que elegiste (Alan, 12/12: "cargar lo de tal día"). `ts` es cuándo
+  // se anotó: por eso cuenta aunque el día sea de antes del arranque.
+  const fecha = bilFechaValida(f.fecha) || bilHoyAR(), ts = new Date().toISOString();
   if (btn) btn.disabled = true;
   try {
     if (f.tipo === 'apersonal') {
@@ -473,7 +587,7 @@ function bilPropuestas(movs, def) {
 }
 // Una fila revisada → el movimiento que se guarda
 function bilMovDePropuesta(p, fecha, ts) {
-  const m = { fecha: p.fecha || fecha, ts, tipo: p.tipo === 'ingreso' ? 'ingreso' : 'egreso', monto: Math.round(Number(p.monto) || 0),
+  const m = { fecha: bilFechaValida(p.fecha) || fecha, ts, tipo: p.tipo === 'ingreso' ? 'ingreso' : 'egreso', monto: Math.round(Number(p.monto) || 0),
     cuenta: bilCuenta(p.cuenta), desc: String(p.desc || '').trim() || p.cat || (p.tipo === 'ingreso' ? 'Ingreso' : 'Gasto') };
   if (p.cat) m.cat = p.cat;
   if (p.billetera === 'personal') m.billetera = 'personal';
@@ -522,7 +636,7 @@ async function bilInterpretar() {
   ia.pensando = true; ia.error = ''; bilPintar();
   try {
     const res = await apiFetch('/api/ai', { method: 'POST', body: JSON.stringify({ action: 'billeteraDictado',
-      data: { texto: ia.texto, billetera: BIL.vista, categorias: bilCategoriasParaIA() } }) });
+      data: { texto: ia.texto, billetera: BIL.vista, categorias: bilCategoriasParaIA(), hoy: bilHoyAR() } }) });
     const r = await res.json();
     if (!res.ok || r.error) throw new Error(r.error || 'No se pudo');
     ia.props = bilPropuestas(r.movimientos, BIL.vista);
@@ -682,6 +796,7 @@ function _bilIaHtml() {
             <select class="bil-in" onchange="bilPropSet(${i},'cuenta',this.value)">${ctas(i, p.cuenta)}</select>
             <button type="button" class="bil-chip on" onclick="bilPropSet(${i},'billetera','${p.billetera === 'personal' ? 'negocio' : 'personal'}')">${p.billetera === 'personal' ? '🏠 Personal' : '🏪 Negocio'}</button>
           </div>
+          ${_bilFechaHtml(bilFechaValida(p.fecha) || bilHoyAR(), `bilPropSet(${i},'fecha',%)`)}
           ${p.cat ? `<small class="bil-prop-cat">${_bilEsc(p.cat)}</small>` : ''}
         </div></div>`).join('')}
       <div class="bil-fbtn"><button type="button" onclick="bilIaCancelar()">Cancelar</button><button type="button" class="ok" onclick="bilAnotarPropuestas(this)">✅ Anotar ${ia.props.filter(p => p.ok).length}</button></div>`;

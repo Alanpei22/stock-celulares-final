@@ -110,6 +110,54 @@ ok(/filter\(m => !m\.billetera\)/.test(src), 'las boletas guardadas no aparecen 
 ok(/accept = 'image\/\*,application\/pdf'/.test(src) && /BIL_ADJ_MAX = 700 \* 1024/.test(src), 'fotos y PDF, hasta 700 KB (entra en un documento)');
 
 (async () => {
+console.log('\n4c) Lo de tal día (Alan, 12/12): cargar con fecha, ver un día, sumar un día');
+// Cargar con otra fecha
+ok(run("bilFechaValida('2026-12-09', '2026-12-12')") === '2026-12-09' && run("bilFechaValida('2026-12-13', '2026-12-12')") === '' && run("bilFechaValida('2026-02-30', '2026-12-12')") === '', 'una fecha sirve si existe y no es del futuro');
+ok(run("bilFechaTxt('2026-12-12', '2026-12-12')") === 'hoy' && run("bilFechaTxt('2026-12-11', '2026-12-12')") === 'ayer' && run("bilFechaTxt('2026-12-08', '2026-12-12')") === 'martes 08/12', 'se lee "hoy", "ayer", "martes 08/12"');
+run("BIL.form = { tipo: 'egreso', fecha: '2026-12-09', cuenta: 'efectivo', destino: 'efectivo', cat: '' }; BIL.vista = 'negocio'");
+const fh = run('_bilFormHtml()');
+ok(/¿Cuándo fue\?/.test(fh) && />Hoy</.test(fh) && />Ayer</.test(fh) && /type="date"[^>]*value="2026-12-09"/.test(fh), 'al cargar un ingreso o gasto: Hoy / Ayer / otro día (calendario)');
+run('BIL.form = null');
+ok(/const fecha = bilFechaValida\(f\.fecha\) \|\| bilHoyAR\(\), ts = new Date\(\)\.toISOString\(\)/.test(src), 'se guarda con el día elegido (y cuenta: se anotó ahora)');
+ctx.__p = { tipo: 'egreso', monto: 100, fecha: '2026-12-10', cuenta: 'efectivo', billetera: 'negocio' };
+ok(run("bilMovDePropuesta(__p, '2026-12-12', 't')").fecha === '2026-12-10', 'lo dictado con "ayer" o "el lunes" se guarda con ese día');
+ctx.__p = { tipo: 'egreso', monto: 100, fecha: '2099-01-01', cuenta: 'efectivo', billetera: 'negocio' };
+ok(run("bilMovDePropuesta(__p, '2026-12-12', 't')").fecha === '2026-12-12', 'una fecha del futuro no: queda hoy');
+ok(/hoy: bilHoyAR\(\)/.test(src) && /bilPropSet\(\$\{i\},'fecha',%\)/.test(src), 'al dictar manda la fecha de hoy, y en la revisión se puede cambiar el día');
+// Sumar un día de antes del arranque
+const INI2 = '2026-12-11T02:59:59.999Z';
+const D10 = [
+  { id: 'a', fecha: '2026-12-10', ts: '2026-12-10T23:00:00.000Z', tipo: 'ingreso', monto: 410000, cuenta: 'efectivo' },
+  { id: 'b', fecha: '2026-12-10', ts: '2026-12-10T23:00:01.000Z', tipo: 'ingreso', monto: 230000, cuenta: 'mp' },
+  { id: 'c', fecha: '2026-12-10', ts: '2026-12-12T13:00:00.000Z', tipo: 'egreso', monto: 5000, cuenta: 'efectivo' },   // cargado hoy con fecha del 10: ya cuenta
+];
+ok(run(`bilFaltanDelDia(${JSON.stringify(D10)}, '${INI2}', [])`).length === 2, 'el 10/12 es de antes del arranque: 2 de esos no cuentan (el cargado hoy con esa fecha sí)');
+ok(run(`bilSumar(bilDesdeInicio(${JSON.stringify(D10)}, '${INI2}', ['2026-12-10']))`).saldo === 635000, 'sumado el 10/12: cuenta todo lo de ese día');
+// el botón: suma al saldo solo lo que faltaba y guarda el día
+const APL = [], INI_SET = [];
+ctx.__APL = APL; ctx.__INI = INI_SET;
+ctx.db = { collection: () => ({ doc: () => ({ set: async d => { INI_SET.push(d); } }) }) };
+run('_bilAplicarNegocio = async (m, q) => { __APL.push([m.id, !!q]); }; confirm = () => true; firebase = { firestore: { FieldValue: { arrayUnion: x => ({ union: x }), arrayRemove: x => ({ remove: x }) } } }');
+run(`BIL.inicio = '${INI2}'; BIL.dias = []; BIL.dia = { fecha: '2026-12-10', todos: ${JSON.stringify(D10)} }`);
+await run('bilSumarDia(false)');
+ok(APL.map(x => x[0]).join() === 'a,b' && APL.every(x => !x[1]) && INI_SET[0] && INI_SET[0].dias.union === '2026-12-10', '➕ Sumar este día: al saldo entra lo que faltaba (no lo que ya contaba) y queda anotado el día', [APL, INI_SET]);
+APL.length = 0; INI_SET.length = 0;
+run("BIL.dias = ['2026-12-10']");
+await run('bilSumarDia(true)');
+ok(APL.map(x => x[0]).join() === 'a,b' && APL.every(x => x[1]) && INI_SET[0].dias.remove === '2026-12-10', '➖ Sacar este día lo deshace');
+run("BIL.dia = { fecha: '2026-12-10', todos: " + JSON.stringify(D10) + " }; BIL.dias = []");
+const dh = run('_bilDiaHtml()');
+ok(/Entró/.test(dh) && /640\.000/.test(dh) && /➕ Sumar este día/.test(dh) && /bil-mov fuera/.test(dh), '📅 Ver un día: entró / salió / quedó, los que no cuentan en gris y el botón para sumarlo');
+run("BIL.dias = ['2026-12-10']");
+ok(/Día sumado/.test(run('_bilDiaHtml()')) && /➖ Sacar este día/.test(run('_bilDiaHtml()')), 'si ya está sumado, lo dice y deja sacarlo');
+run('BIL.dia = null; BIL.dias = []; BIL.inicio = null');
+ok(/<input type="date" max="\$\{bilHoyAR\(\)\}"[^>]*onchange="bilVerDia\(this\.value\)"/.test(src), 'abajo del mes: "📅 Ver lo de un día" con calendario');
+{ const cx = leer('caja_extra.js');
+  const cctx = { console, Promise };
+  vm.createContext(cctx); vm.runInContext(cx.slice(cx.indexOf('function cdMovsQueCuentan'), cx.indexOf('async function _cdInicioBilletera')), cctx);
+  cctx.D = D10; cctx.I = INI2;
+  ok(vm.runInContext("cdMovsQueCuentan(D, I, ['2026-12-10'])", cctx).length === 3 && vm.runInContext('cdMovsQueCuentan(D, I, [])', cctx).length === 1, 'el Recalcular de la Caja Dueño también cuenta los días sumados'); }
+
   console.log('\n6) Lo que contesta la IA (api/ai.js)');
   const ai = await import('data:text/javascript;base64,' + Buffer.from(leer('api/ai.js').replace(/^import .*$/m, 'const corteSiNoAutorizadoEdge = async () => null;')).toString('base64'));
   const d = ai.parsearDictado('{"movimientos":[{"tipo":"egreso","monto":"2.000","desc":"Repuestos","cat":"Mercadería"},{"tipo":"ingreso","monto":5000,"desc":"Venta","cuenta":"mp","billetera":"personal"},{"tipo":"egreso","monto":0,"desc":"x"}],"duda":""}', 'negocio');
@@ -117,6 +165,9 @@ ok(/accept = 'image\/\*,application\/pdf'/.test(src) && /BIL_ADJ_MAX = 700 \* 10
   ok(ai.parsearDictado('nada') === null && ai.parsearDictado('{"movimientos":[],"duda":"No dijiste cuánto"}').duda === 'No dijiste cuánto', 'si no entendió, lo dice (no inventa)');
   const c = ai.parsearComprobante('{"legible":true,"tipo":"egreso","monto":"$ 12.500,50","fecha":"2026-12-01","proveedor":"Edenor","desc":"Luz","cat":"Servicios"}');
   ok(c && c.monto === 12501 && c.fecha === '2026-12-01' && c.desc === 'Luz', 'la boleta: total en pesos y fecha', c);
+  const df = ai.parsearDictado('{"movimientos":[{"tipo":"egreso","monto":2000,"fecha":"2026-12-11"},{"tipo":"egreso","monto":5,"fecha":"2026-12-20"},{"tipo":"egreso","monto":7,"fecha":"2026-01-01"}],"duda":""}', 'negocio', '2026-12-12');
+  ok(df.movimientos[0].fecha === '2026-12-11' && df.movimientos[1].fecha === '' && df.movimientos[2].fecha === '', '"ayer" llega con su fecha; del futuro o de hace más de 90 días, no (queda hoy)', df.movimientos.map(m => m.fecha));
+  ok(/Hoy es \$\{diaSem\} \$\{hoy\}/.test(leer('api/ai.js')) && /"fecha":""/.test(leer('api/ai.js')), 'a la IA se le dice qué día es hoy para entender "ayer" o "el lunes"');
   ok(ai.parsearComprobante('{"legible":false}') === null && ai.parsearComprobante('{"legible":true,"monto":0}') === null, 'ilegible o sin monto: no se inventa');
   const api = leer('api/ai.js');
   ok(/action === 'billeteraComprobante'/.test(api) && /type: 'document', source: \{ type: 'base64', media_type: 'application\/pdf'/.test(api), 'lee fotos y también facturas en PDF');
