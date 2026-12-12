@@ -264,8 +264,34 @@ function _bilDiaHtml() {
     <div class="bil-lista">${movs.length ? movs.map(fila).join('') : `<div class="bil-vacio">Nada anotado ese día${per ? ' en personal' : ' en el negocio'}.</div>`}</div>
     ${faltan.length && !sumado ? `<div class="bil-duda">Este día es de antes de que la Billetera empezara a contar: ${faltan.length === movs.length ? 'no está sumado' : faltan.length + ' de estos no se cuentan'}.</div>
       <div class="bil-fbtn"><button type="button" class="ok" style="grid-column:1/-1;width:100%" onclick="bilSumarDia(false)">➕ Sumar este día</button></div>` : ''}
+    ${!per ? `<button type="button" class="bil-traer" onclick="bilTraerCobros('${d.fecha}')">📥 Traer los cobros de este día <small>transferencias, MercadoPago y tarjetas</small></button>` : ''}
     ${sumado ? `<div class="bil-fbtn"><span class="bil-ok-dia">✓ Día sumado a la Billetera</span><button type="button" onclick="bilSumarDia(true)">➖ Sacar este día</button></div>` : ''}
   </div>`;
+}
+
+// ── 📥 Traer los cobros digitales de un día (cobros-billetera.js) ──
+// Alan (12/12): "las transferencias de hoy y las tarjetas, todo de hoy, no se
+// pasaron a la billetera". La caja lo hace sola desde las 20:00; esto es para
+// hacerlo a mano cuando se quiera (o un día que quedó sin pasar). Muestra
+// primero cuánto va a entrar y pregunta.
+async function bilTraerCobros(fecha) {
+  if (typeof cbPasarDia !== 'function') { alert('Falta cobros-billetera.js (recargá con Ctrl+Shift+R)'); return; }
+  const f = bilFechaValida(fecha);
+  if (!f) return;
+  try {
+    const plan = await cbPasarDia(f, true);
+    const van = plan.filter(p => !p.salta);
+    const lineas = plan.map(p => `${p.clave === 'mp' ? '📱' : p.clave === 'tarjetas' ? '💳' : '🏦'} ${p.lbl}: ${
+      p.salta === 'ya anotado en el cierre' ? 'ya anotado al cerrar la caja'
+      : p.salta === 'ya estaba' ? bilPlata(p.monto) + ' (ya estaba)'
+      : p.salta ? 'nada' : bilPlata(p.monto) + (p.dif !== p.monto ? ` (corrige ${p.dif > 0 ? '+' : '−'}${bilPlata(Math.abs(p.dif)).replace('−', '')})` : '')}`);
+    const dd = bilFechaTxt(f);
+    if (!van.length) { alert(`📥 Cobros de ${dd}\n\n${lineas.join('\n')}\n\nNo hay nada nuevo para pasar.`); return; }
+    if (!confirm(`📥 Pasar a la Billetera (negocio) los cobros de ${dd}\n\n${lineas.join('\n')}\n\nLas tarjetas van sin la comisión (lo que deposita Getnet), a la cuenta Banco.\n\n¿Los paso?`)) return;
+    const hechos = await cbPasarDia(f);
+    alert(hechos.length ? '✅ Listo: ' + hechos.map(h => `${h.lbl} ${bilPlata(h.monto)}`).join(' · ') : 'No había nada nuevo (ya estaba pasado).');
+    if (BIL.dia && BIL.dia.fecha === f) bilVerDia(f);
+  } catch (e) { console.error('[billetera] traer cobros:', e); alert('No se pudo (¿sin conexión?)'); }
 }
 
 async function bilArrancar() {
@@ -382,6 +408,7 @@ function bilPintar() {
       <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<div onclick="bilAjustar('${k}')" title="Tocá para poner cuánto hay de verdad"><small>${c.ico} ${c.lbl}</small><b>${bilPlata(tot.cuentas[k])}</b></div>`).join('')}</div>
       <small class="bil-ayuda">Tocá una cuenta para poner cuánto hay de verdad (por ejemplo, al empezar).</small>
     </div>
+    ${!per ? `<button type="button" class="bil-traer" onclick="bilTraerCobros(bilHoyAR())">📥 Traer cobros de hoy <small>transferencias, MercadoPago y tarjetas</small></button>` : ''}
     <div class="bil-ia-btns">
       <button type="button" onclick="bilDictar()">🎤 Dictar</button>
       <button type="button" onclick="bilComprobante()">📷 Boleta / factura</button>

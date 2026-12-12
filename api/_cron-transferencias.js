@@ -2,7 +2,7 @@
 // No es una función propia por el límite de 12 funciones del plan gratis de
 // Vercel: ver api/cron.js.
 //
-// 🏦📱 Lo cobrado por TRANSFERENCIA y por MERCADOPAGO, a la Billetera, solo
+// 🏦📱💳 Lo cobrado por TRANSFERENCIA, MERCADOPAGO y TARJETA, a la Billetera, solo
 // (Alan, 12/12: "necesito que automáticamente en la billetera se ponga el
 // total de las transferencias todos los días a las 8 de la noche.
 // Transferencia a Mercado Pago"). Antes había que tildarlo en el cartel del
@@ -13,8 +13,9 @@
 //   · neto del día en la caja (lo cobrado menos lo pagado con ese medio,
 //     la misma cuenta que cdNetoMetodo en caja_extra.js);
 //   · va a la Caja Dueño = Billetera → Negocio, a la cuenta Banco o
-//     MercadoPago, como "ingreso", con un id fijo por día y cuenta
-//     (`auto-AAAA-MM-DD-banco`): si se corre dos veces, no se duplica, y si
+//     MercadoPago (las tarjetas a Banco, sin la comisión de Getnet), como
+//     "ingreso", con un id fijo por día y medio (`auto-AAAA-MM-DD-banco|mp|
+//     tarjetas`): si se corre dos veces, no se duplica, y si
 //     cambió el número (una venta después de las 20), se corrige la diferencia;
 //   · si ese día ya se anotó a mano en el cartel del cierre (origen
 //     'cierre-banco' / 'cierre-mp' con otro id), no se toca: ya está.
@@ -34,51 +35,61 @@ export function todayAR(ms) {
   return new Date(ms || Date.now()).toLocaleString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 10);
 }
 
-export const CUENTAS_AUTO = [
-  { metodo: 'Transferencia', cuenta: 'banco', lbl: 'Transferencias' },
-  { metodo: 'MercadoPago',   cuenta: 'mp',    lbl: 'MercadoPago' },
+// Las mismas cuentas que cobros-billetera.js (el navegador): si se cambia una,
+// se cambia la otra (tests/test-transferencias-billetera.js compara las dos).
+// Alan (12/12) sumó las tarjetas: van a Banco sin la comisión de Getnet.
+export const CB_MEDIOS = [
+  { clave: 'banco',    metodos: ['Transferencia'],                    cuenta: 'banco', lbl: 'Transferencias' },
+  { clave: 'mp',       metodos: ['MercadoPago'],                      cuenta: 'mp',    lbl: 'MercadoPago' },
+  { clave: 'tarjetas', metodos: ['Tarjeta débito', 'Tarjeta crédito'], cuenta: 'banco', lbl: 'Tarjetas', comision: true },
 ];
 
-// Lo cobrado (menos lo pagado) con un medio en los movimientos de la caja del
-// mostrador. Con pago dividido, solo la parte de ese medio. (= cdNetoMetodo)
-export function netoMetodo(movs, metodo) {
+function _cbParte(m, metodos) {
+  const monto = Number(m.monto) || 0, m2 = Number(m.monto2) || 0;
+  if (Array.isArray(m.pagos) && m.pagos.length) {
+    return m.pagos.reduce((s, p) => s + (p && metodos.includes(p.metodo) ? (Number(p.monto) || 0) : 0), 0);
+  }
+  let parte = 0;
+  if (metodos.includes(m.metodoPago)) parte += m.metodoPago2 ? monto - m2 : monto;
+  if (metodos.includes(m.metodoPago2)) parte += m2;
+  return parte;
+}
+export function cbNeto(movs, medio) {
   let n = 0;
   (movs || []).forEach(m => {
     if (!m) return;
-    const monto = Number(m.monto) || 0, m2 = Number(m.monto2) || 0;
-    let parte = 0;
-    if (Array.isArray(m.pagos) && m.pagos.length) {
-      parte = m.pagos.reduce((s, p) => s + (p && p.metodo === metodo ? (Number(p.monto) || 0) : 0), 0);
-    } else {
-      if (m.metodoPago === metodo) parte += m.metodoPago2 ? monto - m2 : monto;
-      if (m.metodoPago2 === metodo) parte += m2;
-    }
-    n += m.tipo === 'egreso' ? -parte : parte;
+    const parte = _cbParte(m, medio.metodos);
+    if (!parte) return;
+    if (m.tipo === 'egreso') { n -= parte; return; }
+    n += parte - (medio.comision ? (Number(m.comisionTarjeta) || 0) : 0);
   });
   return n;
 }
+// Compatibilidad: el neto de un solo medio por su nombre
+export function netoMetodo(movs, metodo) { return cbNeto(movs, { metodos: [metodo] }); }
 
-export const idAuto = (fecha, cuenta) => `auto-${fecha}-${cuenta}`;
+export const idAuto = (fecha, clave) => `auto-${fecha}-${clave}`;
 
-// Qué hay que hacer hoy. `existentes`: los movimientos de la Caja Dueño de esa
-// fecha, con su id. Devuelve, por cuenta, el monto que tiene que quedar
-// (`monto`) y lo que cambia en el saldo (`dif`); o `salta` con el motivo.
 export function planDelDia(fecha, movsCaja, existentes) {
-  return CUENTAS_AUTO.map(x => {
-    const id = idAuto(fecha, x.cuenta);
-    const aMano = (existentes || []).some(e => e && e.id !== id && e.origen === 'cierre-' + x.cuenta && !e.billetera);
+  return CB_MEDIOS.map(x => {
+    const id = idAuto(fecha, x.clave);
+    const aMano = (existentes || []).some(e => e && e.id !== id && e.origen === 'cierre-' + x.clave && !e.billetera);
     if (aMano) return { ...x, id, salta: 'ya anotado en el cierre' };
-    const monto = Math.max(0, Math.round(netoMetodo(movsCaja, x.metodo)));
+    const monto = Math.max(0, Math.round(cbNeto(movsCaja, x)));
     const antes = (existentes || []).find(e => e && e.id === id);
     const dif = monto - (antes ? Math.round(Number(antes.monto) || 0) : 0);
     if (!dif) return { ...x, id, monto, dif: 0, salta: monto ? 'ya estaba' : 'nada cobrado' };
     return { ...x, id, monto, dif };
   });
 }
+export function cbMovimiento(fecha, p, ahoraIso) {
+  return { fecha, tipo: 'ingreso', monto: p.monto, cuenta: p.cuenta, origen: 'cierre-' + p.clave, auto: true,
+    desc: `${p.lbl} del día ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}${p.comision ? ' (sin la comisión)' : ''}`, ts: ahoraIso };
+}
 
 function textoTelegram(fecha, hechos) {
   const plata = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
-  const lineas = hechos.map(h => `${h.cuenta === 'mp' ? '📱' : '🏦'} ${h.lbl}: <b>${plata(h.monto)}</b>${h.antes ? ` (corregido, antes ${plata(h.antes)})` : ''}`);
+  const lineas = hechos.map(h => `${h.clave === 'mp' ? '📱' : h.clave === 'tarjetas' ? '💳' : '🏦'} ${h.lbl}: <b>${plata(h.monto)}</b>${h.antes ? ` (corregido, antes ${plata(h.antes)})` : ''}`);
   return `👛 <b>A la Billetera (negocio)</b> · ${fecha.slice(8, 10)}/${fecha.slice(5, 7)}\n` + lineas.join('\n');
 }
 
@@ -111,11 +122,7 @@ export default async function handler(req, res) {
         const dif = p.monto - antes;
         if (!dif) return null;
         if (p.monto > 0) {
-          t.set(ref, {
-            fecha, tipo: 'ingreso', monto: p.monto, cuenta: p.cuenta, origen: 'cierre-' + p.cuenta, auto: true,
-            desc: `${p.lbl} del día ${fecha.slice(8, 10)}/${fecha.slice(5, 7)} (automático)`,
-            ts: new Date().toISOString(),
-          });
+          t.set(ref, cbMovimiento(fecha, p, new Date().toISOString()));
         } else {
           t.delete(ref);
         }
