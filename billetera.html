@@ -23,7 +23,7 @@
     .bil-top h1 { font-size:1.35rem; margin:0; flex:1; }
     .bil-top a { color:var(--t2); text-decoration:none; font-size:.85rem; border:1px solid var(--borde); padding:7px 10px; border-radius:10px; }
     #bil-app { max-width:640px; margin:0 auto; }
-    .bil-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--card); padding:5px; border-radius:14px; }
+    .bil-tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:var(--card); padding:5px; border-radius:14px; }
     .bil-tabs button { border:0; background:none; color:var(--t2); font:inherit; font-weight:800; padding:10px; border-radius:10px; cursor:pointer; }
     .bil-tabs button.on { background:var(--oro); color:#fff; }
     .bil-saldo { margin-top:12px; border-radius:18px; padding:16px; background:linear-gradient(135deg,#1e3a8a,#0f172a); border:1px solid var(--borde); }
@@ -95,6 +95,14 @@
 .bil-dia-cab button{background:none;border:0;color:inherit;font-size:18px;cursor:pointer;opacity:.7}
 .bil-mov.fuera{opacity:.45}
 .bil-ok-dia{align-self:center;color:#4ade80;font-weight:700;margin-right:auto}
+/* 🧮 Todo junto (billetera.js _bilTodoHtml, Alan 12/12) */
+.bil-saldo.todo{background:linear-gradient(135deg,#5b3a8a,#0f172a)}
+.bil-cuentas .fija{cursor:default}
+.bil-tabla{width:100%;border-collapse:collapse;margin:12px 0 6px;font-size:.88rem}
+.bil-tabla th{font-size:.75rem;opacity:.7;font-weight:700;text-align:right;padding:6px 4px}
+.bil-tabla td{padding:9px 4px;border-top:1px solid rgba(148,163,184,.18);text-align:right;white-space:nowrap}
+.bil-tabla td:first-child,.bil-tabla th:first-child{text-align:left}
+.bil-tabla tr.tot td{border-top:2px solid rgba(148,163,184,.4);font-weight:800}
 </style>
 </head>
 <body>

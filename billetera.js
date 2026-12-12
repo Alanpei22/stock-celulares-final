@@ -275,7 +275,7 @@ async function bilArrancar() {
     document.getElementById('bil-app').innerHTML = '<div class="bil-vacio">🔒 La billetera es solo del dueño.</div>';
     return;
   }
-  try { BIL.vista = localStorage.getItem('bilVista') === 'personal' ? 'personal' : 'negocio'; } catch (e) {}
+  try { const v = localStorage.getItem('bilVista'); BIL.vista = v === 'personal' || v === 'todo' ? v : 'negocio'; } catch (e) {}
   BIL.unsubIni = _bilIniRef().onSnapshot(d => {
     BIL.inicio = (d.exists && d.data().inicio) || null; BIL.inicioLeido = true;
     BIL.dias = (d.exists && Array.isArray(d.data().dias)) ? d.data().dias : [];
@@ -310,7 +310,7 @@ function bilEscucharMes() {
 }
 
 function bilVista(v) {
-  BIL.vista = v === 'personal' ? 'personal' : 'negocio';
+  BIL.vista = v === 'personal' || v === 'todo' ? v : 'negocio';
   try { localStorage.setItem('bilVista', BIL.vista); } catch (e) {}
   BIL.form = null;
   bilPintar();
@@ -322,6 +322,31 @@ function _bilNegCuentas() {
   const c = s.cuentas || { efectivo: Number(s.saldo) || 0, banco: 0, mp: 0 };
   return { efectivo: Number(c.efectivo) || 0, banco: Number(c.banco) || 0, mp: Number(c.mp) || 0 };
 }
+// ── 🧮 Todo junto (Alan, 12/12): cuánto tengo en total, negocio + personal,
+// en efectivo, en transferencia (banco) y en MercadoPago. Solo para mirar:
+// lo que se anota o se ajusta va en su pestaña (negocio o personal).
+function bilTodoJunto(neg, per) {
+  const c = {};
+  Object.keys(BIL_CUENTAS).forEach(k => { c[k] = { negocio: Number(neg && neg[k]) || 0, personal: Number(per && per[k]) || 0 }; c[k].total = c[k].negocio + c[k].personal; });
+  const sum = q => Object.keys(c).reduce((s, k) => s + c[k][q], 0);
+  return { cuentas: c, negocio: sum('negocio'), personal: sum('personal'), total: sum('total') };
+}
+function _bilTodoHtml() {
+  const t = bilTodoJunto(_bilNegCuentas(), bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio, BIL.dias)).cuentas);
+  const nombre = { efectivo: 'Efectivo', banco: 'Transferencia (banco)', mp: 'MercadoPago' };
+  return `<div class="bil-saldo todo">
+      <span>Tengo en total (negocio + personal)</span>
+      <b>${bilPlata(t.total)}</b>
+      <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<div class="fija"><small>${c.ico} ${nombre[k]}</small><b>${bilPlata(t.cuentas[k].total)}</b></div>`).join('')}</div>
+    </div>
+    <table class="bil-tabla">
+      <tr><th></th><th>🏪 Negocio</th><th>🏠 Personal</th><th>Total</th></tr>
+      ${Object.entries(BIL_CUENTAS).map(([k, c]) => `<tr><td>${c.ico} ${{ efectivo: 'Efectivo', banco: 'Transfer.', mp: 'MP' }[k]}</td><td>${bilPlata(t.cuentas[k].negocio)}</td><td>${bilPlata(t.cuentas[k].personal)}</td><td><b>${bilPlata(t.cuentas[k].total)}</b></td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td>${bilPlata(t.negocio)}</td><td>${bilPlata(t.personal)}</td><td><b>${bilPlata(t.total)}</b></td></tr>
+    </table>
+    <small class="bil-ayuda">Para anotar algo o corregir una cuenta, andá a 🏪 Negocio o 🏠 Personal.</small>`;
+}
+
 function _bilSaldoActual() {
   // Lo personal se suma desde el "empezar de cero"; lo del negocio sale del
   // saldo de la Caja Dueño (que quedó en $0 con los ajustes de ese momento)
@@ -346,9 +371,11 @@ function bilPintar() {
   app.innerHTML = `
     ${BIL.inicioLeido && !BIL.inicio ? `<div class="bil-cero"><b>🧹 ¿Arrancás de cero?</b><span>La Billetera muestra el historial viejo de la Caja Dueño. Podés empezar hoy con los saldos en $0 (no se borra nada).</span><button type="button" onclick="bilEmpezarDeCero()">Empezar de cero</button></div>` : ''}
     <div class="bil-tabs">
-      <button type="button" class="${per ? '' : 'on'}" onclick="bilVista('negocio')">🏪 Negocio</button>
+      <button type="button" class="${BIL.vista === 'negocio' ? 'on' : ''}" onclick="bilVista('negocio')">🏪 Negocio</button>
       <button type="button" class="${per ? 'on' : ''}" onclick="bilVista('personal')">🏠 Personal</button>
+      <button type="button" class="${BIL.vista === 'todo' ? 'on' : ''}" onclick="bilVista('todo')">🧮 Todo</button>
     </div>
+    ${BIL.vista === 'todo' ? _bilTodoHtml() : `
     <div class="bil-saldo ${per ? 'per' : 'neg'}">
       <span>${per ? 'Tengo (personal)' : 'Tengo del negocio (Caja Dueño)'}</span>
       <b>${bilPlata(tot.saldo)}</b>
@@ -381,6 +408,7 @@ function bilPintar() {
       <div class="bil-cat"><span>${_bilEsc(c.cat)}</span><i style="width:${Math.max(4, Math.round(c.total / maxCat * 100))}%"></i><b>${bilPlata(c.total)}</b></div>`).join('')}</div>` : ''}
     <div class="bil-tit">Movimientos</div>
     <div class="bil-lista">${movs.length ? movs.map(_bilFila).join('') : `<div class="bil-vacio">Nada anotado en ${bilMesTxt(BIL.mes)}.</div>`}</div>
+    `}
     ${BIL.inicio ? `<div class="bil-pie">Cuenta desde el ${bilDiaInicio(BIL.inicio).slice(8, 10)}/${bilDiaInicio(BIL.inicio).slice(5, 7)}/${bilDiaInicio(BIL.inicio).slice(0, 4)} · <button type="button" onclick="bilContarDesde()">📅 Contar desde otro día</button> · <button type="button" onclick="bilEmpezarDeCero()">🧹 Volver a empezar de cero</button></div>` : ''}`;
 }
 

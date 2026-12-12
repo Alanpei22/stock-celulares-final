@@ -93,6 +93,16 @@ ok(/onclick="bilContarDesde\(\)"/.test(src) && /¿Lo dejo así\?/.test(src), 'bo
   const r = vm.runInContext('cdMovsQueCuentan(D, I)', cctx);
   ok(r.length === 3 && !r.some(m => m.tipo === 'ajuste'), 'el Recalcular de la Caja Dueño usa la misma regla (los dos dicen lo mismo)', r.length); }
 
+console.log('\n4d) 🧮 Todo junto (Alan, 12/12: "cuánto tengo en efectivo, cuánto en transferencia")');
+const tj = run("bilTodoJunto({ efectivo: 920000, banco: 610000, mp: 320000 }, { efectivo: 300000, banco: 120000, mp: -45000 })");
+ok(tj.cuentas.efectivo.total === 1220000 && tj.cuentas.banco.total === 730000 && tj.cuentas.mp.total === 275000 && tj.total === 2225000 && tj.negocio === 1850000 && tj.personal === 375000,
+   'suma negocio + personal por cuenta: efectivo, transferencia y MP', tj);
+ok(/onclick="bilVista\('todo'\)"/.test(src) && /BIL\.vista === 'todo' \? _bilTodoHtml\(\)/.test(src), 'tercera pestaña "🧮 Todo"');
+run("BIL.vista = 'todo'; BIL.negSaldo = { cuentas: { efectivo: 1000, banco: 2000, mp: 0 } }; BIL.personal = []; BIL.inicio = null");
+const th = run('_bilTodoHtml()');
+ok(/Tengo en total/.test(th) && /Transferencia \(banco\)/.test(th) && /\$3\.000/.test(th) && !/bilAjustar/.test(th), 'muestra el total y cada cuenta; ahí no se anota ni se ajusta (solo mirar)');
+run("BIL.vista = 'negocio'; BIL.negSaldo = null");
+
 console.log('\n5) 🎤 Dictar y 📷 boletas (Alan, 11/12)');
 const props = run(`bilPropuestas([{ tipo: 'egreso', monto: 2000, desc: 'Repuestos', cat: 'Mercadería', cuenta: 'efectivo', billetera: 'negocio' },
   { tipo: 'ingreso', monto: 5000, desc: 'Venta', cuenta: 'mp' }, { tipo: 'egreso', monto: 0, desc: 'sin monto' }], 'negocio')`);
