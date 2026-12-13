@@ -85,7 +85,7 @@ ok(run("bilDiaInicio('2026-12-11T02:59:59.999Z')") === '2026-12-11' && run("bilD
 ok(run("bilInicioDeDia('13/12', '2026-12-12')") === null && run("bilInicioDeDia('31/02', '2026-12-12')") === null && run("bilInicioDeDia('hola', '2026-12-12')") === null, 'fechas del futuro, que no existen o mal escritas: no');
 ok(run("bilInicioDeDia('28/12', '2027-01-05')") === '2026-12-28T02:59:59.999Z' && run("bilInicioDeDia('11/12/2026', '2026-12-12')") === ini, '"28/12" escrito en enero es el diciembre pasado; con año también vale');
 ok(run("bilAjustesACero({ efectivo: 5 }, 't', false)")[0].origen === 'cero', 'los ajustes del cero nuevos quedan marcados');
-ok(/onclick="bilContarDesde\(\)"/.test(src) && /¿Lo dejo así\?/.test(src), 'botón "📅 Contar desde otro día" abajo, y pregunta mostrando los números antes de guardar');
+ok(/onclick="bilAjustesCerrar\(\); bilContarDesde\(\)"/.test(src) && /onclick="bilAjustesAbrir\(\)"/.test(src) && /¿Lo dejo así\?/.test(src), '"📅 Contar desde otro día" en ⚙️ Ajustes (abajo), y pregunta mostrando los números antes de guardar');
 { const cx = leer('caja_extra.js');
   const cctx = { console, Promise };
   vm.createContext(cctx); vm.runInContext(cx.slice(cx.indexOf('function cdMovsQueCuentan'), cx.indexOf('async function _cdInicioBilletera')), cctx);
@@ -100,8 +100,28 @@ ok(tj.cuentas.efectivo.total === 1220000 && tj.cuentas.banco.total === 730000 &&
 ok(/onclick="bilVista\('todo'\)"/.test(src) && /BIL\.vista === 'todo' \? _bilTodoHtml\(\)/.test(src), 'tercera pestaña "🧮 Todo"');
 run("BIL.vista = 'todo'; BIL.negSaldo = { cuentas: { efectivo: 1000, banco: 2000, mp: 0 } }; BIL.personal = []; BIL.inicio = null");
 const th = run('_bilTodoHtml()');
-ok(/Tengo en total/.test(th) && /Transferencia \(banco\)/.test(th) && /\$3\.000/.test(th) && !/bilAjustar/.test(th), 'muestra el total y cada cuenta; ahí no se anota ni se ajusta (solo mirar)');
+ok(/Tengo en total/.test(th) && /Transferencia/.test(th) && /\$3\.000/.test(th) && !/bilAjustar/.test(th), 'muestra el total y cada cuenta; ahí no se anota ni se ajusta (solo mirar)');
 run("BIL.vista = 'negocio'; BIL.negSaldo = null");
+
+console.log('\n4e) 🎨 Rediseño (Alan, 13/12: "que parezca bien profesional, pero fácil de usar")');
+run("BIL.vista = 'negocio'; BIL.inicio = null; BIL.dias = []; BIL.negMes = [" +
+  "{ id: 'a', fecha: '2026-12-12', ts: '2026-12-12T20:00:00Z', tipo: 'ingreso', monto: 1000, cuenta: 'efectivo', desc: 'Cierre' }," +
+  "{ id: 'b', fecha: '2026-12-12', ts: '2026-12-12T21:00:00Z', tipo: 'egreso', monto: 300, cuenta: 'mp', cat: 'Proveedores', desc: 'Fundas' }," +
+  "{ id: 'c', fecha: '2026-12-10', ts: '2026-12-10T21:00:00Z', tipo: 'egreso', monto: 50, cuenta: 'banco', cat: 'Servicios', desc: 'Luz' }]");
+const lh = run('_bilListaHtml(BIL.negMes)');
+ok((lh.match(/class="bil-dia-t"/g) || []).length === 2 && lh.indexOf('Fundas') < lh.indexOf('Luz'), 'los movimientos van agrupados por día, del más nuevo al más viejo');
+ok(/\+<span class="m">\$700<\/span>/.test(lh), 'cada día con lo que quedó ese día (+$700)', lh.slice(0, 300));
+ok(/onclick="bilDetalle\('b'\)"/.test(lh) && /📦/.test(lh), 'tocar un movimiento abre el detalle; cada uno con su ícono (📦 Proveedores)');
+run("BIL.detalle = 'b'");
+const det = run('_bilDetalleHtml()');
+ok(/Fundas/.test(det) && /MercadoPago/.test(det) && /Proveedores/.test(det) && /bilDetalleBorrar\('b'\)/.test(det), 'el detalle muestra todo y deja borrar (antes se borraba con un toque en la lista)');
+run("BIL.detalle = null");
+ok(/<span class="m">/.test(run('bilM(5)')) && /body\.oculto \.m \{ filter: blur/.test(leer('billetera.html')) && /localStorage\.setItem\('bilOculto'/.test(src), '👁 tapa los montos (para cuando hay gente al lado) y se acuerda');
+const gr = run("_bilGrafico(BIL.negMes)");
+ok(/<svg/.test(gr) && /onclick="bilVerDia\('2026-12-12'\)"/.test(gr) && /class="bil-g-ing"/.test(gr) && /class="bil-g-eg"/.test(gr), 'gráfico por día del mes (lo que entró arriba, lo que salió abajo); tocar un día lo abre');
+ok(/if \(html === _bilCapaUlt\) return;/.test(src), 'lo que llega en vivo no borra lo que estás escribiendo en la hoja de abajo');
+ok(/<img class="bil-logo" src="marca\/logo-techpoint\.png"/.test(leer('billetera.html')), 'arriba, el logo de TechPoint');
+run("BIL.negMes = []");
 
 console.log('\n5) 🎤 Dictar y 📷 boletas (Alan, 11/12)');
 const props = run(`bilPropuestas([{ tipo: 'egreso', monto: 2000, desc: 'Repuestos', cat: 'Mercadería', cuenta: 'efectivo', billetera: 'negocio' },

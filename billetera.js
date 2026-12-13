@@ -99,6 +99,9 @@ const BIL = {
   form: null,
   dias: [],      // días de antes del arranque sumados a mano
   dia: null,     // "📅 Ver un día": { fecha, movs, cargando }
+  detalle: null, // id del movimiento abierto
+  ajustes: false,
+  oculto: false, // 👁 montos tapados
 };
 const _bilCol = () => db.collection('caja_dueno_movimientos');
 const _bilSaldoRef = () => db.collection('config').doc('cajaDuenoSaldo');
@@ -302,6 +305,7 @@ async function bilArrancar() {
     return;
   }
   try { const v = localStorage.getItem('bilVista'); BIL.vista = v === 'personal' || v === 'todo' ? v : 'negocio'; } catch (e) {}
+  try { BIL.oculto = localStorage.getItem('bilOculto') === '1'; } catch (e) {}
   BIL.unsubIni = _bilIniRef().onSnapshot(d => {
     BIL.inicio = (d.exists && d.data().inicio) || null; BIL.inicioLeido = true;
     BIL.dias = (d.exists && Array.isArray(d.data().dias)) ? d.data().dias : [];
@@ -359,18 +363,22 @@ function bilTodoJunto(neg, per) {
 }
 function _bilTodoHtml() {
   const t = bilTodoJunto(_bilNegCuentas(), bilSumar(bilDesdeInicio(BIL.personal, BIL.inicio, BIL.dias)).cuentas);
-  const nombre = { efectivo: 'Efectivo', banco: 'Transferencia (banco)', mp: 'MercadoPago' };
-  return `<div class="bil-saldo todo">
-      <span>Tengo en total (negocio + personal)</span>
-      <b>${bilPlata(t.total)}</b>
-      <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<div class="fija"><small>${c.ico} ${nombre[k]}</small><b>${bilPlata(t.cuentas[k].total)}</b></div>`).join('')}</div>
-    </div>
-    <table class="bil-tabla">
-      <tr><th></th><th>🏪 Negocio</th><th>🏠 Personal</th><th>Total</th></tr>
-      ${Object.entries(BIL_CUENTAS).map(([k, c]) => `<tr><td>${c.ico} ${{ efectivo: 'Efectivo', banco: 'Transfer.', mp: 'MP' }[k]}</td><td>${bilPlata(t.cuentas[k].negocio)}</td><td>${bilPlata(t.cuentas[k].personal)}</td><td><b>${bilPlata(t.cuentas[k].total)}</b></td></tr>`).join('')}
-      <tr class="tot"><td>Total</td><td>${bilPlata(t.negocio)}</td><td>${bilPlata(t.personal)}</td><td><b>${bilPlata(t.total)}</b></td></tr>
-    </table>
-    <small class="bil-ayuda">Para anotar algo o corregir una cuenta, andá a 🏪 Negocio o 🏠 Personal.</small>`;
+  const nombre = { efectivo: 'Efectivo', banco: 'Transferencia', mp: 'MercadoPago' };
+  const pct = k => t.total > 0 ? Math.max(0, Math.round(t.cuentas[k].total * 100 / t.total)) : 0;
+  return `<section class="bil-saldo todo">
+      <div class="bil-saldo-cab"><span>Tengo en total (negocio + personal)</span></div>
+      <b class="bil-saldo-num">${bilM(t.total)}</b>
+      <div class="bil-reparto">${Object.keys(BIL_CUENTAS).map(k => `<i class="c-${k}" style="width:${pct(k)}%"></i>`).join('')}</div>
+      <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<div class="fija"><i class="bil-cta-ico c-${k}">${c.ico}</i><small>${nombre[k]}</small><b>${bilM(t.cuentas[k].total)}</b></div>`).join('')}</div>
+    </section>
+    <section class="bil-sec">
+      <table class="bil-tabla">
+        <tr><th></th><th>🏪 Negocio</th><th>🏠 Personal</th><th>Total</th></tr>
+        ${Object.entries(BIL_CUENTAS).map(([k, c]) => `<tr><td>${c.ico} ${{ efectivo: 'Efectivo', banco: 'Transfer.', mp: 'MP' }[k]}</td><td>${bilM(t.cuentas[k].negocio)}</td><td>${bilM(t.cuentas[k].personal)}</td><td><b>${bilM(t.cuentas[k].total)}</b></td></tr>`).join('')}
+        <tr class="tot"><td>Total</td><td>${bilM(t.negocio)}</td><td>${bilM(t.personal)}</td><td><b>${bilM(t.total)}</b></td></tr>
+      </table>
+      <small class="bil-ayuda">Para anotar algo o corregir una cuenta, andá a 🏪 Negocio o 🏠 Personal.</small>
+    </section>`;
 }
 
 function _bilSaldoActual() {
@@ -385,72 +393,241 @@ function _bilMovsMes() {
   return l.slice().sort((a, b) => String(b.ts || b.fecha).localeCompare(String(a.ts || a.fecha)));
 }
 
+// ── 🎨 La pantalla (rediseño, Alan 13/12: "que parezca bien profesional, pero
+// fácil de usar"). Arriba la plata (con 👁 para tapar los montos cuando hay
+// gente al lado), las acciones como botones redondos con nombre, el mes con
+// un gráfico por día, en qué se fue y los movimientos agrupados por día.
+// Los formularios, el dictado, el detalle de un movimiento y los ajustes se
+// abren en una hoja que sube desde abajo (#bil-capa), aparte de la pantalla:
+// así lo que llega en vivo de la caja no borra lo que estás escribiendo.
 function bilPintar() {
   const app = document.getElementById('bil-app');
   if (!app) return;
+  if (typeof document.body !== 'undefined' && document.body && document.body.classList) document.body.classList.toggle('oculto', !!BIL.oculto);
+  const hoyEl = document.getElementById('bil-hoy');
+  if (hoyEl) hoyEl.textContent = bilFechaLarga(bilHoyAR());
+  const ojo = document.getElementById('bil-ojo');
+  if (ojo) { ojo.textContent = BIL.oculto ? '🙈' : '👁'; ojo.title = BIL.oculto ? 'Mostrar montos' : 'Tapar montos'; }
   const per = BIL.vista === 'personal';
   const tot = _bilSaldoActual();
   const movs = _bilMovsMes();
   const mes = bilSumar(movs);
   const cats = bilPorCategoria(movs);
-  const maxCat = Math.max(1, ...cats.map(c => c.total));
+  const totCats = cats.reduce((a, c) => a + c.total, 0) || 1;
   app.innerHTML = `
     ${BIL.inicioLeido && !BIL.inicio ? `<div class="bil-cero"><b>🧹 ¿Arrancás de cero?</b><span>La Billetera muestra el historial viejo de la Caja Dueño. Podés empezar hoy con los saldos en $0 (no se borra nada).</span><button type="button" onclick="bilEmpezarDeCero()">Empezar de cero</button></div>` : ''}
-    <div class="bil-tabs">
+    <nav class="bil-tabs">
       <button type="button" class="${BIL.vista === 'negocio' ? 'on' : ''}" onclick="bilVista('negocio')">🏪 Negocio</button>
       <button type="button" class="${per ? 'on' : ''}" onclick="bilVista('personal')">🏠 Personal</button>
       <button type="button" class="${BIL.vista === 'todo' ? 'on' : ''}" onclick="bilVista('todo')">🧮 Todo</button>
-    </div>
+    </nav>
     ${BIL.vista === 'todo' ? _bilTodoHtml() : `
-    <div class="bil-saldo ${per ? 'per' : 'neg'}">
-      <span>${per ? 'Tengo (personal)' : 'Tengo del negocio (Caja Dueño)'}</span>
-      <b>${bilPlata(tot.saldo)}</b>
-      <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<div onclick="bilAjustar('${k}')" title="Tocá para poner cuánto hay de verdad"><small>${c.ico} ${c.lbl}</small><b>${bilPlata(tot.cuentas[k])}</b></div>`).join('')}</div>
-      <small class="bil-ayuda">Tocá una cuenta para poner cuánto hay de verdad (por ejemplo, al empezar).</small>
+    <section class="bil-saldo ${per ? 'per' : 'neg'}">
+      <div class="bil-saldo-cab"><span>${per ? 'Mi plata · personal' : 'Plata del negocio'}</span><small>${bilMesTxt(BIL.mes)}</small></div>
+      <b class="bil-saldo-num">${bilM(tot.saldo)}</b>
+      <div class="bil-saldo-mes"><span class="ing">↗ ${bilM(mes.ingresos)}</span><span class="eg">↘ ${bilM(mes.egresos)}</span></div>
+      <div class="bil-cuentas">${Object.entries(BIL_CUENTAS).map(([k, c]) => `<button type="button" onclick="bilAjustar('${k}')" title="Tocá para poner cuánto hay de verdad">
+        <i class="bil-cta-ico c-${k}">${c.ico}</i><small>${k === 'banco' ? 'Banco' : c.lbl}</small><b>${bilM(tot.cuentas[k])}</b></button>`).join('')}</div>
+      <small class="bil-ayuda">Tocá una cuenta para poner cuánto hay de verdad.</small>
+    </section>
+    <div class="bil-acciones">
+      <button type="button" class="ac-ing" onclick="bilForm('ingreso')"><i>＋</i><span>Ingreso</span></button>
+      <button type="button" class="ac-eg" onclick="bilForm('egreso')"><i>−</i><span>Gasto</span></button>
+      <button type="button" class="ac-mov" onclick="bilForm('pase')"><i>⇄</i><span>Mover</span></button>
+      ${per ? '' : `<button type="button" class="ac-per" onclick="bilForm('apersonal')"><i>➜</i><span>A personal</span></button>`}
+      <button type="button" class="ac-ia" onclick="bilDictar()"><i>🎤</i><span>Dictar</span></button>
+      <button type="button" class="ac-ia" onclick="bilComprobante()"><i>📷</i><span>Boleta</span></button>
+      ${!per ? `<button type="button" class="ac-cob" onclick="bilTraerCobros(bilHoyAR())"><i>📥</i><span>Cobros de hoy</span></button>` : ''}
     </div>
-    ${!per ? `<button type="button" class="bil-traer" onclick="bilTraerCobros(bilHoyAR())">📥 Traer cobros de hoy <small>transferencias, MercadoPago y tarjetas</small></button>` : ''}
-    <div class="bil-ia-btns">
-      <button type="button" onclick="bilDictar()">🎤 Dictar</button>
-      <button type="button" onclick="bilComprobante()">📷 Boleta / factura</button>
-    </div>
-    <div id="bil-ia">${_bilIaHtml()}</div>
-    <div class="bil-acc">
-      <button type="button" class="ing" onclick="bilForm('ingreso')">＋ Ingreso</button>
-      <button type="button" class="eg" onclick="bilForm('egreso')">− Gasto</button>
-      <button type="button" onclick="bilForm('pase')">⇄ Entre cuentas</button>
-      ${per ? '' : '<button type="button" class="pp" onclick="bilForm(\'apersonal\')">➡️ Pasar a Personal</button>'}
-    </div>
-    <div id="bil-form">${BIL.form ? _bilFormHtml() : ''}</div>
-    <div class="bil-mes">
-      <button type="button" onclick="bilMover(-1)">◀</button><b>${bilMesTxt(BIL.mes)}</b><button type="button" onclick="bilMover(1)">▶</button>
-    </div>
-    <label class="bil-ver-dia">📅 Ver lo de un día <input type="date" max="${bilHoyAR()}" value="${BIL.dia ? BIL.dia.fecha : ''}" onchange="bilVerDia(this.value)"></label>
+    <section class="bil-sec">
+      <div class="bil-mes">
+        <button type="button" onclick="bilMover(-1)" aria-label="Mes anterior">‹</button><b>${bilMesTxt(BIL.mes)}</b><button type="button" onclick="bilMover(1)" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="bil-res">
+        <div><small>Entró</small><b class="ing">${bilM(mes.ingresos)}</b></div>
+        <div><small>${per ? 'Gasté' : 'Salió'}</small><b class="eg">${bilM(mes.egresos)}</b></div>
+        <div><small>Quedó</small><b>${bilM(mes.ingresos - mes.egresos)}</b></div>
+      </div>
+      ${_bilGrafico(movs)}
+      <label class="bil-ver-dia">📅 Ver lo de un día <input type="date" max="${bilHoyAR()}" value="${BIL.dia ? BIL.dia.fecha : ''}" onchange="bilVerDia(this.value)"></label>
+    </section>
     <div>${_bilDiaHtml()}</div>
-    <div class="bil-res">
-      <div><small>Entró</small><b class="ing">${bilPlata(mes.ingresos)}</b></div>
-      <div><small>Gasté</small><b class="eg">${bilPlata(mes.egresos)}</b></div>
-      <div><small>Quedó</small><b>${bilPlata(mes.ingresos - mes.egresos)}</b></div>
-    </div>
-    ${cats.length ? `<div class="bil-cats"><div class="bil-tit">¿En qué se fue?</div>${cats.map(c => `
-      <div class="bil-cat"><span>${_bilEsc(c.cat)}</span><i style="width:${Math.max(4, Math.round(c.total / maxCat * 100))}%"></i><b>${bilPlata(c.total)}</b></div>`).join('')}</div>` : ''}
-    <div class="bil-tit">Movimientos</div>
-    <div class="bil-lista">${movs.length ? movs.map(_bilFila).join('') : `<div class="bil-vacio">Nada anotado en ${bilMesTxt(BIL.mes)}.</div>`}</div>
+    ${cats.length ? `<section class="bil-sec"><div class="bil-sec-t">¿En qué se fue?</div>${cats.map((c, i) => `
+      <div class="bil-cat"><span><i style="background:${BIL_COLORES[i % BIL_COLORES.length]}"></i>${BIL_CAT_ICO[c.cat] || '•'} ${_bilEsc(c.cat)}</span><b>${bilM(c.total)}</b><em>${Math.round(c.total * 100 / totCats)}%</em>
+        <div class="bil-cat-bar"><i style="width:${Math.max(3, Math.round(c.total * 100 / totCats))}%;background:${BIL_COLORES[i % BIL_COLORES.length]}"></i></div></div>`).join('')}</section>` : ''}
+    <section class="bil-sec">
+      <div class="bil-sec-t">Movimientos</div>
+      <div class="bil-lista">${_bilListaHtml(movs)}</div>
+    </section>
     `}
-    ${BIL.inicio ? `<div class="bil-pie">Cuenta desde el ${bilDiaInicio(BIL.inicio).slice(8, 10)}/${bilDiaInicio(BIL.inicio).slice(5, 7)}/${bilDiaInicio(BIL.inicio).slice(0, 4)} · <button type="button" onclick="bilContarDesde()">📅 Contar desde otro día</button> · <button type="button" onclick="bilEmpezarDeCero()">🧹 Volver a empezar de cero</button></div>` : ''}`;
+    <button type="button" class="bil-pie" onclick="bilAjustesAbrir()">⚙️ Ajustes de la Billetera${BIL.inicio ? ` · cuenta desde el ${bilDiaInicio(BIL.inicio).slice(8, 10)}/${bilDiaInicio(BIL.inicio).slice(5, 7)}` : ''}</button>`;
+  _bilPintarCapa();
+}
+
+// Un monto en pantalla (se tapa con 👁)
+function bilM(n) { return `<span class="m">${bilPlata(n)}</span>`; }
+function bilOcultar() {
+  BIL.oculto = !BIL.oculto;
+  try { localStorage.setItem('bilOculto', BIL.oculto ? '1' : ''); } catch (e) {}
+  bilPintar();
+}
+const _BIL_MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function bilFechaLarga(f) {
+  const d = new Date(f + 'T12:00:00Z');
+  const t = `${_BIL_DIAS_SEM[d.getUTCDay()]} ${d.getUTCDate()} de ${_BIL_MESES_L[d.getUTCMonth()]}`;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+const BIL_COLORES = ['#f7c641', '#a78bfa', '#fb7185', '#34d399', '#60a5fa', '#f472b6', '#fb923c', '#94a3b8'];
+const BIL_CAT_ICO = {
+  Alquiler: '🏠', Proveedores: '📦', Impuestos: '🧾', Sueldos: '👥', Servicios: '💡', Mercadería: '🛒', Otros: '•',
+  'Retiro de caja': '🏧', Cobro: '💵', Comida: '🍔', Casa: '🏡', Transporte: '🚗', Salidas: '🎉', Salud: '💊', Ropa: '👕',
+  'Del negocio': '🏪', Sueldo: '💼',
+};
+function _bilIcono(m) {
+  const o = m.origen || '';
+  if (m.tipo === 'pase') return '⇄';
+  if (m.tipo === 'ajuste') return '⚖️';
+  if (o === 'retiro') return '🏧';
+  if (o === 'cierre-banco') return '🏦';
+  if (o === 'cierre-mp') return '📱';
+  if (o === 'cierre-tarjetas') return '💳';
+  if (/^cierre/.test(o) || (!o && /cierre/i.test(m.desc || '') && m.tipo === 'ingreso')) return '🏪';
+  return BIL_CAT_ICO[m.cat] || (m.tipo === 'egreso' ? '↘' : '↗');
+}
+
+// Los movimientos del mes, agrupados por día ("Hoy", "Ayer", "martes 09/12")
+function _bilListaHtml(movs) {
+  if (!movs.length) return `<div class="bil-vacio"><span>🗒️</span>Nada anotado en ${bilMesTxt(BIL.mes)}.<small>Usá ＋ Ingreso, − Gasto o 🎤 Dictar.</small></div>`;
+  const porDia = {};
+  movs.forEach(m => { const f = String(m.fecha || ''); (porDia[f] = porDia[f] || []).push(m); });
+  return Object.keys(porDia).sort().reverse().map(f => {
+    const t = bilSumar(porDia[f]), neto = t.ingresos - t.egresos;
+    const nom = /^\d{4}-\d{2}-\d{2}$/.test(f) ? bilFechaTxt(f) : 'Sin fecha';
+    return `<div class="bil-dia-t"><span>${nom.charAt(0).toUpperCase() + nom.slice(1)}</span><small class="${neto >= 0 ? 'ing' : 'eg'}">${neto >= 0 ? '+' : ''}${bilM(neto)}</small></div>` +
+      porDia[f].map(_bilFila).join('');
+  }).join('');
+}
+
+// Un gráfico de barras por día del mes: lo que entró (arriba) y lo que salió
+// (abajo). Tocar un día abre "Ver lo de un día".
+function _bilGrafico(movs) {
+  const [a, mm] = String(BIL.mes).split('-').map(Number);
+  if (!a || !mm) return '';
+  const dias = new Date(Date.UTC(a, mm, 0)).getUTCDate();
+  const ing = new Array(dias + 1).fill(0), eg = new Array(dias + 1).fill(0);
+  (movs || []).forEach(m => {
+    const d = Number(String(m.fecha || '').slice(8, 10));
+    if (!d || d > dias) return;
+    if (m.tipo === 'ingreso') ing[d] += Number(m.monto) || 0;
+    else if (m.tipo === 'egreso') eg[d] += Number(m.monto) || 0;
+  });
+  const max = Math.max(0, ...ing, ...eg);
+  if (!max) return '';
+  const hoy = bilHoyAR(), W = dias * 10, H = 28;
+  let barras = '';
+  for (let d = 1; d <= dias; d++) {
+    const f = `${BIL.mes}-${String(d).padStart(2, '0')}`, x = (d - 1) * 10 + 1.5;
+    const hi = Math.round(ing[d] / max * H * 10) / 10, he = Math.round(eg[d] / max * H * 10) / 10;
+    barras += `<g class="bil-g-d" onclick="bilVerDia('${f}')"><title>${d}/${mm}: entró ${bilPlata(ing[d])} · salió ${bilPlata(eg[d])}</title>
+      <rect x="${x - 1.5}" y="0" width="10" height="${H * 2 + 2}" class="bil-g-hit"></rect>
+      ${f === hoy ? `<circle cx="${x + 3.5}" cy="${H + 1}" r="2" class="bil-g-hoy"></circle>` : ''}
+      ${hi ? `<rect x="${x}" y="${H - hi}" width="7" height="${hi}" rx="1.5" class="bil-g-ing"></rect>` : ''}
+      ${he ? `<rect x="${x}" y="${H + 2}" width="7" height="${he}" rx="1.5" class="bil-g-eg"></rect>` : ''}</g>`;
+  }
+  return `<div class="bil-graf"><svg viewBox="0 0 ${W} ${H * 2 + 2}" preserveAspectRatio="none" role="img" aria-label="Entró y salió por día">
+    <line x1="0" x2="${W}" y1="${H + 1}" y2="${H + 1}" class="bil-g-eje"></line>${barras}</svg>
+    <div class="bil-graf-ej"><span>1</span><span>${Math.ceil(dias / 2)}</span><span>${dias}</span></div></div>`;
+}
+
+// ── La hoja que sube desde abajo ──────────────────────────
+let _bilCapaUlt = null;
+function _bilCapaHtml() {
+  const hoja = (html, cerrar) => `<div class="bil-capa-fondo" onclick="${cerrar}"></div><div class="bil-hoja" role="dialog"><div class="bil-hoja-asa"></div>${html}</div>`;
+  if (BIL.form) return hoja(_bilFormHtml(), 'bilCancelar()');
+  if (BIL.ia) return hoja(_bilIaHtml(), 'bilIaCancelar()');
+  if (BIL.detalle) return hoja(_bilDetalleHtml(), 'bilDetalleCerrar()');
+  if (BIL.ajustes) return hoja(_bilAjustesHtml(), 'bilAjustesCerrar()');
+  return '';
+}
+function _bilPintarCapa() {
+  if (typeof document === 'undefined' || !document.body) return;
+  let capa = document.getElementById('bil-capa');
+  if (!capa && document.createElement) { capa = document.createElement('div'); capa.id = 'bil-capa'; document.body.appendChild(capa); }
+  if (!capa) return;
+  const html = _bilCapaHtml();
+  if (html === _bilCapaUlt) return;          // nada cambió: no se toca lo que estás escribiendo
+  const guardado = {};
+  if (capa.querySelectorAll) capa.querySelectorAll('input[id],textarea[id]').forEach(e => { if (e.type !== 'date') guardado[e.id] = e.value; });
+  capa.innerHTML = html;
+  _bilCapaUlt = html;
+  Object.keys(guardado).forEach(id => { const e = document.getElementById(id); if (e) e.value = guardado[id]; });
+  if (document.body.classList) document.body.classList.toggle('bil-capa-on', !!html);
+}
+
+// ── El detalle de un movimiento (tocarlo en la lista) ──
+function _bilBuscarMov(id) {
+  return [...(BIL.negMes || []), ...(BIL.personal || []), ...((BIL.dia && BIL.dia.todos) || [])].find(x => x && x.id === id) || null;
+}
+function bilDetalle(id) { BIL.detalle = id; BIL.ajustes = false; bilPintar(); }
+function bilDetalleCerrar() { BIL.detalle = null; bilPintar(); }
+async function bilDetalleBorrar(id) {
+  const ok = await bilBorrar(id);
+  if (ok) { BIL.detalle = null; bilPintar(); }
+}
+function _bilDetalleHtml() {
+  const m = _bilBuscarMov(BIL.detalle);
+  if (!m) return `<div class="bil-vacio">Ese movimiento ya no está.</div><div class="bil-fbtn"><button type="button" onclick="bilDetalleCerrar()">Cerrar</button></div>`;
+  const c = BIL_CUENTAS[bilCuenta(m.cuenta)];
+  const lista = BIL.vista === 'personal' ? BIL.personal : BIL.negMes;
+  const sePuedeBorrar = (lista || []).some(x => x.id === m.id) && m.origen !== 'retiro';
+  const tipo = { ingreso: 'Entró', egreso: 'Salió', pase: 'Pase entre cuentas', ajuste: 'Ajuste de saldo' }[m.tipo] || m.tipo;
+  const fila = (k, v) => v ? `<div class="bil-det-f"><span>${k}</span><b>${v}</b></div>` : '';
+  const anotado = m.ts ? new Date(Date.parse(m.ts) - 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '';
+  return `<div class="bil-det">
+    <i class="bil-det-ico">${_bilIcono(m)}</i>
+    <div class="bil-det-t">${_bilEsc(m.desc || m.cat || tipo)}</div>
+    <b class="bil-det-m ${m.tipo === 'egreso' ? 'eg' : m.tipo === 'ingreso' ? 'ing' : ''}">${m.tipo === 'egreso' ? '−' : m.tipo === 'ingreso' ? '+' : ''}${bilM(Math.abs(Number(m.monto) || 0))}</b>
+    ${fila('Tipo', tipo)}
+    ${fila('Día', /^\d{4}-\d{2}-\d{2}$/.test(m.fecha || '') ? bilFechaLarga(m.fecha) : '')}
+    ${fila('Cuenta', `${c.ico} ${c.lbl}${m.tipo === 'pase' ? ' → ' + BIL_CUENTAS[bilCuenta(m.cuentaDestino)].lbl : ''}`)}
+    ${fila('Categoría', m.cat ? _bilEsc(m.cat) : '')}
+    ${fila('De dónde vino', m.origen === 'retiro' ? '🏧 Retiro dueño de la caja' : /^cierre/.test(m.origen || '') ? (m.auto ? '🏪 Cobros del día (automático)' : '🏪 Cierre de caja') : m.origen === 'telegram' ? 'Bot de Telegram' : m.dictado ? '🎤 Dictado' : '')}
+    ${m.dictado ? `<div class="bil-dicho">“${_bilEsc(m.dictado)}”</div>` : ''}
+    ${fila('Anotado', anotado ? anotado.slice(8, 10) + '/' + anotado.slice(5, 7) + ' ' + anotado.slice(11) : '')}
+    ${m.adjuntoId ? `<button type="button" class="bil-adj grande" onclick="bilVerAdjunto('${_bilEsc(m.adjuntoId)}', event)">📎 Ver boleta / factura</button>` : ''}
+    ${m.origen === 'retiro' ? '<small class="bil-ayuda">Vino de la caja del local: si está mal, se corrige desde la caja del día.</small>' : ''}
+    <div class="bil-fbtn">${sePuedeBorrar ? `<button type="button" class="borrar" onclick="bilDetalleBorrar('${_bilEsc(m.id)}')">🗑 Borrar</button>` : '<span></span>'}<button type="button" class="ok" onclick="bilDetalleCerrar()">Listo</button></div>
+  </div>`;
+}
+
+// ── ⚙️ Ajustes: desde cuándo cuenta y empezar de cero ──
+function bilAjustesAbrir() { BIL.ajustes = true; BIL.detalle = null; bilPintar(); }
+function bilAjustesCerrar() { BIL.ajustes = false; bilPintar(); }
+function _bilAjustesHtml() {
+  const dd = BIL.inicio ? bilDiaInicio(BIL.inicio) : '';
+  return `<div class="bil-tit">⚙️ Ajustes de la Billetera</div>
+    ${dd ? `<div class="bil-det-f"><span>Cuenta desde</span><b>${bilFechaLarga(dd)} · ${dd.slice(0, 4)}</b></div>` : '<div class="bil-ayuda">Todavía no empezaste de cero: se ve todo el historial de la Caja Dueño.</div>'}
+    ${(BIL.dias || []).length ? `<div class="bil-det-f"><span>Días sumados</span><b>${BIL.dias.map(x => x.slice(8, 10) + '/' + x.slice(5, 7)).join(', ')}</b></div>` : ''}
+    <div class="bil-aj-lista">
+      ${BIL.inicio ? `<button type="button" onclick="bilAjustesCerrar(); bilContarDesde()"><b>📅 Contar desde otro día</b><small>La Billetera arranca a las 00:00 del día que elijas</small></button>` : ''}
+      <button type="button" onclick="bilAjustesCerrar(); bilEmpezarDeCero()"><b>🧹 ${BIL.inicio ? 'Volver a empezar de cero' : 'Empezar de cero'}</b><small>Saldos en $0 desde hoy · no se borra nada</small></button>
+      <button type="button" onclick="bilAjustesCerrar(); bilOcultar()"><b>${BIL.oculto ? '👁 Mostrar los montos' : '🙈 Tapar los montos'}</b><small>Para cuando hay gente al lado</small></button>
+    </div>
+    <div class="bil-fbtn"><span></span><button type="button" class="ok" onclick="bilAjustesCerrar()">Listo</button></div>`;
 }
 
 function _bilFila(m) {
   const c = BIL_CUENTAS[bilCuenta(m.cuenta)];
-  const f = String(m.fecha || '').slice(8, 10) + '/' + String(m.fecha || '').slice(5, 7);
   const auto = /^cierre/.test(m.origen || '') || (!m.origen && /cierre/i.test(m.desc || '') && m.tipo === 'ingreso');
-  const signo = m.tipo === 'egreso' ? '−' : m.tipo === 'pase' ? '⇄' : '+';
-  const cls = m.tipo === 'egreso' ? 'eg' : m.tipo === 'pase' ? '' : 'ing';
+  const signo = m.tipo === 'egreso' ? '−' : m.tipo === 'pase' ? '⇄ ' : m.tipo === 'ajuste' ? (Number(m.monto) < 0 ? '−' : '+') : '+';
+  const cls = m.tipo === 'egreso' ? 'eg' : m.tipo === 'pase' || m.tipo === 'ajuste' ? '' : 'ing';
   const destino = m.tipo === 'pase' ? ` → ${BIL_CUENTAS[bilCuenta(m.cuentaDestino)].lbl}` : '';
-  return `<div class="bil-mov" onclick="bilBorrar('${_bilEsc(m.id)}')" title="Tocá para borrarlo">
-    <div><b>${_bilEsc(m.desc || m.cat || (m.tipo === 'egreso' ? 'Gasto' : 'Ingreso'))}</b>
-      <small>${f} · ${c.ico} ${c.lbl}${destino}${m.cat ? ' · ' + _bilEsc(m.cat) : ''}${auto ? ' · 🏪 del cierre de caja' : ''}${m.origen === 'retiro' ? ' · 🏧 retiro de la caja' : ''}${m.dictado ? ' · 🎤' : ''}</small>
+  return `<div class="bil-mov" onclick="bilDetalle('${_bilEsc(m.id)}')" title="Tocá para ver el detalle">
+    <i class="bil-mov-ico ${cls || 'neu'}">${_bilIcono(m)}</i>
+    <div class="bil-mov-tx"><b>${_bilEsc(m.desc || m.cat || (m.tipo === 'egreso' ? 'Gasto' : 'Ingreso'))}</b>
+      <small>${c.ico} ${c.lbl}${destino}${m.cat ? ' · ' + _bilEsc(m.cat) : ''}${auto ? ' · 🏪 del cierre de caja' : ''}${m.origen === 'retiro' ? ' · 🏧 retiro de la caja' : ''}${m.dictado ? ' · 🎤' : ''}</small>
       ${m.adjuntoId ? `<button type="button" class="bil-adj" onclick="bilVerAdjunto('${_bilEsc(m.adjuntoId)}', event)">📎 Ver boleta / factura</button>` : ''}</div>
-    <b class="${cls}">${signo}${bilPlata(Math.abs(Number(m.monto) || 0)).replace('−', '')}</b></div>`;
+    <b class="bil-mov-m ${cls}"><span class="m">${signo}${bilPlata(Math.abs(Number(m.monto) || 0)).replace('−', '')}</span></b></div>`;
 }
 
 // ── Anotar ────────────────────────────────────────────────
@@ -484,6 +661,7 @@ function _bilFechaHtml(fecha, alCambiar) {
 
 function bilForm(tipo) {
   const per = BIL.vista === 'personal';
+  BIL.detalle = null; BIL.ajustes = false;
   BIL.form = { tipo, fecha: bilHoyAR(), cuenta: tipo === 'pase' ? 'banco' : 'efectivo', destino: 'efectivo',
     cat: tipo === 'apersonal' ? '' : ((BIL_CATS[per ? 'personal' : 'negocio'][tipo === 'egreso' ? 'gasto' : 'ingreso'] || [])[0] || '') };
   if (tipo === 'pase') BIL.form.cat = '';
@@ -601,6 +779,7 @@ async function bilBorrar(id) {
     if (m.adjuntoId && ![...BIL.negMes, ...BIL.personal].some(x => x.id !== id && x.adjuntoId === m.adjuntoId)) {
       await _bilCol().doc(m.adjuntoId).delete().catch(() => {});
     }
+    return true;
   } catch (e) { console.error('[billetera] borrar:', e); alert('No se pudo borrar'); }
 }
 

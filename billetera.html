@@ -7,111 +7,214 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Billetera">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#0d0a14">
   <title>Billetera — TechPoint</title>
   <!-- 👛 La plata del dueño, aparte de la caja del local (billetera.js).
        Se instala en el celu como app aparte: "Agregar a pantalla de inicio". -->
   <link rel="manifest" href="manifest-billetera.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root { --bg:#0f172a; --card:#111c33; --borde:rgba(255,255,255,.09); --tx:#e8edf5; --t2:#94a3b8; --ing:#22c55e; --eg:#f87171; --oro:#C8965A; }
-    * { box-sizing:border-box; }
-    html, body { margin:0; background:var(--bg); color:var(--tx); font-family:-apple-system,'Segoe UI',system-ui,sans-serif; }
-    body { padding: max(14px, env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
-    .bil-top { display:flex; align-items:center; gap:10px; max-width:640px; margin:0 auto 10px; }
-    .bil-top h1 { font-size:1.35rem; margin:0; flex:1; }
-    .bil-top a { color:var(--t2); text-decoration:none; font-size:.85rem; border:1px solid var(--borde); padding:7px 10px; border-radius:10px; }
+    /* 🎨 Billetera — rediseño (Alan, 13/12: "que parezca bien profesional,
+       pero fácil de usar"). Oscuro con el violeta y el amarillo de TechPoint;
+       montos en números parejos (tabular-nums) para que se lean de un vistazo. */
+    :root {
+      --bg:#0d0a14; --card:#17121f; --card2:#1f1829; --borde:rgba(255,255,255,.07); --borde2:rgba(255,255,255,.12);
+      --tx:#f4f1f8; --t2:#a59cb6; --t3:#776f88;
+      --ing:#34d399; --eg:#fb7185; --oro:#f7c641; --oro2:#e0ad2a; --lila:#a78bfa; --violeta:#3a1e4a;
+      --c-efectivo:#34d399; --c-banco:#60a5fa; --c-mp:#38bdf8;
+      --r:18px; --sombra:0 10px 30px rgba(0,0,0,.35);
+    }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html, body { margin:0; background:var(--bg); color:var(--tx); font-family:'Inter',-apple-system,'Segoe UI',system-ui,sans-serif; }
+    body { padding: max(12px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+      background: radial-gradient(1200px 500px at 50% -200px, rgba(142,107,181,.22), transparent 70%), var(--bg); background-attachment: fixed; min-height:100vh; }
+    body.bil-capa-on { overflow:hidden; }
+    button { font-family:inherit; }
+    .m, .bil-saldo-num, .bil-res b, .bil-mov-m, .bil-tabla td, .bil-cuentas b { font-variant-numeric: tabular-nums; }
+    body.oculto .m { filter: blur(9px); user-select:none; }
+
+    /* Encabezado */
+    .bil-top { display:flex; align-items:center; gap:10px; max-width:640px; margin:0 auto 14px; }
+    .bil-logo { width:40px; height:40px; border-radius:12px; background:#fff4e0; object-fit:contain; padding:2px; }
+    .bil-top-tx { flex:1; min-width:0; }
+    .bil-top h1 { font-size:1.2rem; margin:0; font-weight:800; letter-spacing:-.02em; }
+    .bil-top small { color:var(--t2); font-size:.78rem; }
+    .bil-top-btn { display:inline-flex; align-items:center; justify-content:center; min-width:40px; height:40px; padding:0 12px; border-radius:12px;
+      border:1px solid var(--borde2); background:var(--card); color:var(--tx); text-decoration:none; font-size:.85rem; font-weight:600; cursor:pointer; }
     #bil-app { max-width:640px; margin:0 auto; }
-    .bil-tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:var(--card); padding:5px; border-radius:14px; }
-    .bil-tabs button { border:0; background:none; color:var(--t2); font:inherit; font-weight:800; padding:10px; border-radius:10px; cursor:pointer; }
-    .bil-tabs button.on { background:var(--oro); color:#fff; }
-    .bil-saldo { margin-top:12px; border-radius:18px; padding:16px; background:linear-gradient(135deg,#1e3a8a,#0f172a); border:1px solid var(--borde); }
-    .bil-saldo.per { background:linear-gradient(135deg,#065f46,#0f172a); }
-    .bil-saldo > span { color:#cbd5e1; font-size:.85rem; }
-    .bil-saldo > b { display:block; font-size:2.1rem; margin:4px 0 10px; letter-spacing:-.02em; }
-    .bil-cuentas { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-    .bil-cuentas div { background:rgba(255,255,255,.07); border-radius:10px; padding:7px 8px; }
-    .bil-cuentas small { display:block; color:#cbd5e1; font-size:.72rem; }
-    .bil-cuentas b { font-size:.95rem; }
-    .bil-cuentas div { cursor:pointer; }
-    .bil-ayuda { display:block; color:#94a3b8; font-size:.7rem; margin-top:6px; }
-    .bil-acc { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:12px; }
-    .bil-acc button { border:1px solid var(--borde); background:var(--card); color:var(--tx); font:inherit; font-weight:800; padding:12px; border-radius:12px; cursor:pointer; }
-    .bil-acc .ing { color:var(--ing); } .bil-acc .eg { color:var(--eg); } .bil-acc .pp { grid-column:1/-1; color:#fcd34d; }
-    .bil-card { background:var(--card); border:1px solid var(--borde); border-radius:16px; padding:14px; margin-top:12px; }
-    .bil-tit { font-weight:800; margin:16px 0 8px; }
-    .bil-card .bil-tit { margin-top:0; }
-    .bil-in { width:100%; border:1px solid var(--borde); background:#0b1324; color:var(--tx); border-radius:12px; padding:12px; font:inherit; font-size:1.05rem; margin:4px 0 8px; }
-    .bil-lbl { font-size:.8rem; color:var(--t2); font-weight:700; margin:6px 0 4px; }
-    .bil-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:4px; }
-    .bil-chip { border:1px solid var(--borde); background:none; color:var(--tx); border-radius:999px; padding:7px 11px; font:inherit; font-size:.85rem; font-weight:600; cursor:pointer; }
-    .bil-chip.on { background:var(--oro); border-color:var(--oro); color:#fff; }
-    .bil-fbtn { display:grid; grid-template-columns:1fr 2fr; gap:8px; margin-top:8px; }
-    .bil-fbtn button { border:1px solid var(--borde); background:none; color:var(--tx); font:inherit; font-weight:800; padding:12px; border-radius:12px; cursor:pointer; }
-    .bil-fbtn .ok { background:var(--oro); border-color:var(--oro); color:#fff; }
-    .bil-mes { display:flex; align-items:center; justify-content:center; gap:16px; margin-top:16px; text-transform:capitalize; }
-    .bil-mes button { border:1px solid var(--borde); background:var(--card); color:var(--tx); border-radius:10px; padding:6px 12px; cursor:pointer; }
-    .bil-res { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
-    .bil-res div { background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:9px; text-align:center; }
-    .bil-res small { display:block; color:var(--t2); font-size:.75rem; }
+
+    /* Pestañas */
+    .bil-tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; background:var(--card); padding:4px; border-radius:14px; border:1px solid var(--borde); }
+    .bil-tabs button { border:0; background:none; color:var(--t2); font-weight:700; font-size:.9rem; padding:10px 6px; border-radius:10px; cursor:pointer; transition:background .15s,color .15s; }
+    .bil-tabs button.on { background:var(--oro); color:#2a1a05; box-shadow:0 4px 14px rgba(247,198,65,.25); }
+
+    /* Saldo */
+    .bil-saldo { position:relative; overflow:hidden; margin-top:14px; border-radius:22px; padding:18px 16px 14px; border:1px solid var(--borde2); box-shadow:var(--sombra);
+      background: radial-gradient(400px 200px at 100% 0%, rgba(247,198,65,.18), transparent 60%), linear-gradient(140deg,#4a2660 0%,#2a1638 55%,#1a1124 100%); }
+    .bil-saldo.per { background: radial-gradient(400px 200px at 100% 0%, rgba(52,211,153,.18), transparent 60%), linear-gradient(140deg,#0f4f46 0%,#123a36 50%,#101c22 100%); }
+    .bil-saldo.todo { background: radial-gradient(400px 200px at 100% 0%, rgba(96,165,250,.2), transparent 60%), linear-gradient(140deg,#2b2f6b 0%,#1e1f45 55%,#14132a 100%); }
+    .bil-saldo-cab { display:flex; justify-content:space-between; align-items:center; color:rgba(255,255,255,.75); font-size:.85rem; font-weight:600; }
+    .bil-saldo-cab small { text-transform:capitalize; color:rgba(255,255,255,.55); font-weight:500; }
+    .bil-saldo-num { display:block; font-size:2.35rem; font-weight:800; letter-spacing:-.03em; margin:6px 0 4px; line-height:1.1; }
+    .bil-saldo-mes { display:flex; gap:14px; font-size:.85rem; font-weight:700; margin-bottom:14px; }
+    .bil-saldo-mes .ing { color:#6ee7b7; } .bil-saldo-mes .eg { color:#fda4af; }
+    .bil-cuentas { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .bil-cuentas > * { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.08);
+      border-radius:14px; padding:9px 10px; color:var(--tx); cursor:pointer; min-width:0; backdrop-filter: blur(6px); }
+    .bil-cuentas > .fija { cursor:default; }
+    .bil-cuentas small { color:rgba(255,255,255,.7); font-size:.72rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+    .bil-cuentas b { font-size:.98rem; font-weight:800; white-space:nowrap; }
+    .bil-cta-ico { font-style:normal; width:26px; height:26px; border-radius:8px; display:grid; place-items:center; font-size:.85rem; margin-bottom:3px; background:rgba(255,255,255,.12); }
+    .bil-cta-ico.c-efectivo { background:rgba(52,211,153,.22); } .bil-cta-ico.c-banco { background:rgba(96,165,250,.22); } .bil-cta-ico.c-mp { background:rgba(56,189,248,.22); }
+    .bil-ayuda { display:block; color:var(--t3); font-size:.72rem; margin-top:8px; }
+    .bil-saldo .bil-ayuda { color:rgba(255,255,255,.45); }
+    .bil-reparto { display:flex; height:8px; border-radius:6px; overflow:hidden; background:rgba(255,255,255,.1); margin:6px 0 14px; }
+    .bil-reparto i { display:block; } .bil-reparto .c-efectivo { background:var(--c-efectivo); } .bil-reparto .c-banco { background:var(--c-banco); } .bil-reparto .c-mp { background:var(--c-mp); opacity:.8; }
+
+    /* Acciones */
+    .bil-acciones { display:grid; grid-template-columns:repeat(4,1fr); gap:10px 6px; margin:18px 0 6px; }
+    .bil-acciones button { border:0; background:none; color:var(--tx); display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; padding:0; }
+    .bil-acciones i { font-style:normal; width:54px; height:54px; border-radius:18px; display:grid; place-items:center; font-size:1.4rem; font-weight:800;
+      background:var(--card2); border:1px solid var(--borde2); transition:transform .12s; }
+    .bil-acciones button:active i { transform:scale(.94); }
+    .bil-acciones span { font-size:.74rem; font-weight:600; color:var(--t2); text-align:center; line-height:1.15; }
+    .ac-ing i { color:var(--ing); background:rgba(52,211,153,.12); border-color:rgba(52,211,153,.25); }
+    .ac-eg i { color:var(--eg); background:rgba(251,113,133,.12); border-color:rgba(251,113,133,.25); }
+    .ac-mov i { color:#93c5fd; } .ac-per i { color:var(--oro); }
+    .ac-ia i, .ac-cob i { background:rgba(247,198,65,.1); border-color:rgba(247,198,65,.25); }
+
+    /* Secciones */
+    .bil-sec { background:var(--card); border:1px solid var(--borde); border-radius:var(--r); padding:14px; margin-top:14px; }
+    .bil-sec-t, .bil-tit { font-weight:800; font-size:1rem; margin:0 0 10px; letter-spacing:-.01em; }
+    .bil-card { background:var(--card); border:1px solid var(--borde); border-radius:var(--r); padding:14px; margin-top:14px; }
+    .bil-mes { display:flex; align-items:center; justify-content:space-between; text-transform:capitalize; margin-bottom:10px; }
+    .bil-mes b { font-size:1rem; }
+    .bil-mes button { width:36px; height:36px; border-radius:11px; border:1px solid var(--borde2); background:var(--card2); color:var(--tx); font-size:1.2rem; cursor:pointer; }
+    .bil-res { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .bil-res div { background:var(--card2); border-radius:13px; padding:10px 8px; text-align:center; }
+    .bil-res small { display:block; color:var(--t2); font-size:.72rem; font-weight:600; margin-bottom:2px; }
+    .bil-res b { font-size:.98rem; font-weight:800; }
     .ing { color:var(--ing); } .eg { color:var(--eg); }
-    .bil-cat { display:grid; grid-template-columns:92px 1fr auto; align-items:center; gap:8px; font-size:.85rem; margin:5px 0; }
-    .bil-cat i { display:block; height:8px; border-radius:6px; background:var(--eg); opacity:.85; }
-    .bil-mov { display:flex; justify-content:space-between; gap:10px; align-items:center; background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:10px 12px; margin:6px 0; cursor:pointer; }
-    .bil-mov small { display:block; color:var(--t2); font-size:.75rem; margin-top:2px; }
-    .bil-mov > b { white-space:nowrap; }
-    .bil-vacio { text-align:center; color:var(--t2); padding:26px 10px; }
-    .bil-ia-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
-    .bil-ia-btns button { border:1px solid #a16207; background:#2a1f08; color:#fcd34d; font:inherit; font-weight:800; padding:13px 8px; border-radius:12px; cursor:pointer; font-size:.98rem; }
-    .bil-voz { background:#0b1324; border:1px dashed var(--borde); border-radius:12px; padding:10px; color:var(--t2); font-size:.85rem; margin-bottom:6px; }
-    .bil-voz.on { color:#fca5a5; border-color:#ef4444; }
-    .bil-dicho { color:var(--t2); font-style:italic; font-size:.85rem; margin-bottom:8px; }
-    .bil-duda { background:#3b2a0b; color:#fde68a; border-radius:10px; padding:8px 10px; font-size:.85rem; margin-bottom:8px; }
-    .bil-prop { display:flex; gap:8px; border:1px solid var(--borde); border-radius:12px; padding:8px; margin:6px 0; }
+    .bil-graf { margin-top:12px; }
+    .bil-graf svg { width:100%; height:74px; display:block; }
+    .bil-g-ing { fill:var(--ing); opacity:.85; } .bil-g-eg { fill:var(--eg); opacity:.85; }
+    .bil-g-hit { fill:transparent; cursor:pointer; } .bil-g-d:hover .bil-g-hit { fill:rgba(255,255,255,.06); }
+    .bil-g-hoy { fill:var(--oro); }
+    .bil-g-eje { stroke:rgba(255,255,255,.15); stroke-width:.5; }
+    .bil-graf-ej { display:flex; justify-content:space-between; color:var(--t3); font-size:.68rem; margin-top:2px; }
+    .bil-ver-dia { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--borde); font-size:.88rem; color:var(--t2); font-weight:600; }
+    .bil-ver-dia input { background:var(--card2); color:var(--tx); border:1px solid var(--borde2); border-radius:10px; padding:7px 9px; font:inherit; color-scheme:dark; }
+
+    /* En qué se fue */
+    .bil-cat { display:grid; grid-template-columns:1fr auto auto; gap:2px 10px; align-items:center; font-size:.88rem; margin:9px 0; }
+    .bil-cat span { display:flex; align-items:center; gap:7px; min-width:0; } .bil-cat span i { width:8px; height:8px; border-radius:3px; flex-shrink:0; }
+    .bil-cat em { font-style:normal; color:var(--t3); font-size:.75rem; min-width:34px; text-align:right; }
+    .bil-cat-bar { grid-column:1/-1; height:6px; background:var(--card2); border-radius:4px; overflow:hidden; }
+    .bil-cat-bar i { display:block; height:100%; border-radius:4px; }
+
+    /* Movimientos */
+    .bil-dia-t { display:flex; justify-content:space-between; align-items:baseline; margin:14px 2px 6px; color:var(--t2); font-size:.78rem; font-weight:700; text-transform:none; }
+    .bil-dia-t:first-child { margin-top:0; }
+    .bil-dia-t small { font-weight:700; font-size:.78rem; }
+    .bil-mov { display:flex; gap:11px; align-items:center; padding:10px 8px; margin:0 -8px; border-radius:14px; cursor:pointer; transition:background .12s; }
+    .bil-mov:hover, .bil-mov:active { background:var(--card2); }
+    .bil-mov.fuera { opacity:.45; }
+    .bil-mov-ico { font-style:normal; flex-shrink:0; width:42px; height:42px; border-radius:14px; display:grid; place-items:center; font-size:1.15rem; background:var(--card2); border:1px solid var(--borde); }
+    .bil-mov-ico.ing { background:rgba(52,211,153,.1); } .bil-mov-ico.eg { background:rgba(251,113,133,.1); }
+    .bil-mov-tx { flex:1; min-width:0; }
+    .bil-mov-tx b { display:block; font-weight:700; font-size:.93rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .bil-mov-tx small { display:block; color:var(--t2); font-size:.74rem; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .bil-mov-m { white-space:nowrap; font-weight:800; font-size:.95rem; }
+    .bil-vacio { text-align:center; color:var(--t2); padding:26px 10px; display:flex; flex-direction:column; gap:4px; align-items:center; }
+    .bil-vacio span { font-size:1.8rem; } .bil-vacio small { color:var(--t3); }
+    .bil-adj { margin-top:6px; border:1px solid rgba(147,197,253,.3); background:rgba(96,165,250,.08); color:#93c5fd; font-size:.74rem; font-weight:700; border-radius:9px; padding:4px 9px; cursor:pointer; }
+    .bil-adj.grande { display:block; width:100%; padding:11px; font-size:.9rem; margin:10px 0 0; }
+
+    /* Hoja que sube desde abajo (formularios, dictado, detalle, ajustes) */
+    .bil-capa-fondo { position:fixed; inset:0; background:rgba(5,3,10,.6); backdrop-filter:blur(3px); z-index:50; animation:bilFade .18s ease; }
+    .bil-hoja { position:fixed; left:50%; bottom:0; transform:translateX(-50%); width:100%; max-width:560px; max-height:92vh; overflow:auto; z-index:51;
+      background:var(--card); border:1px solid var(--borde2); border-bottom:0; border-radius:24px 24px 0 0; padding:8px 16px calc(18px + env(safe-area-inset-bottom));
+      box-shadow:0 -20px 50px rgba(0,0,0,.5); animation:bilSube .22s cubic-bezier(.2,.8,.2,1); }
+    .bil-hoja-asa { width:40px; height:5px; border-radius:3px; background:var(--borde2); margin:2px auto 12px; }
+    .bil-hoja .bil-card { background:none; border:0; padding:0; margin:0; }
+    @keyframes bilSube { from { transform:translate(-50%, 40px); opacity:0 } to { transform:translate(-50%, 0); opacity:1 } }
+    @keyframes bilFade { from { opacity:0 } to { opacity:1 } }
+    @media (prefers-reduced-motion: reduce) { .bil-hoja, .bil-capa-fondo { animation:none; } }
+    @media (min-width:700px) { .bil-hoja { bottom:auto; top:50%; transform:translate(-50%,-50%); border-radius:24px; border-bottom:1px solid var(--borde2); animation:none; } .bil-hoja-asa { display:none; } }
+
+    /* Formularios */
+    .bil-in { width:100%; border:1px solid var(--borde2); background:var(--bg); color:var(--tx); border-radius:13px; padding:13px 14px; font:inherit; font-size:1.02rem; margin:4px 0 10px; outline:none; transition:border-color .15s; }
+    .bil-in:focus { border-color:var(--oro); }
+    #bil-monto { font-size:1.6rem; font-weight:800; text-align:center; padding:14px; }
+    .bil-lbl { font-size:.78rem; color:var(--t2); font-weight:700; margin:8px 0 6px; }
+    .bil-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:4px; }
+    .bil-chip { border:1px solid var(--borde2); background:var(--card2); color:var(--tx); border-radius:999px; padding:8px 12px; font-size:.85rem; font-weight:600; cursor:pointer; }
+    .bil-chip.on { background:var(--oro); border-color:var(--oro); color:#2a1a05; }
+    .bil-fbtn { display:grid; grid-template-columns:1fr 2fr; gap:8px; margin-top:14px; }
+    .bil-fbtn button { border:1px solid var(--borde2); background:var(--card2); color:var(--tx); font-weight:700; padding:13px; border-radius:14px; cursor:pointer; font-size:.95rem; }
+    .bil-fbtn .ok { background:var(--oro); border-color:var(--oro); color:#2a1a05; font-weight:800; }
+    .bil-fbtn .borrar { color:var(--eg); border-color:rgba(251,113,133,.35); background:rgba(251,113,133,.08); }
+    .bil-fechas { align-items:center; }
+    .bil-fecha-in { background:var(--card2); color:inherit; border:1px solid var(--borde2); border-radius:999px; padding:7px 10px; font:inherit; font-size:.85rem; color-scheme:dark; }
+    .bil-fecha-in.on { border-color:var(--oro); background:rgba(247,198,65,.14); }
+    .bil-fecha-txt { display:block; margin-top:4px; color:var(--t2); font-size:.8rem; }
+
+    /* Dictado y boletas */
+    .bil-voz { background:var(--bg); border:1px dashed var(--borde2); border-radius:13px; padding:11px; color:var(--t2); font-size:.85rem; margin-bottom:8px; }
+    .bil-voz.on { color:#fda4af; border-color:var(--eg); animation:bilLate 1.4s ease-in-out infinite; }
+    @keyframes bilLate { 50% { border-color:rgba(251,113,133,.3) } }
+    .bil-dicho { color:var(--t2); font-style:italic; font-size:.85rem; margin:8px 0; }
+    .bil-duda { background:rgba(247,198,65,.1); border:1px solid rgba(247,198,65,.25); color:#fde68a; border-radius:12px; padding:9px 11px; font-size:.85rem; margin:8px 0; }
+    .bil-prop { display:flex; gap:8px; border:1px solid var(--borde2); background:var(--card2); border-radius:14px; padding:10px; margin:8px 0; }
     .bil-prop.off { opacity:.45; }
-    .bil-prop-ok input { width:20px; height:20px; margin-top:10px; }
+    .bil-prop-ok input { width:20px; height:20px; margin-top:10px; accent-color:var(--oro); }
     .bil-prop-cuerpo { flex:1; min-width:0; }
     .bil-prop-fila { display:flex; gap:6px; align-items:center; }
     .bil-prop-fila .bil-in { margin:4px 0; }
-    .bil-prop-tipo { border:1px solid var(--borde); background:#0b1324; font:inherit; font-weight:800; padding:11px 10px; border-radius:12px; cursor:pointer; white-space:nowrap; }
+    .bil-prop-tipo { border:1px solid var(--borde2); background:var(--bg); font-weight:800; padding:12px 10px; border-radius:12px; cursor:pointer; white-space:nowrap; }
     .bil-prop-tipo.ing { color:var(--ing); } .bil-prop-tipo.eg { color:var(--eg); }
     .bil-prop-monto { font-weight:800; }
     .bil-prop-cat { color:var(--t2); font-size:.75rem; }
-    .bil-adj { margin-top:6px; border:1px solid var(--borde); background:none; color:#93c5fd; font:inherit; font-size:.75rem; font-weight:700; border-radius:8px; padding:4px 8px; cursor:pointer; }
-    .bil-cero { background:#3b2a0b; border:1px solid #a16207; border-radius:14px; padding:12px; margin-bottom:12px; display:flex; flex-direction:column; gap:6px; }
+
+    /* Detalle y ajustes */
+    .bil-det { text-align:center; }
+    .bil-det-ico { font-style:normal; width:60px; height:60px; border-radius:20px; display:grid; place-items:center; font-size:1.7rem; margin:4px auto 8px; background:var(--card2); border:1px solid var(--borde2); }
+    .bil-det-t { font-weight:700; color:var(--t2); }
+    .bil-det-m { display:block; font-size:2rem; font-weight:800; letter-spacing:-.02em; margin:4px 0 12px; }
+    .bil-det-f { display:flex; justify-content:space-between; gap:12px; padding:10px 2px; border-top:1px solid var(--borde); font-size:.88rem; text-align:right; }
+    .bil-det-f span { color:var(--t2); text-align:left; } .bil-det-f b { font-weight:600; }
+    .bil-aj-lista { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+    .bil-aj-lista button { text-align:left; border:1px solid var(--borde2); background:var(--card2); color:var(--tx); border-radius:14px; padding:12px 14px; cursor:pointer; }
+    .bil-aj-lista b { display:block; font-size:.95rem; } .bil-aj-lista small { color:var(--t2); font-size:.78rem; }
+
+    /* Avisos, día, todo, pie */
+    .bil-cero { background:linear-gradient(135deg,rgba(247,198,65,.14),rgba(247,198,65,.05)); border:1px solid rgba(247,198,65,.3); border-radius:var(--r); padding:14px; margin-bottom:14px; display:flex; flex-direction:column; gap:6px; }
     .bil-cero span { color:#fde68a; font-size:.85rem; }
-    .bil-cero button { border:0; background:var(--oro); color:#fff; font:inherit; font-weight:800; padding:11px; border-radius:10px; cursor:pointer; }
-    .bil-pie { text-align:center; color:var(--t2); font-size:.78rem; margin:18px 0 6px; }
-    .bil-pie button { border:0; background:none; color:var(--t2); text-decoration:underline; font:inherit; cursor:pointer; }
-  /* 📅 Fechas, ver un día y sumar un día (billetera.js, Alan 12/12) */
-.bil-fechas{align-items:center}
-.bil-fecha-in{background:transparent;color:inherit;border:1.5px solid rgba(148,163,184,.35);border-radius:999px;padding:6px 10px;font:inherit;font-size:13px;color-scheme:dark}
-.bil-fecha-in.on{border-color:#d4a76a;background:rgba(212,167,106,.15)}
-.bil-fecha-txt{display:block;margin-top:4px;opacity:.75}
-.bil-ver-dia{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 10px;font-size:14px;opacity:.9}
-.bil-ver-dia input{background:transparent;color:inherit;border:1.5px solid rgba(148,163,184,.35);border-radius:10px;padding:6px 8px;font:inherit;color-scheme:dark}
-.bil-dia-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:16px}
-.bil-dia-cab button{background:none;border:0;color:inherit;font-size:18px;cursor:pointer;opacity:.7}
-.bil-mov.fuera{opacity:.45}
-.bil-ok-dia{align-self:center;color:#4ade80;font-weight:700;margin-right:auto}
-/* 🧮 Todo junto (billetera.js _bilTodoHtml, Alan 12/12) */
-.bil-saldo.todo{background:linear-gradient(135deg,#5b3a8a,#0f172a)}
-.bil-cuentas .fija{cursor:default}
-.bil-tabla{width:100%;border-collapse:collapse;margin:12px 0 6px;font-size:.88rem}
-.bil-tabla th{font-size:.75rem;opacity:.7;font-weight:700;text-align:right;padding:6px 4px}
-.bil-tabla td{padding:9px 4px;border-top:1px solid rgba(148,163,184,.18);text-align:right;white-space:nowrap}
-.bil-tabla td:first-child,.bil-tabla th:first-child{text-align:left}
-.bil-tabla tr.tot td{border-top:2px solid rgba(148,163,184,.4);font-weight:800}
-.bil-traer{display:block;width:100%;margin:12px 0 0;padding:11px;border-radius:14px;border:1.5px dashed rgba(212,167,106,.6);background:rgba(212,167,106,.08);color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:center}
-.bil-traer small{display:block;font-weight:500;opacity:.75;font-size:.78rem}
-</style>
+    .bil-cero button { border:0; background:var(--oro); color:#2a1a05; font-weight:800; padding:12px; border-radius:12px; cursor:pointer; }
+    .bil-dia-cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:1rem; }
+    .bil-dia-cab button { background:var(--card2); border:1px solid var(--borde2); color:inherit; width:32px; height:32px; border-radius:10px; cursor:pointer; }
+    .bil-ok-dia { align-self:center; color:var(--ing); font-weight:700; margin-right:auto; }
+    .bil-traer { display:block; width:100%; margin:12px 0 0; padding:12px; border-radius:14px; border:1px dashed rgba(247,198,65,.45); background:rgba(247,198,65,.07); color:inherit; font-weight:800; cursor:pointer; text-align:center; }
+    .bil-traer small { display:block; font-weight:500; color:var(--t2); font-size:.76rem; }
+    .bil-tabla { width:100%; border-collapse:collapse; font-size:.88rem; }
+    .bil-tabla th { font-size:.72rem; color:var(--t2); font-weight:700; text-align:right; padding:4px 4px 8px; }
+    .bil-tabla td { padding:11px 4px; border-top:1px solid var(--borde); text-align:right; white-space:nowrap; }
+    .bil-tabla td:first-child, .bil-tabla th:first-child { text-align:left; }
+    .bil-tabla tr.tot td { border-top:1px solid var(--borde2); font-weight:800; }
+    .bil-pie { display:block; margin:22px auto 4px; border:1px solid var(--borde); background:var(--card); color:var(--t2); font-size:.8rem; font-weight:600; padding:10px 16px; border-radius:999px; cursor:pointer; }
+  </style>
 </head>
 <body>
-  <div class="bil-top">
-    <h1>👛 Billetera</h1>
-    <a href="caja.html">← Caja</a>
-  </div>
+  <header class="bil-top">
+    <img class="bil-logo" src="marca/logo-techpoint.png" alt="TechPoint">
+    <div class="bil-top-tx"><h1>Billetera</h1><small id="bil-hoy"></small></div>
+    <button type="button" class="bil-top-btn" id="bil-ojo" onclick="bilOcultar()" title="Tapar montos">👁</button>
+    <a class="bil-top-btn" href="caja.html" title="Volver a la caja">← Caja</a>
+  </header>
   <div id="bil-app"><div class="bil-vacio">Cargando…</div></div>
 
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
