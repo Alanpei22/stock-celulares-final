@@ -100,6 +100,9 @@ const BIL = {
   dias: [],      // días de antes del arranque sumados a mano
   dia: null,     // "📅 Ver un día": { fecha, movs, cargando }
   detalle: null, // id del movimiento abierto
+  fijos: [],     // 📌 gastos fijos (caja_dueno_movimientos/billetera-fijos)
+  deudas: [],    // 🤝 me deben / debo
+  panel: null,   // hoja de fijos / deudas / Siri
   ajustes: false,
   oculto: false, // 👁 montos tapados
 };
@@ -306,6 +309,7 @@ async function bilArrancar() {
   }
   try { const v = localStorage.getItem('bilVista'); BIL.vista = v === 'personal' || v === 'todo' ? v : 'negocio'; } catch (e) {}
   try { BIL.oculto = localStorage.getItem('bilOculto') === '1'; } catch (e) {}
+  bilBloqueoArrancar();   // 🔒 Face ID / PIN, antes de mostrar nada
   BIL.unsubIni = _bilIniRef().onSnapshot(d => {
     BIL.inicio = (d.exists && d.data().inicio) || null; BIL.inicioLeido = true;
     BIL.dias = (d.exists && Array.isArray(d.data().dias)) ? d.data().dias : [];
@@ -314,6 +318,8 @@ async function bilArrancar() {
   bilEscucharSaldo();
   bilEscucharPersonal();
   bilEscucharMes();
+  bilEscucharFijos();
+  bilEscucharDeudas();
   bilPintar();
   _bilAtenderPedido();   // 🗣️ lo que llegó de Siri (si llegó)
 }
@@ -424,6 +430,7 @@ function bilPintar() {
       <button type="button" class="${BIL.vista === 'todo' ? 'on' : ''}" onclick="bilVista('todo')">🧮 Todo</button>
     </nav>
     ${BIL.vista === 'todo' ? _bilTodoHtml() : `
+    ${_bilFijosAvisoHtml()}
     <section class="bil-saldo ${per ? 'per' : 'neg'}">
       <div class="bil-saldo-cab"><span>${per ? 'Mi plata · personal' : 'Plata del negocio'}</span><small>${bilMesTxt(BIL.mes)}</small></div>
       <b class="bil-saldo-num">${bilM(tot.saldo)}</b>
@@ -441,6 +448,8 @@ function bilPintar() {
       <button type="button" class="ac-ia" onclick="bilComprobante()"><i>📷</i><span>Boleta</span></button>
       ${!per ? `<button type="button" class="ac-cob" onclick="bilTraerCobros(bilHoyAR())"><i>📥</i><span>Cobros de hoy</span></button>` : ''}
     </div>
+    ${_bilFijosHtml()}
+    ${_bilDeudasHtml()}
     <section class="bil-sec">
       <div class="bil-mes">
         <button type="button" onclick="bilMover(-1)" aria-label="Mes anterior">‹</button><b>${bilMesTxt(BIL.mes)}</b><button type="button" onclick="bilMover(1)" aria-label="Mes siguiente">›</button>
@@ -547,6 +556,7 @@ function _bilCapaHtml() {
   const hoja = (html, cerrar) => `<div class="bil-capa-fondo" onclick="${cerrar}"></div><div class="bil-hoja" role="dialog"><div class="bil-hoja-asa"></div>${html}</div>`;
   if (BIL.form) return hoja(_bilFormHtml(), 'bilCancelar()');
   if (BIL.ia) return hoja(_bilIaHtml(), 'bilIaCancelar()');
+  if (BIL.panel) return hoja(_bilPanelHtml(), 'bilPanelCerrar()');
   if (BIL.detalle) return hoja(_bilDetalleHtml(), 'bilDetalleCerrar()');
   if (BIL.ajustes) return hoja(_bilAjustesHtml(), 'bilAjustesCerrar()');
   return '';
@@ -636,6 +646,11 @@ function _bilAjustesHtml() {
       <button type="button" onclick="bilAjustesCerrar(); bilEmpezarDeCero()"><b>🧹 ${BIL.inicio ? 'Volver a empezar de cero' : 'Empezar de cero'}</b><small>Saldos en $0 desde hoy · no se borra nada</small></button>
       <button type="button" onclick="bilAjustesCerrar(); bilOcultar()"><b>${BIL.oculto ? '👁 Mostrar los montos' : '🙈 Tapar los montos'}</b><small>Para cuando hay gente al lado</small></button>
       <button type="button" onclick="BIL.siriAyuda = !BIL.siriAyuda; bilPintar()"><b>🗣️ Anotar con Siri</b><small>"Oye Siri, anotar en la billetera"</small></button>
+      <button type="button" onclick="bilAjustesCerrar(); bilSiriCrearClave()"><b>🗣️ "Oye Siri, ¿cuánta plata tengo?"</b><small>Siri te dice los saldos en voz alta</small></button>
+      <button type="button" onclick="bilAjustesCerrar(); BIL.panel = { tipo: 'fijos' }; bilPintar()"><b>📌 Gastos fijos</b><small>${(BIL.fijos || []).length ? (BIL.fijos || []).length + ' cargados · ' : ''}alquiler, luz, sueldos… con el día que vencen</small></button>
+      ${bilBloqueoCfg()
+        ? `<button type="button" onclick="bilAjustesCerrar(); bilBloqueoSacar()"><b>🔓 Sacar el bloqueo</b><small>Ahora se abre con ${bilBloqueoCfg().tipo === 'faceid' ? 'Face ID' : 'PIN'} en este aparato</small></button>`
+        : `<button type="button" onclick="bilAjustesCerrar(); bilBloqueoActivar()"><b>🔒 Bloquear con Face ID</b><small>Pide la cara (o un PIN) al abrir la Billetera en este aparato</small></button>`}
     </div>
     ${BIL.siriAyuda ? _bilSiriAyudaHtml() : ''}
     <div class="bil-fbtn"><span></span><button type="button" class="ok" onclick="bilAjustesCerrar()">Listo</button></div>`;
@@ -686,7 +701,7 @@ function _bilFechaHtml(fecha, alCambiar) {
 
 function bilForm(tipo) {
   const per = BIL.vista === 'personal';
-  BIL.detalle = null; BIL.ajustes = false;
+  BIL.detalle = null; BIL.ajustes = false; BIL.panel = null;
   BIL.form = { tipo, fecha: bilHoyAR(), cuenta: tipo === 'pase' ? 'banco' : 'efectivo', destino: 'efectivo',
     cat: tipo === 'apersonal' ? '' : ((BIL_CATS[per ? 'personal' : 'negocio'][tipo === 'egreso' ? 'gasto' : 'ingreso'] || [])[0] || '') };
   if (tipo === 'pase') BIL.form.cat = '';
@@ -706,12 +721,12 @@ function _bilFormHtml() {
   const tit = { ingreso: '＋ Ingreso', egreso: '− Gasto', pase: '⇄ Pasar entre cuentas', apersonal: '➡️ Pasar del negocio a mi billetera personal' }[f.tipo];
   return `<div class="bil-card">
     <div class="bil-tit">${tit}</div>
-    <input id="bil-monto" class="bil-in" type="number" inputmode="numeric" placeholder="Monto $" min="1">
+    <input id="bil-monto" class="bil-in" type="number" inputmode="numeric" placeholder="Monto $" min="1" value="${f.monto ? _bilEsc(f.monto) : ''}">
     ${cats.length ? `<div class="bil-lbl">¿De qué es?</div><div class="bil-chips">${cats.map(c => `<button type="button" class="bil-chip${f.cat === c ? ' on' : ''}" onclick="bilFormSet('cat', ${JSON.stringify(c).replace(/"/g, '&quot;')})">${_bilEsc(c)}</button>`).join('')}</div>` : ''}
     <div class="bil-lbl">${f.tipo === 'egreso' ? 'Lo pagué con' : f.tipo === 'ingreso' ? 'Entra en' : f.tipo === 'apersonal' ? 'Sale del negocio de' : 'Sale de'}</div>
     <div class="bil-chips">${chips('cuenta', f.cuenta)}</div>
     ${f.tipo === 'pase' || f.tipo === 'apersonal' ? `<div class="bil-lbl">${f.tipo === 'apersonal' ? 'Entra en mi billetera personal en' : 'Va a'}</div><div class="bil-chips">${chips('destino', f.destino)}</div>` : ''}
-    ${f.tipo === 'apersonal' ? '' : '<input id="bil-desc" class="bil-in" type="text" maxlength="80" placeholder="Detalle (opcional)">'}
+    ${f.tipo === 'apersonal' ? '' : `<input id="bil-desc" class="bil-in" type="text" maxlength="80" placeholder="Detalle (opcional)" value="${_bilEsc(f.desc || '')}">`}
     ${_bilFechaHtml(f.fecha, "bilFormSet('fecha', %)")}
     <div class="bil-fbtn"><button type="button" onclick="bilCancelar()">Cancelar</button><button type="button" class="ok" onclick="bilGuardar(this)">Guardar</button></div>
   </div>`;
@@ -749,6 +764,7 @@ async function bilGuardar(btn) {
       const mov = { fecha, ts, tipo: f.tipo, monto, cuenta: bilCuenta(f.cuenta),
         desc: desc || f.cat || (f.tipo === 'pase' ? `${BIL_CUENTAS[f.cuenta].lbl} → ${BIL_CUENTAS[f.destino].lbl}` : f.tipo === 'egreso' ? 'Gasto' : 'Ingreso') };
       if (f.cat) mov.cat = f.cat;
+      if (f.fijoId) mov.fijoId = f.fijoId;   // 📌 pago de un gasto fijo (queda "✅ Pagado" ese mes)
       if (f.tipo === 'pase') mov.cuentaDestino = bilCuenta(f.destino);
       if (per) mov.billetera = 'personal';
       await _bilCol().add(mov);
@@ -1062,6 +1078,399 @@ function _bilIaHtml() {
   }
   return `<div class="bil-card"><div class="bil-tit">${tit}</div>${ia.error ? `<div class="bil-duda">⚠️ ${_bilEsc(ia.error)}</div>` : ''}${cuerpo}
     ${!ia.props && !ia.pensando && ia.modo === 'archivo' ? '<div class="bil-fbtn"><button type="button" onclick="bilIaCancelar()">Cerrar</button><button type="button" class="ok" onclick="bilComprobante()">Probar con otro</button></div>' : ''}</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  📌 GASTOS FIJOS · 🤝 ME DEBEN / DEBO · 🔒 BLOQUEO · 🗣️ SIRI EN VOZ
+//  (Alan, 13/12: eligió 1, 2, 9 y 10 de la lista de mejoras)
+// ══════════════════════════════════════════════════════════════
+// Todo vive en la colección de la Caja Dueño (solo el dueño la lee y escribe,
+// sin publicar reglas nuevas), con un campo `billetera` que lo deja afuera de
+// todas las sumas: 'fijos' (un documento con la lista), 'deuda' (una por
+// documento) y 'config' (la huella de la clave de Siri).
+
+// ── 📌 Gastos fijos: alquiler, luz, sueldos… con el día que vencen ──
+const _bilFijosRef = () => _bilCol().doc('billetera-fijos');
+function bilEscucharFijos() {
+  BIL.unsubFijos = _bilFijosRef().onSnapshot(d => {
+    BIL.fijos = (d.exists && Array.isArray(d.data().items)) ? d.data().items : [];
+    bilPintar();
+  }, e => console.error('[billetera] fijos:', e));
+}
+// El día que vence en ese mes (un "31" en febrero vence el último día)
+function bilVenceEn(mes, dia) {
+  const [a, m] = String(mes).split('-').map(Number);
+  const ult = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  return `${mes}-${String(Math.min(Math.max(1, Number(dia) || 1), ult)).padStart(2, '0')}`;
+}
+// Cómo está cada fijo en el mes: pagado (con qué movimiento), vencido, vence pronto o pendiente
+function bilFijosEstado(items, movsMes, mes, hoy) {
+  return (items || []).filter(it => it && it.id).map(it => {
+    const vence = bilVenceEn(mes, it.dia);
+    const pago = (movsMes || []).find(m => m && m.fijoId === it.id) || null;
+    const dias = Math.round((Date.parse(vence + 'T12:00:00Z') - Date.parse(hoy + 'T12:00:00Z')) / 864e5);
+    const estado = pago ? 'pagado' : dias < 0 ? 'vencido' : dias <= 3 ? 'pronto' : 'pendiente';
+    return { ...it, vence, pago, dias, estado };
+  }).sort((a, b) => a.vence.localeCompare(b.vence));
+}
+function _bilFijosDeVista() {
+  const per = BIL.vista === 'personal';
+  const movsMes = per ? bilDelMes(BIL.personal, BIL.mes) : BIL.negMes;
+  return bilFijosEstado((BIL.fijos || []).filter(x => (x.billetera === 'personal') === per), movsMes, BIL.mes, bilHoyAR());
+}
+function _bilFijoCuando(f) {
+  if (f.estado === 'pagado') return `✅ Pagado${/^\d{4}-\d{2}-\d{2}$/.test(f.pago.fecha || '') ? ' el ' + f.pago.fecha.slice(8, 10) + '/' + f.pago.fecha.slice(5, 7) : ''}`;
+  if (f.estado === 'vencido') return `⚠️ Venció hace ${-f.dias} día${f.dias === -1 ? '' : 's'}`;
+  if (f.dias === 0) return '⏰ Vence hoy';
+  if (f.dias === 1) return '⏰ Vence mañana';
+  return `Vence el ${f.vence.slice(8, 10)}/${f.vence.slice(5, 7)}`;
+}
+function _bilFijosHtml() {
+  const lista = _bilFijosDeVista();
+  if (!lista.length) return '';
+  const falta = lista.filter(f => f.estado !== 'pagado').reduce((s, f) => s + (Number(f.monto) || 0), 0);
+  return `<section class="bil-sec">
+    <div class="bil-sec-t bil-sec-flex"><span>📌 Gastos fijos · ${bilMesTxt(BIL.mes).split(' ')[0]}</span><small>${falta ? 'Falta pagar ' + bilM(falta) : '✅ Todo pagado'}</small></div>
+    ${lista.map(f => `<div class="bil-fijo ${f.estado}">
+      <i class="bil-mov-ico">${BIL_CAT_ICO[f.cat] || '📌'}</i>
+      <div class="bil-mov-tx"><b>${_bilEsc(f.nombre)}</b><small>${_bilFijoCuando(f)} · ${BIL_CUENTAS[bilCuenta(f.cuenta)].ico} ${BIL_CUENTAS[bilCuenta(f.cuenta)].lbl}</small></div>
+      <div class="bil-fijo-der"><b class="m">${bilPlata(f.monto)}</b>${f.estado === 'pagado' ? '' : `<button type="button" onclick="bilPagarFijo('${_bilEsc(f.id)}')">Pagar</button>`}</div>
+    </div>`).join('')}
+  </section>`;
+}
+// Arriba de todo, si hay alguno vencido o que vence en 3 días
+function _bilFijosAvisoHtml() {
+  const urg = _bilFijosDeVista().filter(f => f.estado === 'vencido' || f.estado === 'pronto');
+  if (!urg.length || BIL.mes !== bilHoyAR().slice(0, 7)) return '';
+  return `<div class="bil-aviso">${urg.slice(0, 3).map(f => `<div><span>${_bilFijoCuando(f)}: <b>${_bilEsc(f.nombre)}</b> <span class="m">${bilPlata(f.monto)}</span></span><button type="button" onclick="bilPagarFijo('${_bilEsc(f.id)}')">Pagar</button></div>`).join('')}</div>`;
+}
+// "Pagar": el gasto ya armado (monto, categoría, cuenta); se puede cambiar antes de guardar
+function bilPagarFijo(id) {
+  const f = (BIL.fijos || []).find(x => x.id === id);
+  if (!f) return;
+  if ((f.billetera === 'personal') !== (BIL.vista === 'personal')) BIL.vista = f.billetera === 'personal' ? 'personal' : 'negocio';
+  BIL.detalle = null; BIL.ajustes = false; BIL.panel = null;
+  BIL.form = { tipo: 'egreso', fecha: bilHoyAR(), cuenta: bilCuenta(f.cuenta), destino: 'efectivo', cat: f.cat || 'Otros', monto: Number(f.monto) || '', desc: f.nombre, fijoId: f.id };
+  bilPintar();
+}
+// Editor de la lista (⚙️ Ajustes → 📌 Gastos fijos)
+function bilFijoNuevo(id) {
+  const f = id ? (BIL.fijos || []).find(x => x.id === id) : null;
+  BIL.panel = { tipo: 'fijo', id: f ? f.id : '', nombre: f ? f.nombre : '', monto: f ? f.monto : '', dia: f ? f.dia : 10,
+    cuenta: f ? bilCuenta(f.cuenta) : 'efectivo', cat: f ? f.cat : 'Alquiler', billetera: f ? (f.billetera || 'negocio') : (BIL.vista === 'personal' ? 'personal' : 'negocio') };
+  BIL.ajustes = false;
+  bilPintar();
+}
+function bilPanelSet(k, v) { if (BIL.panel) { _bilPanelLeer(); BIL.panel[k] = v; bilPintar(); } }
+function _bilPanelLeer() {
+  const p = BIL.panel; if (!p) return;
+  ['nombre', 'monto', 'dia', 'quien', 'nota'].forEach(k => { const e = document.getElementById('bil-p-' + k); if (e) p[k] = e.value; });
+}
+function bilFijoArmar(p, idNuevo) {
+  const nombre = String(p.nombre || '').trim().slice(0, 40), monto = Math.round(Number(p.monto) || 0), dia = Math.round(Number(p.dia) || 0);
+  if (!nombre) return { error: 'Poné el nombre (por ejemplo: Alquiler)' };
+  if (monto <= 0) return { error: 'Poné el monto' };
+  if (dia < 1 || dia > 31) return { error: 'El día tiene que ser del 1 al 31' };
+  return { item: { id: p.id || idNuevo, nombre, monto, dia, cuenta: bilCuenta(p.cuenta), cat: String(p.cat || 'Otros'), billetera: p.billetera === 'personal' ? 'personal' : 'negocio' } };
+}
+async function bilFijoGuardar() {
+  _bilPanelLeer();
+  const r = bilFijoArmar(BIL.panel, 'f' + Date.now().toString(36));
+  if (r.error) { alert(r.error); return; }
+  const items = (BIL.fijos || []).filter(x => x.id !== r.item.id).concat(r.item);
+  try { await _bilFijosRef().set({ billetera: 'fijos', items, actualizado: new Date().toISOString() }); BIL.panel = { tipo: 'fijos' }; bilPintar(); }
+  catch (e) { console.error('[billetera] fijo:', e); alert('No se pudo guardar (¿sin conexión?)'); }
+}
+async function bilFijoBorrar(id) {
+  const f = (BIL.fijos || []).find(x => x.id === id);
+  if (!f || !confirm(`¿Sacar "${f.nombre}" de los gastos fijos? (Los pagos que ya anotaste quedan.)`)) return;
+  try { await _bilFijosRef().set({ billetera: 'fijos', items: (BIL.fijos || []).filter(x => x.id !== id), actualizado: new Date().toISOString() }); BIL.panel = { tipo: 'fijos' }; bilPintar(); }
+  catch (e) { alert('No se pudo (¿sin conexión?)'); }
+}
+function _bilFijosEditorHtml() {
+  const l = BIL.fijos || [];
+  return `<div class="bil-tit">📌 Gastos fijos</div>
+    <div class="bil-ayuda">Lo que pagás todos los meses. Te avisa cuando vence y lo anotás con un toque.</div>
+    <div class="bil-aj-lista">${l.length ? l.slice().sort((a, b) => a.dia - b.dia).map(f => `<button type="button" onclick="bilFijoNuevo('${_bilEsc(f.id)}')"><b>${BIL_CAT_ICO[f.cat] || '📌'} ${_bilEsc(f.nombre)} · <span class="m">${bilPlata(f.monto)}</span></b><small>Vence el ${f.dia} de cada mes · ${f.billetera === 'personal' ? '🏠 Personal' : '🏪 Negocio'} · ${BIL_CUENTAS[bilCuenta(f.cuenta)].lbl}</small></button>`).join('') : '<div class="bil-vacio">Todavía no cargaste ninguno.</div>'}</div>
+    <div class="bil-fbtn"><button type="button" onclick="bilPanelCerrar()">Cerrar</button><button type="button" class="ok" onclick="bilFijoNuevo()">＋ Agregar uno</button></div>`;
+}
+function _bilFijoFormHtml() {
+  const p = BIL.panel, cats = BIL_CATS[p.billetera === 'personal' ? 'personal' : 'negocio'].gasto;
+  const chips = (campo, val) => Object.entries(BIL_CUENTAS).map(([k, c]) => `<button type="button" class="bil-chip${val === k ? ' on' : ''}" onclick="bilPanelSet('${campo}','${k}')">${c.ico} ${c.lbl}</button>`).join('');
+  return `<div class="bil-tit">${p.id ? '✏️ Gasto fijo' : '📌 Nuevo gasto fijo'}</div>
+    <input id="bil-p-nombre" class="bil-in" maxlength="40" placeholder="Nombre (Alquiler, Luz, Internet…)" value="${_bilEsc(p.nombre)}">
+    <div class="bil-fila2"><input id="bil-p-monto" class="bil-in" type="number" inputmode="numeric" placeholder="Monto $" value="${_bilEsc(p.monto)}">
+      <input id="bil-p-dia" class="bil-in" type="number" inputmode="numeric" min="1" max="31" placeholder="Vence el día" value="${_bilEsc(p.dia)}"></div>
+    <div class="bil-lbl">¿De qué billetera?</div><div class="bil-chips">
+      <button type="button" class="bil-chip${p.billetera !== 'personal' ? ' on' : ''}" onclick="bilPanelSet('billetera','negocio')">🏪 Negocio</button>
+      <button type="button" class="bil-chip${p.billetera === 'personal' ? ' on' : ''}" onclick="bilPanelSet('billetera','personal')">🏠 Personal</button></div>
+    <div class="bil-lbl">¿De qué es?</div><div class="bil-chips">${cats.map(c => `<button type="button" class="bil-chip${p.cat === c ? ' on' : ''}" onclick="bilPanelSet('cat', ${JSON.stringify(c).replace(/"/g, '&quot;')})">${_bilEsc(c)}</button>`).join('')}</div>
+    <div class="bil-lbl">Lo pagás con</div><div class="bil-chips">${chips('cuenta', p.cuenta)}</div>
+    <div class="bil-fbtn">${p.id ? `<button type="button" class="borrar" onclick="bilFijoBorrar('${_bilEsc(p.id)}')">🗑 Sacar</button>` : `<button type="button" onclick="BIL.panel = { tipo: 'fijos' }; bilPintar()">Volver</button>`}<button type="button" class="ok" onclick="bilFijoGuardar()">Guardar</button></div>`;
+}
+
+// ── 🤝 Me deben / Debo ──
+// Plata prestada o fiada: queda a la vista hasta que se salda. Cuando pagan
+// (o pagás), se anota también el movimiento en la cuenta que elijas.
+function bilEscucharDeudas() {
+  BIL.unsubDeudas = _bilCol().where('billetera', '==', 'deuda').onSnapshot(s => {
+    BIL.deudas = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    bilPintar();
+  }, e => console.error('[billetera] deudas:', e));
+}
+function bilDeudaSaldo(d) {
+  return Math.max(0, Math.round((Number(d && d.monto) || 0) - ((d && d.pagos) || []).reduce((s, p) => s + (Number(p.monto) || 0), 0)));
+}
+// Un pago de una deuda: lo que queda y el movimiento que va a la billetera
+function bilDeudaPago(d, monto, cuenta, fecha, ts) {
+  const m = Math.round(Number(monto) || 0), queda = bilDeudaSaldo(d);
+  if (m <= 0) return { error: 'Poné cuánto' };
+  if (m > queda) return { error: `Queda ${bilPlata(queda)}: no puede ser más que eso` };
+  const pagos = (d.pagos || []).concat({ fecha, monto: m, cuenta: bilCuenta(cuenta) });
+  const mov = { fecha, ts, tipo: d.tipo === 'meDeben' ? 'ingreso' : 'egreso', monto: m, cuenta: bilCuenta(cuenta),
+    desc: d.tipo === 'meDeben' ? `Me pagó ${d.quien}` : `Le pagué a ${d.quien}`, cat: 'Otros', deudaId: d.id };
+  if (d.de === 'personal') mov.billetera = 'personal';
+  return { pagos, cerrada: queda - m <= 0, mov };
+}
+function _bilDeudasDeVista() {
+  const per = BIL.vista === 'personal';
+  return (BIL.deudas || []).filter(d => (d.de === 'personal') === per && !d.cerrada);
+}
+function _bilDeudasHtml() {
+  const l = _bilDeudasDeVista();
+  const meDeben = l.filter(d => d.tipo === 'meDeben').reduce((s, d) => s + bilDeudaSaldo(d), 0);
+  const debo = l.filter(d => d.tipo !== 'meDeben').reduce((s, d) => s + bilDeudaSaldo(d), 0);
+  return `<section class="bil-sec">
+    <div class="bil-sec-t bil-sec-flex"><span>🤝 Me deben / Debo</span><button type="button" class="bil-mini" onclick="bilDeudaNueva()">＋ Anotar</button></div>
+    ${l.length ? `<div class="bil-res bil-res2"><div><small>Me deben</small><b class="ing">${bilM(meDeben)}</b></div><div><small>Debo</small><b class="eg">${bilM(debo)}</b></div></div>
+    ${l.map(d => `<div class="bil-mov" onclick="bilDeudaAbrir('${_bilEsc(d.id)}')">
+      <i class="bil-mov-ico ${d.tipo === 'meDeben' ? 'ing' : 'eg'}">${d.tipo === 'meDeben' ? '🫴' : '🫱'}</i>
+      <div class="bil-mov-tx"><b>${_bilEsc(d.quien)}</b><small>${d.tipo === 'meDeben' ? 'Me debe' : 'Le debo'}${d.nota ? ' · ' + _bilEsc(d.nota) : ''} · desde el ${String(d.fecha || '').slice(8, 10)}/${String(d.fecha || '').slice(5, 7)}</small></div>
+      <b class="bil-mov-m ${d.tipo === 'meDeben' ? 'ing' : 'eg'}"><span class="m">${bilPlata(bilDeudaSaldo(d))}</span></b></div>`).join('')}`
+    : '<div class="bil-ayuda">Anotá acá la plata que prestaste o que te fiaron, y queda a la vista hasta que se salda.</div>'}
+  </section>`;
+}
+function bilDeudaNueva() { BIL.panel = { tipo: 'deuda', dtipo: 'meDeben', quien: '', monto: '', nota: '', mover: false, cuenta: 'efectivo' }; BIL.ajustes = false; bilPintar(); }
+function bilDeudaAbrir(id) { BIL.panel = { tipo: 'deudaVer', id, cuenta: 'efectivo' }; bilPintar(); }
+function bilDeudaArmar(p, de, fecha, ts) {
+  const quien = String(p.quien || '').trim().slice(0, 40), monto = Math.round(Number(p.monto) || 0);
+  if (!quien) return { error: '¿Quién?' };
+  if (monto <= 0) return { error: 'Poné el monto' };
+  const deuda = { billetera: 'deuda', tipo: p.dtipo === 'debo' ? 'debo' : 'meDeben', quien, monto, nota: String(p.nota || '').trim().slice(0, 80),
+    de: de === 'personal' ? 'personal' : 'negocio', fecha, ts, pagos: [], cerrada: false };
+  // Si se marcó: la plata se movió ahora (le presté → salió; me prestaron → entró)
+  let mov = null;
+  if (p.mover) {
+    mov = { fecha, ts, tipo: deuda.tipo === 'meDeben' ? 'egreso' : 'ingreso', monto, cuenta: bilCuenta(p.cuenta), cat: 'Otros',
+      desc: deuda.tipo === 'meDeben' ? `Le presté a ${quien}` : `Me prestó ${quien}` };
+    if (deuda.de === 'personal') mov.billetera = 'personal';
+  }
+  return { deuda, mov };
+}
+async function bilDeudaGuardar() {
+  _bilPanelLeer();
+  const r = bilDeudaArmar(BIL.panel, BIL.vista, bilHoyAR(), new Date().toISOString());
+  if (r.error) { alert(r.error); return; }
+  try {
+    const ref = await _bilCol().add(r.deuda);
+    if (r.mov) { r.mov.deudaId = ref.id; await _bilCol().add(r.mov); if (!r.mov.billetera) await _bilAplicarNegocio(r.mov); }
+    BIL.panel = null; bilPintar();
+  } catch (e) { console.error('[billetera] deuda:', e); alert('No se pudo guardar (¿sin conexión?)'); }
+}
+async function bilDeudaCobrar() {
+  const p = BIL.panel, d = (BIL.deudas || []).find(x => x.id === p.id);
+  if (!d) return;
+  const monto = document.getElementById('bil-p-pago')?.value;
+  const r = bilDeudaPago(d, monto, p.cuenta, bilHoyAR(), new Date().toISOString());
+  if (r.error) { alert(r.error); return; }
+  try {
+    await _bilCol().add(r.mov);
+    if (!r.mov.billetera) await _bilAplicarNegocio(r.mov);
+    await _bilCol().doc(d.id).update({ pagos: r.pagos, cerrada: r.cerrada });
+    if (r.cerrada) { BIL.panel = null; alert(`✅ ${d.tipo === 'meDeben' ? d.quien + ' te terminó de pagar' : 'Le terminaste de pagar a ' + d.quien}.`); }
+    bilPintar();
+  } catch (e) { console.error('[billetera] pago deuda:', e); alert('No se pudo (¿sin conexión?)'); }
+}
+async function bilDeudaBorrar(id) {
+  const d = (BIL.deudas || []).find(x => x.id === id);
+  if (!d || !confirm(`¿Borrar la deuda de ${d.quien}? (Los pagos que ya se anotaron en la billetera quedan.)`)) return;
+  try { await _bilCol().doc(id).delete(); BIL.panel = null; bilPintar(); } catch (e) { alert('No se pudo (¿sin conexión?)'); }
+}
+function _bilDeudaFormHtml() {
+  const p = BIL.panel, me = p.dtipo !== 'debo';
+  const chips = Object.entries(BIL_CUENTAS).map(([k, c]) => `<button type="button" class="bil-chip${p.cuenta === k ? ' on' : ''}" onclick="bilPanelSet('cuenta','${k}')">${c.ico} ${c.lbl}</button>`).join('');
+  return `<div class="bil-tit">🤝 Anotar ${BIL.vista === 'personal' ? '(personal)' : '(negocio)'}</div>
+    <div class="bil-tabs bil-tabs2">
+      <button type="button" class="${me ? 'on' : ''}" onclick="bilPanelSet('dtipo','meDeben')">🫴 Me deben</button>
+      <button type="button" class="${me ? '' : 'on'}" onclick="bilPanelSet('dtipo','debo')">🫱 Debo</button></div>
+    <input id="bil-p-quien" class="bil-in" maxlength="40" placeholder="${me ? '¿Quién te debe?' : '¿A quién le debés?'}" value="${_bilEsc(p.quien)}" style="margin-top:10px">
+    <input id="bil-p-monto" class="bil-in" type="number" inputmode="numeric" placeholder="Monto $" value="${_bilEsc(p.monto)}">
+    <input id="bil-p-nota" class="bil-in" maxlength="80" placeholder="Nota (opcional): por qué, hasta cuándo…" value="${_bilEsc(p.nota)}">
+    <label class="bil-check"><input type="checkbox" ${p.mover ? 'checked' : ''} onchange="bilPanelSet('mover', this.checked)"> ${me ? 'Salió plata ahora (se la presté)' : 'Entró plata ahora (me la prestaron)'}</label>
+    ${p.mover ? `<div class="bil-chips">${chips}</div>` : ''}
+    <div class="bil-fbtn"><button type="button" onclick="bilPanelCerrar()">Cancelar</button><button type="button" class="ok" onclick="bilDeudaGuardar()">Guardar</button></div>`;
+}
+function _bilDeudaVerHtml() {
+  const p = BIL.panel, d = (BIL.deudas || []).find(x => x.id === p.id);
+  if (!d) return `<div class="bil-vacio">Ya no está.</div><div class="bil-fbtn"><span></span><button type="button" class="ok" onclick="bilPanelCerrar()">Listo</button></div>`;
+  const me = d.tipo === 'meDeben', queda = bilDeudaSaldo(d);
+  const chips = Object.entries(BIL_CUENTAS).map(([k, c]) => `<button type="button" class="bil-chip${p.cuenta === k ? ' on' : ''}" onclick="bilPanelSet('cuenta','${k}')">${c.ico} ${c.lbl}</button>`).join('');
+  return `<div class="bil-det">
+    <i class="bil-det-ico">${me ? '🫴' : '🫱'}</i>
+    <div class="bil-det-t">${me ? 'Me debe' : 'Le debo a'} ${_bilEsc(d.quien)}</div>
+    <b class="bil-det-m ${me ? 'ing' : 'eg'}">${bilM(queda)}</b>
+    <div class="bil-det-f"><span>Era</span><b>${bilM(d.monto)} · desde el ${String(d.fecha || '').slice(8, 10)}/${String(d.fecha || '').slice(5, 7)}</b></div>
+    ${d.nota ? `<div class="bil-det-f"><span>Nota</span><b>${_bilEsc(d.nota)}</b></div>` : ''}
+    ${(d.pagos || []).map(x => `<div class="bil-det-f"><span>${me ? 'Pagó' : 'Pagué'} el ${String(x.fecha).slice(8, 10)}/${String(x.fecha).slice(5, 7)}</span><b>${bilM(x.monto)} · ${BIL_CUENTAS[bilCuenta(x.cuenta)].lbl}</b></div>`).join('')}
+  </div>
+  ${queda > 0 ? `<div class="bil-lbl">${me ? 'Me pagó' : 'Le pagué'} (va a la billetera)</div>
+    <input id="bil-p-pago" class="bil-in" type="number" inputmode="numeric" placeholder="Monto $ (todo: ${queda})" value="${queda}">
+    <div class="bil-chips">${chips}</div>` : ''}
+  <div class="bil-fbtn"><button type="button" class="borrar" onclick="bilDeudaBorrar('${_bilEsc(d.id)}')">🗑 Borrar</button>${queda > 0 ? `<button type="button" class="ok" onclick="bilDeudaCobrar()">${me ? '✅ Me pagó' : '✅ Pagué'}</button>` : `<button type="button" class="ok" onclick="bilPanelCerrar()">Listo</button>`}</div>`;
+}
+function bilPanelCerrar() { BIL.panel = null; bilPintar(); }
+function _bilPanelHtml() {
+  const t = BIL.panel && BIL.panel.tipo;
+  if (t === 'fijos') return _bilFijosEditorHtml();
+  if (t === 'fijo') return _bilFijoFormHtml();
+  if (t === 'deuda') return _bilDeudaFormHtml();
+  if (t === 'deudaVer') return _bilDeudaVerHtml();
+  if (t === 'siri') return _bilSiriClaveHtml();
+  return '';
+}
+
+// ── 🗣️ "Oye Siri, ¿cuánta plata tengo?" — la clave del atajo ──
+// Se crea acá (al azar, larga); en la base queda solo su huella (SHA-256) en
+// caja_dueno_movimientos/billetera-siri (solo el dueño). La clave se muestra
+// una vez; crear otra anula la anterior. El servidor: api/_siri-saldo.js.
+async function bilHuella(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t)));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function bilClaveNueva() {
+  const b = new Uint8Array(24); crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function bilSiriCrearClave() {
+  if (!confirm('🗣️ Crear la clave para Siri\n\nTe doy un link para el atajo "¿Cuánta plata tengo?". Quien tenga ese link puede escuchar tus saldos: no lo compartas.\n\nSi ya habías creado uno, el viejo deja de andar.\n\n¿Crear?')) return;
+  try {
+    const clave = bilClaveNueva();
+    await _bilCol().doc('billetera-siri').set({ billetera: 'config', tipo: 'siri', hash: await bilHuella(clave), creada: new Date().toISOString() });
+    BIL.panel = { tipo: 'siri', link: `${location.origin}/api/siri?k=${clave}` };
+    bilPintar();
+  } catch (e) { console.error('[billetera] siri:', e); alert('No se pudo (¿sin conexión?)'); }
+}
+async function bilCopiar(txt) {
+  try { await navigator.clipboard.writeText(txt); alert('📋 Copiado'); } catch (e) { prompt('Copialo de acá:', txt); }
+}
+function _bilSiriClaveHtml() {
+  const p = BIL.panel;
+  return `<div class="bil-tit">🗣️ "Oye Siri, ¿cuánta plata tengo?"</div>
+    <div class="bil-siri"><ol>
+      <li>En <b>Atajos</b> → <b>＋</b>, agregá <b>Obtener contenido de URL</b> y pegá este link:
+        <code>${_bilEsc(p.link)}</code><button type="button" class="bil-adj" onclick="bilCopiar(${JSON.stringify(p.link).replace(/"/g, '&quot;')})">📋 Copiar link</button></li>
+      <li>Agregá <b>Hablar texto</b> (usa el <b>Contenido de URL</b>).</li>
+      <li>Ponele de nombre <b>Cuánta plata tengo</b>. Listo: <i>"Oye Siri, cuánta plata tengo"</i>.</li>
+    </ol>
+    <small class="bil-ayuda">Este link es como una llave: no lo compartas. Se ve una sola vez; si lo perdés, creá otro desde Ajustes (el viejo deja de andar).</small></div>
+    <div class="bil-fbtn"><span></span><button type="button" class="ok" onclick="bilPanelCerrar()">Listo</button></div>`;
+}
+
+// ── 🔒 Bloqueo con Face ID (o PIN) al abrir la Billetera ──
+// Face ID: con las "llaves de acceso" del iPhone (WebAuthn), sin mandar nada a
+// ningún lado: si la cara (o la huella) da bien, se abre. En un aparato sin eso,
+// un PIN de 4 a 6 números (se guarda solo su huella). Es por aparato. Se
+// vuelve a bloquear si la Billetera quedó más de 2 minutos en segundo plano.
+// Si algo falla, "Entrar con la contraseña" cierra la sesión y saca el bloqueo
+// de ese aparato: la contraseña de la cuenta sigue siendo la llave de verdad.
+const BIL_BLOQ_LS = 'bilBloqueo', BIL_BLOQ_MIN = 2;
+function bilBloqueoCfg() { try { const c = JSON.parse(localStorage.getItem(BIL_BLOQ_LS) || 'null'); return c && (c.tipo === 'faceid' || c.tipo === 'pin') ? c : null; } catch (e) { return null; } }
+function bilDebeBloquear(cfg, ocultoDesde, ahora) {
+  if (!cfg) return false;
+  if (!ocultoDesde) return true;   // recién abierta
+  return (ahora || Date.now()) - ocultoDesde >= BIL_BLOQ_MIN * 60e3;
+}
+async function bilFaceIdDisponible() {
+  try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; }
+}
+const _b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const _deb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function bilBloqueoActivar() {
+  try {
+    if (await bilFaceIdDisponible()) {
+      const desafio = new Uint8Array(32); crypto.getRandomValues(desafio);
+      const uid = new Uint8Array(16); crypto.getRandomValues(uid);
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: desafio, rp: { name: 'TechPoint Billetera' },
+        user: { id: uid, name: 'billetera', displayName: 'Billetera TechPoint' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+        timeout: 60000 } });
+      if (!cred) return;
+      localStorage.setItem(BIL_BLOQ_LS, JSON.stringify({ tipo: 'faceid', id: _b64(cred.rawId) }));
+      alert('🔒 Listo: la Billetera se abre con Face ID en este aparato.');
+    } else {
+      const a = prompt('🔒 Este aparato no tiene Face ID ni huella.\nElegí un PIN de 4 a 6 números:');
+      if (a === null) return;
+      if (!/^\d{4,6}$/.test(a)) { alert('Tienen que ser de 4 a 6 números'); return; }
+      if (prompt('Repetilo:') !== a) { alert('No coinciden'); return; }
+      localStorage.setItem(BIL_BLOQ_LS, JSON.stringify({ tipo: 'pin', hash: await bilHuella('bil-pin:' + a) }));
+      alert('🔒 Listo: la Billetera pide el PIN al abrirla en este aparato.');
+    }
+    bilPintar();
+  } catch (e) { console.error('[billetera] bloqueo:', e); if (e && e.name !== 'NotAllowedError') alert('No se pudo activar el bloqueo en este aparato.'); }
+}
+function bilBloqueoSacar() {
+  if (!confirm('¿Sacar el bloqueo de la Billetera en este aparato?')) return;
+  try { localStorage.removeItem(BIL_BLOQ_LS); } catch (e) {}
+  bilPintar();
+}
+let _bilOcultoDesde = 0, _bilBloqueada = false;
+function _bilBloqueoPintar() {
+  const cfg = bilBloqueoCfg();
+  let el = document.getElementById('bil-lock');
+  if (!_bilBloqueada || !cfg) { if (el) el.remove(); document.body.classList.remove('bil-bloqueada'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'bil-lock'; document.body.appendChild(el); }
+  document.body.classList.add('bil-bloqueada');
+  el.innerHTML = `<div class="bil-lock-in">
+    <img src="marca/logo-techpoint.png" alt="" class="bil-lock-logo">
+    <b>Billetera bloqueada</b>
+    ${cfg.tipo === 'faceid'
+      ? `<button type="button" class="bil-lock-btn" onclick="bilDesbloquear()">🔓 Abrir con Face ID</button>`
+      : `<input id="bil-lock-pin" class="bil-in" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" onkeydown="if (event.key === 'Enter') bilDesbloquear()">
+         <button type="button" class="bil-lock-btn" onclick="bilDesbloquear()">🔓 Abrir</button>`}
+    <button type="button" class="bil-lock-alt" onclick="bilBloqueoOlvide()">Entrar con la contraseña de la cuenta</button>
+  </div>`;
+  if (cfg.tipo === 'pin') setTimeout(() => document.getElementById('bil-lock-pin')?.focus(), 80);
+}
+async function bilDesbloquear() {
+  const cfg = bilBloqueoCfg();
+  if (!cfg) { _bilBloqueada = false; _bilBloqueoPintar(); return; }
+  try {
+    if (cfg.tipo === 'faceid') {
+      const desafio = new Uint8Array(32); crypto.getRandomValues(desafio);
+      const r = await navigator.credentials.get({ publicKey: { challenge: desafio, allowCredentials: [{ type: 'public-key', id: _deb64(cfg.id) }], userVerification: 'required', timeout: 60000 } });
+      if (!r) return;
+    } else {
+      const v = document.getElementById('bil-lock-pin')?.value || '';
+      if (await bilHuella('bil-pin:' + v) !== cfg.hash) { alert('PIN incorrecto'); return; }
+    }
+    _bilBloqueada = false; _bilBloqueoPintar();
+  } catch (e) { console.warn('[billetera] desbloquear:', e); }
+}
+async function bilBloqueoOlvide() {
+  if (!confirm('Se cierra la sesión y se saca el bloqueo de este aparato. Después entrás con tu usuario y contraseña.\n\n¿Seguir?')) return;
+  try { localStorage.removeItem(BIL_BLOQ_LS); } catch (e) {}
+  try { await firebase.auth().signOut(); } catch (e) {}
+  location.href = 'login.html?next=billetera.html';
+}
+function bilBloqueoArrancar() {
+  _bilBloqueada = bilDebeBloquear(bilBloqueoCfg(), 0);
+  _bilBloqueoPintar();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { _bilOcultoDesde = Date.now(); return; }
+    if (bilDebeBloquear(bilBloqueoCfg(), _bilOcultoDesde)) { _bilBloqueada = true; _bilBloqueoPintar(); }
+  });
 }
 
 // ── 🗣️ Siri (Atajos del iPhone) — Alan, 13/12: "¿se puede hacer una

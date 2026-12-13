@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-billetera-extras.js': '👛 Billetera: gastos fijos, me deben / debo, bloqueo con Face ID y "Oye Siri, ¿cuánta plata tengo?"',
   'test-transferencias-billetera.js': '🏦📱 A las 20:00 las transferencias y MercadoPago del día entran solos a la Billetera (sin duplicar)',
   'test-sw-red-primero.js': '🔄 La app trae el código nuevo después de cada deploy (lo guardado solo sin internet)',
   'test-verif-recepcion.js': '✅ Al recibirlo: prende, carga, bandeja SIM… se marcan en el formulario y salen marcados en la hoja',

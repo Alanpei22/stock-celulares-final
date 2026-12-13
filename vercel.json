@@ -27,6 +27,10 @@
     {
       "source": "/api/cron-resumen-telegram",
       "destination": "/api/cron?tarea=resumen-telegram"
+    },
+    {
+      "source": "/api/siri",
+      "destination": "/api/cron?tarea=siri-saldo"
     }
   ],
   "functions": {

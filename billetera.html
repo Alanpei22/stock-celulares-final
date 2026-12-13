@@ -209,6 +209,33 @@
     .bil-siri { margin-top:12px; background:var(--card2); border:1px solid var(--borde2); border-radius:14px; padding:12px 14px; font-size:.86rem; }
     .bil-siri ol { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:8px; }
     .bil-siri code { display:block; margin:6px 0; padding:8px; border-radius:9px; background:var(--bg); color:#fde68a; font-size:.75rem; word-break:break-all; }
+    /* 📌 Gastos fijos · 🤝 Me deben / Debo · 🔒 Bloqueo (Alan, 13/12) */
+    .bil-sec-flex { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .bil-sec-flex small { font-size:.78rem; color:var(--t2); font-weight:700; }
+    .bil-mini { border:1px solid var(--borde2); background:var(--card2); color:var(--tx); border-radius:999px; padding:6px 12px; font-size:.8rem; font-weight:700; cursor:pointer; }
+    .bil-fijo { display:flex; gap:11px; align-items:center; padding:9px 0; border-top:1px solid var(--borde); }
+    .bil-fijo:first-of-type { border-top:0; }
+    .bil-fijo.pagado { opacity:.55; }
+    .bil-fijo.vencido .bil-mov-tx small { color:var(--eg); font-weight:700; } .bil-fijo.pronto .bil-mov-tx small { color:var(--oro); font-weight:700; }
+    .bil-fijo-der { display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+    .bil-fijo-der b { font-weight:800; white-space:nowrap; }
+    .bil-fijo-der button, .bil-aviso button { border:0; background:var(--oro); color:#2a1a05; font-weight:800; font-size:.78rem; padding:6px 12px; border-radius:999px; cursor:pointer; }
+    .bil-aviso { margin-top:14px; background:linear-gradient(135deg,rgba(251,113,133,.14),rgba(247,198,65,.1)); border:1px solid rgba(251,113,133,.3); border-radius:16px; padding:6px 12px; }
+    .bil-aviso > div { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; font-size:.86rem; }
+    .bil-aviso > div + div { border-top:1px solid rgba(255,255,255,.08); }
+    .bil-fila2 { display:grid; grid-template-columns:1.3fr 1fr; gap:8px; }
+    .bil-check { display:flex; align-items:center; gap:8px; font-size:.88rem; margin:4px 0 8px; } .bil-check input { width:20px; height:20px; accent-color:var(--oro); }
+    .bil-res2 { grid-template-columns:1fr 1fr; margin-bottom:6px; }
+    .bil-tabs2 { grid-template-columns:1fr 1fr; }
+    body.bil-bloqueada #bil-app, body.bil-bloqueada #bil-capa { visibility:hidden; }
+    #bil-lock { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:24px;
+      background: radial-gradient(600px 400px at 50% 20%, rgba(142,107,181,.3), transparent 70%), var(--bg); }
+    .bil-lock-in { width:100%; max-width:320px; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center; }
+    .bil-lock-logo { width:96px; height:96px; border-radius:28px; background:#fff4e0; padding:4px; box-shadow:var(--sombra); }
+    .bil-lock-in > b { font-size:1.15rem; }
+    .bil-lock-btn { width:100%; border:0; background:var(--oro); color:#2a1a05; font-weight:800; font-size:1rem; padding:15px; border-radius:16px; cursor:pointer; }
+    .bil-lock-alt { border:0; background:none; color:var(--t2); font-size:.82rem; text-decoration:underline; cursor:pointer; }
+    #bil-lock-pin { text-align:center; font-size:1.4rem; letter-spacing:.4em; }
   </style>
 </head>
 <body>

@@ -24,6 +24,13 @@ const TAREAS = {
 };
 
 export default async function handler(req, res) {
+  // 🗣️ /api/siri (vercel.json): "Oye Siri, ¿cuánta plata tengo?". No es un
+  // cron: la pide el atajo del iPhone con su PROPIA clave (la revisa
+  // _siri-saldo.js), por eso va antes del CRON_SECRET.
+  if (String((req.query && req.query.tarea) || '') === 'siri-saldo') {
+    const mod = await import('./_siri-saldo.js');
+    return mod.default(req, res);
+  }
   if ((req.headers.authorization || '') !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'unauthorized' });
   }
