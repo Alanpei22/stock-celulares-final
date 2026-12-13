@@ -7,7 +7,7 @@ const DIR = path.join(__dirname, '..') + '/';
 let fails = 0;
 const ok = (c, l, x) => { console.log((c ? '  OK  ' : '  FAIL') + ' · ' + l + (c ? '' : '  → ' + JSON.stringify(x))); if (!c) fails++; };
 const leer = f => fs.readFileSync(DIR + f, 'utf8');
-const ctx = { console, Math, Date, JSON, Number, String, Array, Object, window: { BIL_AUTOARRANQUE: false }, localStorage: { getItem: () => null, setItem() {} } };
+const ctx = { console, Math, Date, JSON, Number, String, Array, Object, URLSearchParams, window: { BIL_AUTOARRANQUE: false }, localStorage: { getItem: () => null, setItem() {} } };
 vm.createContext(ctx);
 vm.runInContext(leer('billetera.js'), ctx, { filename: 'billetera.js' });
 const run = c => vm.runInContext(c, ctx);
@@ -122,6 +122,26 @@ ok(/<svg/.test(gr) && /onclick="bilVerDia\('2026-12-12'\)"/.test(gr) && /class="
 ok(/if \(html === _bilCapaUlt\) return;/.test(src), 'lo que llega en vivo no borra lo que estás escribiendo en la hoja de abajo');
 ok(/<img class="bil-logo" src="marca\/logo-techpoint\.png"/.test(leer('billetera.html')), 'arriba, el logo de TechPoint');
 run("BIL.negMes = []");
+
+console.log('\n4f) 🗣️ Siri (Alan, 13/12: "¿se puede hacer una vinculación a Siri?")');
+ok(JSON.stringify(run("bilLeerPedidoUrl('?dictar=gast%C3%A9%205%20mil%20en%20nafta')")) === '{"texto":"gasté 5 mil en nafta","accion":""}', 'el atajo abre billetera.html?dictar=… con lo que se le dijo a Siri');
+ok(run("bilLeerPedidoUrl('?accion=gasto').accion") === 'gasto' && run("bilLeerPedidoUrl('?accion=borrar')") === null && run("bilLeerPedidoUrl('')") === null, '?accion=gasto | ingreso abre ese formulario; otra cosa no hace nada');
+{ const guardado = {}; const lsViejo = ctx.localStorage;
+  ctx.localStorage = { getItem: k => (k in guardado ? guardado[k] : null), setItem: (k, v) => { guardado[k] = String(v); } };
+  run("_bilGuardarPedido({ texto: 'cobré 20 mil', accion: '' }, 1000000)");
+  ok(run('bilTomarPedido(1000000 + 60e3).texto') === 'cobré 20 mil', 'si Safari pide iniciar sesión, el pedido espera guardado en el aparato');
+  ok(run('bilTomarPedido(1000000 + 60e3)') === null, 'y se usa una sola vez');
+  run("_bilGuardarPedido({ texto: 'viejo', accion: '' }, 1000000)");
+  ok(run('bilTomarPedido(1000000 + 11 * 60e3)') === null, 'uno de hace más de 10 minutos no se usa');
+  ctx.localStorage = lsViejo; }
+let interpretado = false;
+ctx.__marcar = () => { interpretado = true; };
+run("bilInterpretar = () => __marcar(); BIL.vista = 'todo'; BIL.ia = null");
+run("bilDictarTexto('gasté 5 mil en nafta')");
+ok(interpretado && run('BIL.ia.texto') === 'gasté 5 mil en nafta' && run('BIL.ia.modo') === 'voz' && run('BIL.vista') === 'negocio', 'lo dictado por Siri va a la misma revisión que 🎤 Dictar (nada se guarda hasta "✅ Anotar")');
+run("BIL.ia = null");
+ok(/_bilAtenderPedido\(\);/.test(src) && /history\.replaceState\(null, '', location\.pathname\)/.test(src), 'se atiende al abrir la Billetera y se limpia la dirección (recargar no lo repite)');
+ok(/onclick="bilCopiarLinkSiri\(\)"/.test(src) && /Dictar texto/.test(src) && /Codificar URL/.test(src), 'en ⚙️ Ajustes están los pasos para armar el atajo y el link para copiar');
 
 console.log('\n5) 🎤 Dictar y 📷 boletas (Alan, 11/12)');
 const props = run(`bilPropuestas([{ tipo: 'egreso', monto: 2000, desc: 'Repuestos', cat: 'Mercadería', cuenta: 'efectivo', billetera: 'negocio' },

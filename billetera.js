@@ -315,6 +315,7 @@ async function bilArrancar() {
   bilEscucharPersonal();
   bilEscucharMes();
   bilPintar();
+  _bilAtenderPedido();   // 🗣️ lo que llegó de Siri (si llegó)
 }
 
 function bilEscucharSaldo() {
@@ -401,6 +402,7 @@ function _bilMovsMes() {
 // abren en una hoja que sube desde abajo (#bil-capa), aparte de la pantalla:
 // así lo que llega en vivo de la caja no borra lo que estás escribiendo.
 function bilPintar() {
+  if (typeof document === 'undefined' || !document.getElementById) return;   // (sin pantalla: pruebas)
   const app = document.getElementById('bil-app');
   if (!app) return;
   if (typeof document.body !== 'undefined' && document.body && document.body.classList) document.body.classList.toggle('oculto', !!BIL.oculto);
@@ -601,6 +603,27 @@ function _bilDetalleHtml() {
 }
 
 // ── ⚙️ Ajustes: desde cuándo cuenta y empezar de cero ──
+// Los pasos para armar el atajo en el iPhone (app Atajos)
+function bilLinkSiri() { return (typeof location !== 'undefined' ? location.origin : 'https://stock-celulares-final.vercel.app') + '/billetera.html?dictar='; }
+function _bilSiriAyudaHtml() {
+  return `<div class="bil-siri">
+    <ol>
+      <li>Abrí la app <b>Atajos</b> → <b>＋</b> (atajo nuevo).</li>
+      <li>Agregá la acción <b>Dictar texto</b> (idioma: Español).</li>
+      <li>Agregá <b>Codificar URL</b> (usa el texto dictado).</li>
+      <li>Agregá <b>Abrir URL</b> y pegá este link, y al final elegí la variable <b>Texto codificado</b>:
+        <code>${_bilEsc(bilLinkSiri())}</code>
+        <button type="button" class="bil-adj" onclick="bilCopiarLinkSiri()">📋 Copiar link</button></li>
+      <li>Ponele de nombre <b>Anotar en la billetera</b>. Listo: <i>"Oye Siri, anotar en la billetera"</i>.</li>
+    </ol>
+    <small class="bil-ayuda">Se abre la Billetera con lo que dijiste ya armado; revisás y tocás ✅ Anotar. Nada se guarda solo.</small>
+  </div>`;
+}
+async function bilCopiarLinkSiri() {
+  try { await navigator.clipboard.writeText(bilLinkSiri()); alert('📋 Link copiado. Pegalo en la acción "Abrir URL" del atajo.'); }
+  catch (e) { prompt('Copiá este link:', bilLinkSiri()); }
+}
+
 function bilAjustesAbrir() { BIL.ajustes = true; BIL.detalle = null; bilPintar(); }
 function bilAjustesCerrar() { BIL.ajustes = false; bilPintar(); }
 function _bilAjustesHtml() {
@@ -612,7 +635,9 @@ function _bilAjustesHtml() {
       ${BIL.inicio ? `<button type="button" onclick="bilAjustesCerrar(); bilContarDesde()"><b>📅 Contar desde otro día</b><small>La Billetera arranca a las 00:00 del día que elijas</small></button>` : ''}
       <button type="button" onclick="bilAjustesCerrar(); bilEmpezarDeCero()"><b>🧹 ${BIL.inicio ? 'Volver a empezar de cero' : 'Empezar de cero'}</b><small>Saldos en $0 desde hoy · no se borra nada</small></button>
       <button type="button" onclick="bilAjustesCerrar(); bilOcultar()"><b>${BIL.oculto ? '👁 Mostrar los montos' : '🙈 Tapar los montos'}</b><small>Para cuando hay gente al lado</small></button>
+      <button type="button" onclick="BIL.siriAyuda = !BIL.siriAyuda; bilPintar()"><b>🗣️ Anotar con Siri</b><small>"Oye Siri, anotar en la billetera"</small></button>
     </div>
+    ${BIL.siriAyuda ? _bilSiriAyudaHtml() : ''}
     <div class="bil-fbtn"><span></span><button type="button" class="ok" onclick="bilAjustesCerrar()">Listo</button></div>`;
 }
 
@@ -1039,6 +1064,52 @@ function _bilIaHtml() {
     ${!ia.props && !ia.pensando && ia.modo === 'archivo' ? '<div class="bil-fbtn"><button type="button" onclick="bilIaCancelar()">Cerrar</button><button type="button" class="ok" onclick="bilComprobante()">Probar con otro</button></div>' : ''}</div>`;
 }
 
+// ── 🗣️ Siri (Atajos del iPhone) — Alan, 13/12: "¿se puede hacer una
+// vinculación a Siri?" ── Un atajo "Anotar en la billetera" le pide a Siri que
+// dicte y abre billetera.html?dictar=<lo que dijo>. Se abre con el dictado ya
+// interpretado por la IA y, como siempre, nada se guarda hasta tocar
+// "✅ Anotar". También ?accion=gasto | ingreso abre ese formulario.
+// Si Safari no tenía la sesión abierta, el login se lleva la dirección sin
+// el pedido: por eso se guarda primero en el aparato (10 minutos).
+const BIL_SIRI_LS = 'bilPedidoSiri';
+function bilLeerPedidoUrl(search) {
+  let q;
+  try { q = new URLSearchParams(String(search || '')); } catch (e) { return null; }
+  const texto = String(q.get('dictar') || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const accion = ['gasto', 'ingreso'].includes(q.get('accion')) ? q.get('accion') : '';
+  return texto || accion ? { texto, accion } : null;
+}
+function _bilGuardarPedido(p, ahora) {
+  try { localStorage.setItem(BIL_SIRI_LS, JSON.stringify({ ...p, t: ahora || Date.now() })); } catch (e) {}
+}
+function bilTomarPedido(ahora) {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(BIL_SIRI_LS) || 'null'); localStorage.setItem(BIL_SIRI_LS, 'null'); } catch (e) {}
+  if (!p || !(p.texto || p.accion) || (ahora || Date.now()) - (Number(p.t) || 0) > 10 * 60e3) return null;
+  return p;
+}
+// Lo dictado por Siri → la misma revisión que el 🎤 Dictar de la app
+function bilDictarTexto(texto) {
+  BIL.form = null; BIL.detalle = null; BIL.ajustes = false;
+  if (BIL.vista === 'todo') BIL.vista = 'negocio';
+  BIL.ia = { modo: 'voz', texto: String(texto || '').slice(0, 500), escuchando: false, pensando: false, props: null, duda: '', error: '', siri: true };
+  bilPintar();
+  bilInterpretar();
+}
+function _bilAtenderPedido() {
+  const p = bilTomarPedido();
+  if (!p) return;
+  if (p.texto) bilDictarTexto(p.texto);
+  else if (p.accion) { if (BIL.vista === 'todo') BIL.vista = 'negocio'; bilForm(p.accion === 'gasto' ? 'egreso' : 'ingreso'); }
+}
+
 if (typeof document !== 'undefined' && document.getElementById && typeof window !== 'undefined' && window.BIL_AUTOARRANQUE !== false) {
+  // El pedido de Siri se guarda YA (antes del login) y se limpia la dirección,
+  // así recargar la página no lo vuelve a hacer.
+  const _pedido = bilLeerPedidoUrl(location.search);
+  if (_pedido) {
+    _bilGuardarPedido(_pedido);
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
   document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('bil-app')) bilArrancar(); });
 }
