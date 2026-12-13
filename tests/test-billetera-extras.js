@@ -63,6 +63,30 @@ const src = leer('billetera.js');
   ok(/doc\('billetera-siri'\)\.set\(\{ billetera: 'config', tipo: 'siri', hash: await bilHuella\(clave\)/.test(src) && /col\.doc\('billetera-siri'\)\.get\(\)/.test(leer('api/_siri-saldo.js')),
      'la huella de la clave va en la colección del dueño (no en config, donde escriben los empleados)');
 
+  console.log('\n4b) 📊 Cómo va la caja · ✅ Listos · 💲 Cuánto sale · 🔎 Buscar orden');
+  const rc = s.resumenCaja([{ tipo: 'ingreso', monto: 100000, metodoPago: 'Efectivo' }, { tipo: 'ingreso', monto: 50000, metodoPago: 'Efectivo', metodoPago2: 'Transferencia', monto2: 20000 },
+    { tipo: 'ingreso', monto: 40000, metodoPago: 'Tarjeta débito' }, { tipo: 'egreso', monto: 5000, categoria: 'Compra repuesto' }, { tipo: 'egreso', monto: 30000, categoria: 'Retiro dueño' }], 2, 1);
+  ok(rc.ventas === 190000 && rc.n === 3 && rc.efectivo === 130000 && rc.digital === 60000 && rc.gastos === 5000 && rc.retiros === 30000, 'la caja del día: ventas, efectivo y digital, gastos y retiros aparte', rc);
+  const tc = s.textoCaja(rc);
+  ok(/^Hoy se vendieron 190 mil pesos en 3 ventas: 130 mil pesos en efectivo y 60 mil pesos por transferencia/.test(tc) && /Retiraste 30 mil pesos/.test(tc) && /Entraron 2 reparaciones y se entregó 1\./.test(tc), 'lo que dice Siri del día', tc);
+  ok(s.textoCaja(s.resumenCaja([], 0, 0)) === 'Hoy todavía no hay movimientos en la caja.', 'sin movimientos, lo dice');
+  const tl = s.textoListos([{ estado: 'listo', marca: 'Samsung', modelo: 'A32', nombre: 'Juan Pérez', fechaListo: '2026-12-10T10:00:00Z' },
+    { estado: 'listo', marca: 'iPhone', modelo: '11', nombre: 'Ana', estadoHistorial: [{ estado: 'listo', fecha: '2026-12-13T12:00:00Z' }] }, { estado: 'reparando', marca: 'X' }], '2026-12-13');
+  ok(tl === 'Hay 2 equipos listos para entregar: el Samsung A32 de Juan, hace 3 días; el iPhone 11 de Ana, desde hoy.', 'equipos listos: cuántos, de quién y hace cuánto (el más viejo primero)', tl);
+  ok(s.textoListos([], 'x') === 'No hay equipos listos para entregar.', 'si no hay, lo dice');
+  const L = [{ tipo: 'Pantalla / Módulo', equipo: 'Samsung A32', precio: 85000 }, { tipo: 'Pantalla / Módulo', equipo: 'Samsung A32 5G', precio: 95000 },
+    { tipo: 'Batería', equipo: 'Samsung A32', precio: 30000 }, { tipo: 'Batería', equipo: 'iPhone 11', precio: 45000 }, { tipo: 'Batería', equipo: 'iPhone 11 Pro', precio: 55000 }];
+  ok(s.textoPrecio(L, 'cuánto sale el módulo del A32') === 'El módulo del Samsung A32 sale 85 mil pesos.', '"el módulo del A32": el A32 justo (no el A32 5G)');
+  ok(s.textoPrecio(L, 'módulo del a 32 5g') === 'El módulo del Samsung A32 5G sale 95 mil pesos.' && s.textoPrecio(L, 'batería del iPhone 11') === 'La batería del iPhone 11 sale 45 mil pesos.', 'con "5G" o "iPhone 11" encuentra el que es');
+  ok(/^Encontré 2: el módulo del Samsung A32, 85 mil pesos; la batería del Samsung A32, 30 mil pesos\.$/.test(s.textoPrecio(L, 'cuánto sale el A32')), 'sin decir qué arreglo, dice todos los de ese equipo');
+  ok(/^No encontré el módulo del MOTO G20/.test(s.textoPrecio(L, 'módulo del Moto G20')) && /^Decime de qué equipo/.test(s.textoPrecio(L, 'cuánto sale')), 'si no está o no se entendió el equipo, lo dice');
+  const sv = leer('api/_siri-saldo.js');
+  ok(/que === 'caja'/.test(sv) && /que === 'listos'/.test(sv) && /que === 'precio'/.test(sv) && sv.indexOf("que === 'caja'") > sv.indexOf('claveOk(clave'), 'las tres respuestas nuevas piden la misma clave (van después de revisarla)');
+  const ap = leer('app.js');
+  ok(/const nOrdenSiri = parseInt\(params\.get\('orden'\), 10\)/.test(ap) && /abrirRepairPorOrden\(nOrdenQr, soloFicha\)/.test(ap) && /soloFicha && typeof openRepairDetail === 'function'\) \? openRepairDetail\(id\)/.test(ap),
+     '"Buscar orden": index.html?orden=N abre la ficha común (el QR de la etiqueta, ?r=N, sigue igual)');
+  ok(/&que=caja/.test(src) && /&que=listos/.test(src) && /&que=precio&q=/.test(src) && /index\.html\?orden=/.test(src), 'en ⚙️ Ajustes → Atajos de Siri están los cinco, con su link');
+
   console.log('\n5) Nada de esto se suma como plata');
   ok(/filter\(m => m && !m\.billetera\)/.test(leer('caja_extra.js')) && /filter\(m => !m\.billetera\)/.test(src), 'fijos, deudas y la clave llevan `billetera`: quedan afuera de la Caja Dueño, el Recalcular y la Billetera');
 

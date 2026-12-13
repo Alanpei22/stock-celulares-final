@@ -3067,7 +3067,10 @@ function _repAbrirQr(id) {
   if (typeof lqAbrir === 'function') return lqAbrir(id);
   if (typeof openRepairDetail === 'function') openRepairDetail(id);
 }
-function abrirRepairPorOrden(nOrden) {
+// `soloFicha`: abrir la ficha común, sin pasar por "Equipo listo" (lo usa
+// ?orden=N, el atajo "Oye Siri, buscar orden" — Alan 13/12).
+function abrirRepairPorOrden(nOrden, soloFicha) {
+  const abrir = id => (soloFicha && typeof openRepairDetail === 'function') ? openRepairDetail(id) : _repAbrirQr(id);
   const listo = () => { try { sessionStorage.removeItem('tpRepQr'); } catch {} };
   const enMemoria = () => (typeof REPAIRS !== 'undefined' ? REPAIRS : []).find(r => Number(r.nOrden) === nOrden);
   let pedida = false;
@@ -3081,7 +3084,7 @@ function abrirRepairPorOrden(nOrden) {
       if (typeof switchSection === 'function') switchSection('repairs');   // ahí se cargan
     }
     const r = enMemoria();
-    if (r && typeof openRepairDetail === 'function') { listo(); _repAbrirQr(r.id); return; }
+    if (r && typeof openRepairDetail === 'function') { listo(); abrir(r.id); return; }
     // Ya llegaron las de los últimos 30 días y no está: es más vieja
     if (!pedida && retry >= 6 && typeof db !== 'undefined' && db) {
       pedida = true;
@@ -3091,7 +3094,7 @@ function abrirRepairPorOrden(nOrden) {
         const d = snap.docs[0], rep = { id: d.id, ...d.data() };
         if (!enMemoria() && typeof _repHistorial !== 'undefined') { _repHistorial.push(rep); if (typeof _repPintar === 'function') _repPintar(); }
         listo();
-        if (typeof openRepairDetail === 'function') _repAbrirQr(rep.id);
+        if (typeof openRepairDetail === 'function') abrir(rep.id);
       }).catch(e => { console.error('QR reparación:', e); toast('No se pudo abrir la reparación', 'error'); });
       return;
     }
@@ -3150,19 +3153,23 @@ function _handleUrlAction() {
     // ?r=<N° de orden> → abrir esa ficha. Es el QR de la etiqueta que va
     // pegada al equipo (print.js, etqRepUrl). Si no hay sesión, la app manda
     // al login y esto se perdería: queda guardado 10 minutos y se abre al volver.
-    let nOrdenQr = parseInt(params.get('r'), 10) || 0;
+    // ?orden=<N° de orden> → lo mismo pero abre la ficha común (el atajo de
+    // Siri "buscar orden", Alan 13/12). `?r=` sigue como siempre (el QR).
+    let nOrdenQr = parseInt(params.get('r'), 10) || 0, soloFicha = false;
+    const nOrdenSiri = parseInt(params.get('orden'), 10) || 0;
+    if (!nOrdenQr && nOrdenSiri) { nOrdenQr = nOrdenSiri; soloFicha = true; }
     try {
-      if (nOrdenQr) {
-        sessionStorage.setItem('tpRepQr', JSON.stringify({ n: nOrdenQr, t: Date.now() }));
-        params.delete('r');
+      if (nOrdenQr && (params.has('r') || params.has('orden'))) {
+        sessionStorage.setItem('tpRepQr', JSON.stringify({ n: nOrdenQr, t: Date.now(), ficha: soloFicha }));
+        params.delete('r'); params.delete('orden');
         const s3 = params.toString();
         history.replaceState({}, '', location.pathname + (s3 ? '?' + s3 : ''));
       } else {
         const p = JSON.parse(sessionStorage.getItem('tpRepQr') || 'null');
-        if (p && p.n && Date.now() - p.t < 10 * 60 * 1000) nOrdenQr = p.n;
+        if (p && p.n && Date.now() - p.t < 10 * 60 * 1000) { nOrdenQr = p.n; soloFicha = !!p.ficha; }
       }
     } catch { /* sin sessionStorage: anda igual si ya hay sesión */ }
-    if (nOrdenQr) abrirRepairPorOrden(nOrdenQr);
+    if (nOrdenQr) abrirRepairPorOrden(nOrdenQr, soloFicha);
 
     const action = params.get('action');
     if (!action) return;

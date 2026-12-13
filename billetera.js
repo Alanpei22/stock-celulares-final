@@ -646,7 +646,7 @@ function _bilAjustesHtml() {
       <button type="button" onclick="bilAjustesCerrar(); bilEmpezarDeCero()"><b>🧹 ${BIL.inicio ? 'Volver a empezar de cero' : 'Empezar de cero'}</b><small>Saldos en $0 desde hoy · no se borra nada</small></button>
       <button type="button" onclick="bilAjustesCerrar(); bilOcultar()"><b>${BIL.oculto ? '👁 Mostrar los montos' : '🙈 Tapar los montos'}</b><small>Para cuando hay gente al lado</small></button>
       <button type="button" onclick="BIL.siriAyuda = !BIL.siriAyuda; bilPintar()"><b>🗣️ Anotar con Siri</b><small>"Oye Siri, anotar en la billetera"</small></button>
-      <button type="button" onclick="bilAjustesCerrar(); bilSiriCrearClave()"><b>🗣️ "Oye Siri, ¿cuánta plata tengo?"</b><small>Siri te dice los saldos en voz alta</small></button>
+      <button type="button" onclick="bilAjustesCerrar(); bilSiriCrearClave()"><b>🗣️ Atajos de Siri (que te conteste en voz)</b><small>Cuánta plata tengo · cómo va la caja · equipos listos · cuánto sale · buscar orden</small></button>
       <button type="button" onclick="bilAjustesCerrar(); BIL.panel = { tipo: 'fijos' }; bilPintar()"><b>📌 Gastos fijos</b><small>${(BIL.fijos || []).length ? (BIL.fijos || []).length + ' cargados · ' : ''}alquiler, luz, sueldos… con el día que vencen</small></button>
       ${bilBloqueoCfg()
         ? `<button type="button" onclick="bilAjustesCerrar(); bilBloqueoSacar()"><b>🔓 Sacar el bloqueo</b><small>Ahora se abre con ${bilBloqueoCfg().tipo === 'faceid' ? 'Face ID' : 'PIN'} en este aparato</small></button>`
@@ -1352,7 +1352,7 @@ function bilClaveNueva() {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 async function bilSiriCrearClave() {
-  if (!confirm('🗣️ Crear la clave para Siri\n\nTe doy un link para el atajo "¿Cuánta plata tengo?". Quien tenga ese link puede escuchar tus saldos: no lo compartas.\n\nSi ya habías creado uno, el viejo deja de andar.\n\n¿Crear?')) return;
+  if (!confirm('🗣️ Crear la clave para Siri\n\nTe doy los links para los atajos (cuánta plata tengo, cómo va la caja, equipos listos, cuánto sale). Quien tenga esos links puede escuchar tus saldos: no los compartas.\n\nSi ya habías creado uno, el viejo deja de andar.\n\n¿Crear?')) return;
   try {
     const clave = bilClaveNueva();
     await _bilCol().doc('billetera-siri').set({ billetera: 'config', tipo: 'siri', hash: await bilHuella(clave), creada: new Date().toISOString() });
@@ -1364,15 +1364,23 @@ async function bilCopiar(txt) {
   try { await navigator.clipboard.writeText(txt); alert('📋 Copiado'); } catch (e) { prompt('Copialo de acá:', txt); }
 }
 function _bilSiriClaveHtml() {
-  const p = BIL.panel;
-  return `<div class="bil-tit">🗣️ "Oye Siri, ¿cuánta plata tengo?"</div>
-    <div class="bil-siri"><ol>
-      <li>En <b>Atajos</b> → <b>＋</b>, agregá <b>Obtener contenido de URL</b> y pegá este link:
-        <code>${_bilEsc(p.link)}</code><button type="button" class="bil-adj" onclick="bilCopiar(${JSON.stringify(p.link).replace(/"/g, '&quot;')})">📋 Copiar link</button></li>
-      <li>Agregá <b>Hablar texto</b> (usa el <b>Contenido de URL</b>).</li>
-      <li>Ponele de nombre <b>Cuánta plata tengo</b>. Listo: <i>"Oye Siri, cuánta plata tengo"</i>.</li>
-    </ol>
-    <small class="bil-ayuda">Este link es como una llave: no lo compartas. Se ve una sola vez; si lo perdés, creá otro desde Ajustes (el viejo deja de andar).</small></div>
+  const p = BIL.panel, base = p.link;   // …/api/siri?k=CLAVE
+  const copiar = t => `<button type="button" class="bil-adj" onclick="bilCopiar(${JSON.stringify(t).replace(/"/g, '&quot;')})">📋 Copiar link</button>`;
+  const atajo = (titulo, nombre, pasos) => `<details class="bil-atajo"><summary><b>${titulo}</b><small>Nombre del atajo: "${nombre}"</small></summary><ol>${pasos}</ol></details>`;
+  const leer = link => `<li><b>Obtener contenido de URL</b> con este link:<code>${_bilEsc(link)}</code>${copiar(link)}</li><li><b>Hablar texto</b> (usa el <b>Contenido de URL</b>).</li>`;
+  const ordenUrl = `${location.origin}/index.html?orden=`;
+  return `<div class="bil-tit">🗣️ Atajos de Siri</div>
+    <div class="bil-ayuda">En la app <b>Atajos</b> → <b>＋</b>, armá cada uno con estos pasos y ponele el nombre que dice: es lo que le vas a decir a Siri.</div>
+    <div class="bil-atajos">
+      ${atajo('💰 ¿Cuánta plata tengo?', 'Cuánta plata tengo', leer(base))}
+      ${atajo('📊 ¿Cómo va la caja hoy?', 'Cómo va la caja', leer(base + '&que=caja'))}
+      ${atajo('✅ ¿Qué equipos están listos?', 'Equipos listos', leer(base + '&que=listos'))}
+      ${atajo('💲 ¿Cuánto sale…? (lista de precios)', 'Cuánto sale', `<li><b>Dictar texto</b> (decís: "el módulo del A32").</li><li><b>Codificar URL</b> (el texto dictado).</li>
+        <li><b>Obtener contenido de URL</b> con este link y, pegada al final, la variable <b>Texto codificado</b>:<code>${_bilEsc(base + '&que=precio&q=')}</code>${copiar(base + '&que=precio&q=')}</li><li><b>Hablar texto</b> (usa el <b>Contenido de URL</b>).</li>`)}
+      ${atajo('🔎 Buscar una orden', 'Buscar orden', `<li><b>Pedir entrada</b> → tipo <b>Número</b>, pregunta "¿Qué orden?".</li>
+        <li><b>Abrir URL</b> con este link y, pegada al final, la variable <b>Entrada proporcionada</b>:<code>${_bilEsc(ordenUrl)}</code>${copiar(ordenUrl)}</li>`)}
+    </div>
+    <small class="bil-ayuda">Los links con la clave son como una llave: no los compartas. Se ven una sola vez; si los perdés, creá una clave nueva desde Ajustes (la vieja deja de andar y hay que pegar los links nuevos).</small>
     <div class="bil-fbtn"><span></span><button type="button" class="ok" onclick="bilPanelCerrar()">Listo</button></div>`;
 }
 

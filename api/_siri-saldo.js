@@ -1,7 +1,9 @@
 // GET /api/siri?k=<clave> (vercel.json → /api/cron?tarea=siri-saldo). No es una
 // función propia por el límite de 12 funciones del plan gratis de Vercel.
 //
-// 🗣️ "Oye Siri, ¿cuánta plata tengo?" (Alan, 13/12). Un atajo del iPhone pide
+// 🗣️ "Oye Siri, ¿cuánta plata tengo?" (Alan, 13/12). Y con `que=`: caja
+// (cómo va el día), listos (equipos para entregar) y precio&q= (la lista de
+// precios de reparaciones). Un atajo del iPhone pide
 // esta dirección y Siri lee la respuesta en voz alta: el total, lo del negocio
 // por cuenta, lo personal y los gastos fijos que faltan pagar este mes.
 //
@@ -82,6 +84,87 @@ export function textoSaldo({ neg, per, pendientes }) {
   return t;
 }
 
+// ── 📊 "Oye Siri, ¿cómo va la caja hoy?" (que=caja) ──
+const DIGITAL = ['Transferencia', 'MercadoPago', 'Tarjeta débito', 'Tarjeta crédito'];
+export function resumenCaja(movs, repIn, repOut) {
+  let ventas = 0, n = 0, efectivo = 0, digital = 0, gastos = 0, retiros = 0;
+  (movs || []).forEach(m => {
+    const monto = Number(m.monto) || 0;
+    if (m.tipo === 'ingreso') {
+      ventas += monto; n++;
+      const partes = Array.isArray(m.pagos) && m.pagos.length ? m.pagos.map(p => [p.metodo, Number(p.monto) || 0])
+        : [[m.metodoPago || 'Efectivo', monto - (Number(m.monto2) || 0)]].concat(m.metodoPago2 ? [[m.metodoPago2, Number(m.monto2) || 0]] : []);
+      partes.forEach(([met, v]) => { if (DIGITAL.includes(met)) digital += v; else efectivo += v; });
+    } else if (m.categoria === 'Retiro dueño') retiros += monto;
+    else gastos += monto;
+  });
+  return { ventas, n, efectivo, digital, gastos, retiros, repIn: repIn || 0, repOut: repOut || 0 };
+}
+export function textoCaja(r) {
+  if (!r.n && !r.gastos && !r.repIn) return 'Hoy todavía no hay movimientos en la caja.';
+  let t = r.n ? `Hoy se vendieron ${plataHablada(r.ventas)} en ${r.n} ${r.n === 1 ? 'venta' : 'ventas'}: ${plataHablada(r.efectivo)} en efectivo y ${plataHablada(r.digital)} por transferencia, Mercado Pago o tarjeta.` : 'Hoy todavía no hubo ventas.';
+  if (r.gastos) t += ` Gastos, ${plataHablada(r.gastos)}.`;
+  if (r.retiros) t += ` Retiraste ${plataHablada(r.retiros)}.`;
+  if (r.repIn || r.repOut) t += ` ${r.repIn === 1 ? 'Entró 1 reparación' : `Entraron ${r.repIn} reparaciones`} y ${r.repOut === 1 ? 'se entregó 1' : `se entregaron ${r.repOut}`}.`;
+  return t;
+}
+
+// ── ✅ "Oye Siri, ¿qué equipos están listos?" (que=listos) ──
+// Desde cuándo está listo: fechaListo, o el último "listo" del historial
+const _desdeListo = r => r.fechaListo || ((Array.isArray(r.estadoHistorial) ? r.estadoHistorial : []).filter(e => e && e.estado === 'listo').pop() || {}).fecha || '';
+export function textoListos(reps, hoy) {
+  const l = (reps || []).filter(r => r && r.estado === 'listo')
+    .sort((a, b) => String(_desdeListo(a) || a.fechaIngreso || '').localeCompare(String(_desdeListo(b) || b.fechaIngreso || '')));
+  if (!l.length) return 'No hay equipos listos para entregar.';
+  const hace = r => {
+    const f = String(_desdeListo(r)).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || !hoy) return '';
+    const d = Math.round((Date.parse(hoy + 'T12:00:00Z') - Date.parse(f + 'T12:00:00Z')) / 864e5);
+    return d <= 0 ? ', desde hoy' : d === 1 ? ', desde ayer' : `, hace ${d} días`;
+  };
+  const uno = r => `el ${[r.marca, r.modelo].filter(Boolean).join(' ') || 'equipo'}${r.nombre ? ' de ' + String(r.nombre).split(' ')[0] : ''}${hace(r)}`;
+  return `Hay ${l.length} ${l.length === 1 ? 'equipo listo' : 'equipos listos'} para entregar: ` +
+    l.slice(0, 6).map(uno).join('; ') + (l.length > 6 ? `; y ${l.length - 6} más.` : '.');
+}
+
+// ── 💲 "Oye Siri, ¿cuánto sale el módulo del A32?" (que=precio&q=…) ──
+const _norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const TIPOS = [
+  [/modulo|pantalla|display|vidrio/, 'Pantalla / Módulo'], [/bateria|pila/, 'Batería'], [/\bpin\b|carga|conector/, 'Pin de carga'],
+  [/flex/, 'Flex'], [/camara/, 'Cámara'], [/parlante|auricular|altavoz/, 'Parlante / Auricular'], [/microfono|\bmic\b/, 'Micrófono'],
+  [/tapa|carcasa/, 'Tapa / Carcasa'], [/boton/, 'Botones'], [/software|liberacion|desbloqueo/, 'Software / Liberación'], [/placa/, 'Placa'],
+];
+const NOMBRE_TIPO = { 'Pantalla / Módulo': 'el módulo', 'Batería': 'la batería', 'Pin de carga': 'el pin de carga', 'Flex': 'el flex', 'Cámara': 'la cámara',
+  'Parlante / Auricular': 'el parlante', 'Micrófono': 'el micrófono', 'Tapa / Carcasa': 'la tapa', 'Botones': 'los botones', 'Software / Liberación': 'el software', 'Placa': 'la placa' };
+const RELLENO = /\b(cuanto|cuánto|sale|salen|cuesta|cuestan|precio|precios|valor|vale|el|la|los|las|del|de|un|una|para|que|cambio|cambiar|arreglo|arreglar|me|dice|decime|y|a|en|al|por|favor|modulo|pantalla|display|vidrio|bateria|pila|pin|carga|conector|flex|camara|parlante|auricular|altavoz|microfono|mic|tapa|carcasa|boton|botones|software|liberacion|desbloqueo|placa|celular|celu|telefono|equipo)\b/g;
+export function buscarPrecio(lista, q) {
+  const qn = _norm(q);
+  const tipo = (TIPOS.find(([re]) => re.test(qn)) || [])[1] || '';
+  const tokens = qn.replace(RELLENO, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!tokens.length) return { tipo, encontrados: [], tokens };
+  const encontrados = (lista || []).filter(p => {
+    if (!p || !(Number(p.precio) > 0)) return false;
+    if (tipo && p.tipo !== tipo) return false;
+    const eq = _norm(p.equipo).replace(/\s+/g, '');
+    return tokens.every(t => eq.includes(t));
+  }).sort((a, b) => String(a.equipo).length - String(b.equipo).length);
+  // Si alguno coincide justo (el "A32" y no el "A32 5G"), van solo esos
+  const pegado = tokens.join('');
+  const justos = encontrados.filter(p => _norm(p.equipo).replace(/\s+/g, '').endsWith(pegado));
+  return { tipo, encontrados: justos.length ? justos : encontrados, tokens };
+}
+export function textoPrecio(lista, q) {
+  const { tipo, encontrados, tokens } = buscarPrecio(lista, q);
+  if (!tokens.length) return 'Decime de qué equipo. Por ejemplo: el módulo del A32.';
+  if (!encontrados.length) return `No encontré ${tipo ? NOMBRE_TIPO[tipo] + ' del ' : ''}${tokens.join(' ').toUpperCase()} en la lista de precios.`;
+  const uno = p => `${tipo ? '' : (NOMBRE_TIPO[p.tipo] || p.tipo) + ' del '}${p.equipo}, ${plataHablada(p.precio)}`;
+  if (encontrados.length === 1) {
+    const p = encontrados[0];
+    return `${(tipo ? NOMBRE_TIPO[tipo] : NOMBRE_TIPO[p.tipo] || p.tipo).replace(/^./, c => c.toUpperCase())} del ${p.equipo} sale ${plataHablada(p.precio)}.`;
+  }
+  return `Encontré ${encontrados.length}: ` + encontrados.slice(0, 4).map(uno).join('; ') + (encontrados.length > 4 ? '; y más.' : '.');
+}
+
 export default async function handler(req, res) {
   const clave = String((req.query && req.query.k) || '').trim();
   try {
@@ -93,6 +176,27 @@ export default async function handler(req, res) {
       return res.status(401).send('La clave de Siri no es válida. Creá una nueva en la Billetera: Ajustes, Siri.');
     }
     const hoy = todayAR(), mes = hoy.slice(0, 7);
+    const que = String((req.query && req.query.que) || 'saldo');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    if (que === 'caja') {
+      // El día en hora argentina, en UTC (fechaIngreso y fechaEntrega se guardan así)
+      const d0 = new Date(Date.parse(hoy + 'T00:00:00-03:00')).toISOString(), d1 = new Date(Date.parse(hoy + 'T23:59:59.999-03:00')).toISOString();
+      const [movs, entraron, salieron] = await Promise.all([
+        db.collection('caja_movimientos').where('fecha', '==', hoy).get(),
+        db.collection('repairs').where('fechaIngreso', '>=', d0).where('fechaIngreso', '<=', d1).get().catch(() => ({ size: 0 })),
+        db.collection('repairs').where('fechaEntrega', '>=', d0).where('fechaEntrega', '<=', d1).get().catch(() => ({ size: 0 })),
+      ]);
+      return res.status(200).send(textoCaja(resumenCaja(movs.docs.map(d => d.data()), entraron.size, salieron.size)));
+    }
+    if (que === 'listos') {
+      const snap = await db.collection('repairs').where('estado', '==', 'listo').get();
+      return res.status(200).send(textoListos(snap.docs.map(d => d.data()), hoy));
+    }
+    if (que === 'precio') {
+      const snap = await db.collection('precios_reparaciones').get();
+      return res.status(200).send(textoPrecio(snap.docs.map(d => d.data()), String((req.query && req.query.q) || '').slice(0, 200)));
+    }
     const [saldo, ini, personal, delMes, fijos] = await Promise.all([
       db.collection('config').doc('cajaDuenoSaldo').get(),
       db.collection('config').doc('billetera').get(),
@@ -106,8 +210,6 @@ export default async function handler(req, res) {
     const x = ini.exists ? (ini.data() || {}) : {};
     const per = cuentasDe(personal.docs.map(d => d.data()), x.inicio || null, x.dias);
     const pendientes = fijosPendientes(fijos.exists ? fijos.data().items : [], delMes.docs.map(d => d.data()));
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
     return res.status(200).send(textoSaldo({ neg, per, pendientes }));
   } catch (err) {
     console.error('siri saldo:', err);

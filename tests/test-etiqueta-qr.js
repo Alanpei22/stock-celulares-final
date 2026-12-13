@@ -29,7 +29,7 @@ const app = leer('app.js');
 // _repAbrirQr: lo que se hace al encontrarla (con listo-qr.js cargado, "Equipo
 // listo" si está en el taller; acá no está cargado, así que abre la ficha)
 const fn = (app.match(/function _repAbrirQr\(id\) \{[\s\S]*?\n\}/) || [''])[0] + '\n'
-         + (app.match(/function abrirRepairPorOrden\(nOrden\) \{[\s\S]*?\n\}/) || [''])[0];
+         + (app.match(/function abrirRepairPorOrden\(nOrden, soloFicha\) \{[\s\S]*?\n\}/) || [''])[0];
 const ABIERTAS = [], SECC = [], TOASTS = [], SS = {};
 let CONSULTAS = 0, ENBASE = null;
 const ax = {
@@ -61,8 +61,8 @@ const girar = async (veces = 60) => { for (let i = 0; i < veces && ax._cola.leng
   ABIERTAS.length = 0; ax._cola.length = 0; ax.SIN_SESION = true;
   vm.runInContext('abrirRepairPorOrden(8412)', ax); await girar(10);
   ok(!ABIERTAS.length && ax._cola.length === 1, 'sin sesión iniciada espera, no abre nada');
-  ok(/sessionStorage\.setItem\('tpRepQr', JSON\.stringify\(\{ n: nOrdenQr, t: Date\.now\(\) \}\)\)/.test(app) && /Date\.now\(\) - p\.t < 10 \* 60 \* 1000/.test(app), 'el escaneo queda guardado 10 minutos: si te manda al login, al entrar abre la ficha igual');
-  ok(/parseInt\(params\.get\('r'\), 10\)/.test(app) && /if \(nOrdenQr\) abrirRepairPorOrden\(nOrdenQr\);/.test(app), 'el link ?r=N lo toma la app al abrir');
+  ok(/sessionStorage\.setItem\('tpRepQr', JSON\.stringify\(\{ n: nOrdenQr, t: Date\.now\(\), ficha: soloFicha \}\)\)/.test(app) && /Date\.now\(\) - p\.t < 10 \* 60 \* 1000/.test(app), 'el escaneo queda guardado 10 minutos: si te manda al login, al entrar abre la ficha igual');
+  ok(/parseInt\(params\.get\('r'\), 10\)/.test(app) && /if \(nOrdenQr\) abrirRepairPorOrden\(nOrdenQr, soloFicha\);/.test(app), 'el link ?r=N lo toma la app al abrir');
 
   console.log('\n3) En la etiqueta');
   ok(/\$\{qr \? `<div class="etqr-qr">\$\{qr\}<\/div>` : ''\}\s*\$\{patron \? `<div class="etqr-patron">/.test(pr), 'el QR arriba a la derecha y el patrón de desbloqueo abajo');

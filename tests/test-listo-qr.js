@@ -116,7 +116,10 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   console.log('\n7) Enganches');
   const tp = leer('tp-fases.js'), app = leer('app.js'), idx = leer('index.html');
   ok(/nuevaFase === 'listo' && !opts\.conFotos[\s\S]{0,160}lqAbrir\(id\)/.test(tp), 'el botón "Listo para retirar" de la ficha también pide las fotos');
-  ok((app.match(/_repAbrirQr\((r|rep)\.id\)/g) || []).length === 2, 'el QR de la etiqueta (cámara del celu, ?r=N) va a "Equipo listo"');
+  // (desde el 13/12 pasa por `abrir`: el QR va a "Equipo listo"; solo "Buscar
+  // orden" de Siri, ?orden=N, abre la ficha común)
+  ok(/const abrir = id => \(soloFicha && typeof openRepairDetail === 'function'\) \? openRepairDetail\(id\) : _repAbrirQr\(id\);/.test(app)
+     && (app.match(/abrir\((r|rep)\.id\)/g) || []).length === 2, 'el QR de la etiqueta (cámara del celu, ?r=N) va a "Equipo listo"');
   ok(/action === 'escanear-reparacion'[\s\S]{0,400}repEscanearListo\(\)/.test(app), 'el acceso directo "Equipo listo" abre la cámara');
   ok(/onclick="repEscanearListo\(\)"/.test(idx) && /<script defer src="listo-qr\.js"><\/script>/.test(idx), '📷 en el buscador de Reparaciones');
   ok(/lqFotosHtml\(r\)/.test(leer('repairs.js')), 'la ficha muestra las fotos');
