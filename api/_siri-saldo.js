@@ -53,17 +53,42 @@ export function cuentasDe(movs, inicio, dias) {
   return c;
 }
 
-// Los montos como se dicen: 1850000 → "1 millón 850 mil pesos"
+// Los montos como se dicen, TODO EN PALABRAS: 1850000 → "un millón
+// ochocientos cincuenta mil pesos". Antes iba con números ("1 millón 850 mil
+// pesos") y Alan (13/12) escuchó que Siri se los leía como dólares: con un
+// iPhone en otra región o idioma, la voz interpreta los números a su manera.
+// En palabras no hay nada que interpretar.
+const _U = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince',
+  'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco',
+  'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
+const _D = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const _C = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+// 0..999 en palabras. `corto`: "un" / "veintiún" (antes de mil, millones o pesos)
+function _hasta999(n, corto) {
+  if (n === 100) return 'cien';
+  const c = Math.floor(n / 100), r = n % 100, p = [];
+  if (c) p.push(_C[c]);
+  if (r) {
+    if (r < 30) p.push(r === 1 && corto ? 'un' : r === 21 && corto ? 'veintiún' : _U[r]);
+    else { const d = Math.floor(r / 10), u = r % 10; p.push(_D[d] + (u ? ' y ' + (u === 1 && corto ? 'un' : _U[u]) : '')); }
+  }
+  return p.join(' ');
+}
+export function numeroEnPalabras(n) {
+  const v = Math.round(Math.abs(Number(n) || 0));
+  if (!v) return 'cero';
+  const mill = Math.floor(v / 1e6), miles = Math.floor((v % 1e6) / 1000), resto = v % 1000, p = [];
+  if (mill) p.push(mill === 1 ? 'un millón' : `${_hasta999(mill, true)} millones`);
+  if (miles) p.push(miles === 1 ? 'mil' : `${_hasta999(miles, true)} mil`);
+  if (resto) p.push(_hasta999(resto, true));
+  return p.join(' ');
+}
 export function plataHablada(n) {
   const v = Math.round(Math.abs(Number(n) || 0));
   const neg = (Number(n) || 0) < 0 ? 'menos ' : '';
   if (!v) return 'cero pesos';
-  const mill = Math.floor(v / 1e6), miles = Math.floor((v % 1e6) / 1000), resto = v % 1000;
-  const p = [];
-  if (mill) p.push(mill === 1 ? '1 millón' : `${mill} millones`);
-  if (miles) p.push(`${miles} mil`);
-  if (resto) p.push(String(resto));
-  return neg + p.join(' ') + (mill && !miles && !resto ? ' de pesos' : ' pesos');
+  if (v === 1) return neg + 'un peso';
+  return neg + numeroEnPalabras(v) + (v % 1e6 === 0 ? ' de pesos' : ' pesos');
 }
 
 // Gastos fijos (Billetera → 📌): los que no tienen pago este mes

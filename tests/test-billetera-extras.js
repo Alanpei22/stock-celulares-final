@@ -49,7 +49,11 @@ const src = leer('billetera.js');
   console.log('\n4) 🗣️ "Oye Siri, ¿cuánta plata tengo?"');
   const ssrc = leer('api/_siri-saldo.js').replace("import admin from 'firebase-admin';", 'const admin = {};');
   const s = await import('data:text/javascript;base64,' + Buffer.from(ssrc).toString('base64'));
-  ok(s.plataHablada(1850000) === '1 millón 850 mil pesos' && s.plataHablada(2000000) === '2 millones de pesos' && s.plataHablada(37500) === '37 mil 500 pesos' && s.plataHablada(-5000) === 'menos 5 mil pesos', 'los montos como se dicen ("1 millón 850 mil pesos")');
+  ok(s.plataHablada(1850000) === 'un millón ochocientos cincuenta mil pesos' && s.plataHablada(2000000) === 'dos millones de pesos' && s.plataHablada(37500) === 'treinta y siete mil quinientos pesos' && s.plataHablada(-5000) === 'menos cinco mil pesos',
+     'los montos en palabras, en pesos (Alan 13/12: con números, Siri los leía como dólares)');
+  ok(s.plataHablada(21000) === 'veintiún mil pesos' && s.plataHablada(101000) === 'ciento un mil pesos' && s.plataHablada(1) === 'un peso' && s.plataHablada(100) === 'cien pesos' && s.plataHablada(1000) === 'mil pesos' && s.plataHablada(31500) === 'treinta y un mil quinientos pesos',
+     'bien dicho: "veintiún mil", "ciento un mil", "un peso", "cien", "mil"');
+  ok(!/\d/.test(s.plataHablada(2087654)), 'ni un número suelto en un monto');
   const h = s.huella('clave-de-prueba-larga-1234');
   ok(s.claveOk('clave-de-prueba-larga-1234', h) && !s.claveOk('otra-clave-de-prueba-9999', h) && !s.claveOk('corta', s.huella('corta')), 'solo con la clave buena (y larga)');
   const per = s.cuentasDe([{ tipo: 'ingreso', monto: 300000, cuenta: 'efectivo', ts: '2026-12-12T20:00:00Z' }, { tipo: 'egreso', monto: 45000, cuenta: 'mp', ts: '2026-12-12T21:00:00Z' },
@@ -57,7 +61,7 @@ const src = leer('billetera.js');
   ok(per.efectivo === 300000 && per.mp === -45000, 'lo personal con la misma regla que la Billetera (desde el arranque, sin los ajustes del cero)', per);
   ok(s.fijosPendientes([{ id: 'a', nombre: 'Alquiler', monto: 1 }, { id: 'b', nombre: 'Luz', monto: 2 }], [{ fijoId: 'a' }]).map(x => x.id).join() === 'b', 'los gastos fijos que faltan pagar este mes');
   const t = s.textoSaldo({ neg: { efectivo: 920000, banco: 610000, mp: 320000 }, per: { efectivo: 300000, banco: 0, mp: -63000 }, pendientes: [{ nombre: 'Alquiler', monto: 350000 }, { nombre: 'Luz', monto: 42000 }] });
-  ok(/^Tenés 2 millones 87 mil pesos en total\./.test(t) && /920 mil pesos en efectivo/.test(t) && /Personal, 237 mil pesos/.test(t) && /falta pagar alquiler y luz: 392 mil pesos/.test(t), 'lo que dice Siri: total, negocio por cuenta, personal y lo que falta pagar', t);
+  ok(/^Tenés dos millones ochenta y siete mil pesos en total\./.test(t) && /novecientos veinte mil pesos en efectivo/.test(t) && /Personal, doscientos treinta y siete mil pesos/.test(t) && /falta pagar alquiler y luz: trescientos noventa y dos mil pesos/.test(t), 'lo que dice Siri: total, negocio por cuenta, personal y lo que falta pagar', t);
   ok(/tarea\) \|\| ''\) === 'siri-saldo'\) \{\s*const mod = await import\('\.\/_siri-saldo\.js'\)/.test(leer('api/cron.js')) && JSON.parse(leer('vercel.json')).rewrites.some(r => r.source === '/api/siri' && r.destination === '/api/cron?tarea=siri-saldo'),
      '/api/siri va por api/cron.js (no suma función en Vercel), con su propia clave');
   ok(/doc\('billetera-siri'\)\.set\(\{ billetera: 'config', tipo: 'siri', hash: await bilHuella\(clave\)/.test(src) && /col\.doc\('billetera-siri'\)\.get\(\)/.test(leer('api/_siri-saldo.js')),
@@ -68,7 +72,7 @@ const src = leer('billetera.js');
     { tipo: 'ingreso', monto: 40000, metodoPago: 'Tarjeta débito' }, { tipo: 'egreso', monto: 5000, categoria: 'Compra repuesto' }, { tipo: 'egreso', monto: 30000, categoria: 'Retiro dueño' }], 2, 1);
   ok(rc.ventas === 190000 && rc.n === 3 && rc.efectivo === 130000 && rc.digital === 60000 && rc.gastos === 5000 && rc.retiros === 30000, 'la caja del día: ventas, efectivo y digital, gastos y retiros aparte', rc);
   const tc = s.textoCaja(rc);
-  ok(/^Hoy se vendieron 190 mil pesos en 3 ventas: 130 mil pesos en efectivo y 60 mil pesos por transferencia/.test(tc) && /Retiraste 30 mil pesos/.test(tc) && /Entraron 2 reparaciones y se entregó 1\./.test(tc), 'lo que dice Siri del día', tc);
+  ok(/^Hoy se vendieron ciento noventa mil pesos en 3 ventas: ciento treinta mil pesos en efectivo y sesenta mil pesos por transferencia/.test(tc) && /Retiraste treinta mil pesos/.test(tc) && /Entraron 2 reparaciones y se entregó 1\./.test(tc), 'lo que dice Siri del día', tc);
   ok(s.textoCaja(s.resumenCaja([], 0, 0)) === 'Hoy todavía no hay movimientos en la caja.', 'sin movimientos, lo dice');
   const tl = s.textoListos([{ estado: 'listo', marca: 'Samsung', modelo: 'A32', nombre: 'Juan Pérez', fechaListo: '2026-12-10T10:00:00Z' },
     { estado: 'listo', marca: 'iPhone', modelo: '11', nombre: 'Ana', estadoHistorial: [{ estado: 'listo', fecha: '2026-12-13T12:00:00Z' }] }, { estado: 'reparando', marca: 'X' }], '2026-12-13');
@@ -76,9 +80,9 @@ const src = leer('billetera.js');
   ok(s.textoListos([], 'x') === 'No hay equipos listos para entregar.', 'si no hay, lo dice');
   const L = [{ tipo: 'Pantalla / Módulo', equipo: 'Samsung A32', precio: 85000 }, { tipo: 'Pantalla / Módulo', equipo: 'Samsung A32 5G', precio: 95000 },
     { tipo: 'Batería', equipo: 'Samsung A32', precio: 30000 }, { tipo: 'Batería', equipo: 'iPhone 11', precio: 45000 }, { tipo: 'Batería', equipo: 'iPhone 11 Pro', precio: 55000 }];
-  ok(s.textoPrecio(L, 'cuánto sale el módulo del A32') === 'El módulo del Samsung A32 sale 85 mil pesos.', '"el módulo del A32": el A32 justo (no el A32 5G)');
-  ok(s.textoPrecio(L, 'módulo del a 32 5g') === 'El módulo del Samsung A32 5G sale 95 mil pesos.' && s.textoPrecio(L, 'batería del iPhone 11') === 'La batería del iPhone 11 sale 45 mil pesos.', 'con "5G" o "iPhone 11" encuentra el que es');
-  ok(/^Encontré 2: el módulo del Samsung A32, 85 mil pesos; la batería del Samsung A32, 30 mil pesos\.$/.test(s.textoPrecio(L, 'cuánto sale el A32')), 'sin decir qué arreglo, dice todos los de ese equipo');
+  ok(s.textoPrecio(L, 'cuánto sale el módulo del A32') === 'El módulo del Samsung A32 sale ochenta y cinco mil pesos.', '"el módulo del A32": el A32 justo (no el A32 5G)');
+  ok(s.textoPrecio(L, 'módulo del a 32 5g') === 'El módulo del Samsung A32 5G sale noventa y cinco mil pesos.' && s.textoPrecio(L, 'batería del iPhone 11') === 'La batería del iPhone 11 sale cuarenta y cinco mil pesos.', 'con "5G" o "iPhone 11" encuentra el que es');
+  ok(/^Encontré 2: el módulo del Samsung A32, ochenta y cinco mil pesos; la batería del Samsung A32, treinta mil pesos\.$/.test(s.textoPrecio(L, 'cuánto sale el A32')), 'sin decir qué arreglo, dice todos los de ese equipo');
   ok(/^No encontré el módulo del MOTO G20/.test(s.textoPrecio(L, 'módulo del Moto G20')) && /^Decime de qué equipo/.test(s.textoPrecio(L, 'cuánto sale')), 'si no está o no se entendió el equipo, lo dice');
   const sv = leer('api/_siri-saldo.js');
   ok(/que === 'caja'/.test(sv) && /que === 'listos'/.test(sv) && /que === 'precio'/.test(sv) && sv.indexOf("que === 'caja'") > sv.indexOf('claveOk(clave'), 'las tres respuestas nuevas piden la misma clave (van después de revisarla)');
