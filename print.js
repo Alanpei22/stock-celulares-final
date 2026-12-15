@@ -1932,31 +1932,37 @@ body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;font-size:8.4px;line-
 // el comprobante lo justo para que entre, sin sacar contenido ni cortar nada.
 // `altoMm` = alto útil de la hoja (tamaño menos los márgenes de @page).
 function _autofitJs(altoMm) {
+  // Alan (15/12): "cuando pongo que me imprima la original, a veces solo
+  // imprime la mitad" (la boleta salía cortada abajo). Antes se achicaba de a
+  // poco y se MEDÍA CON EL ZOOM PUESTO (offsetHeight × zoom). Cómo mide Chrome
+  // un elemento con zoom cambió entre versiones: en algunas la cuenta daba que
+  // entraba cuando no entraba. Pasaba sobre todo en el ORIGINAL, que es el que
+  // lleva el QR: al achicar la hoja se agranda el QR, y esa comprobación era la
+  // que fallaba. Ahora todo se mide SIN zoom (a tamaño real, donde todas las
+  // versiones dan lo mismo), se calcula el zoom de una vez y se pone al final.
   return `<script>(function(){
-  var MM = 96/25.4, MAX = ${altoMm}*MM;
+  var MM = 96/25.4, MAX = ${altoMm}*MM, MIN = 0.6;
   var tk = document.querySelectorAll('.tk, .pg');
   for (var i = 0; i < tk.length; i++) {
-    var el = tk[i], s = 1;
-    // OJO: acá va zoom y NO transform:scale(). scale() achica lo que se VE pero
-    // el hueco que ocupa sigue siendo el original, así que el navegador igual
-    // corta la hoja en dos. zoom sí achica el espacio ocupado.
-    // offsetHeight (alto de maquetado) es lo que manda para el corte de página.
-    for (var n = 0; n < 25 && el.offsetHeight * s > MAX && s > 0.6; n++) {
-      s -= 0.02;
-      el.style.zoom = s;
-    }
-    // El QR se achicaría junto con todo y dejaría de leerse. Se lo agranda para
-    // compensar; si con eso ya no entra en la hoja, se deja como estaba.
+    var el = tk[i];
+    el.style.zoom = '';
+    var alto = el.offsetHeight;                       // tamaño real, sin zoom
+    var s = alto > MAX ? Math.max(MIN, Math.floor(MAX / alto * 1000) / 1000) : 1;
+    // El QR se achicaría junto con todo y dejaría de leerse: se lo agranda para
+    // compensar, y solo se deja si con eso la hoja sigue entrando.
     if (s < 1) {
       var qr = el.querySelector('.fir-qr svg');
       if (qr) {
         var previo = qr.style.width;
         qr.style.width = qr.style.height = (19/s) + 'mm';
-        if (el.offsetHeight * s > MAX) {
-          qr.style.width = qr.style.height = previo || '19mm';
-        }
+        var s2 = Math.max(MIN, Math.floor(MAX / el.offsetHeight * 1000) / 1000);
+        if (el.offsetHeight * s2 > MAX + 0.5 || s2 < s - 0.03) {
+          qr.style.width = qr.style.height = previo || '19mm';   // no entra (o achica de más): como estaba
+        } else s = s2;
       }
     }
+    el.setAttribute('data-alto-mm', (el.offsetHeight * s / MM).toFixed(1));   // (medido antes del zoom)
+    if (s < 1) el.style.zoom = s;
   }
 })();<\/script>`;
 }
