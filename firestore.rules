@@ -87,7 +87,8 @@ service cloud.firestore {
         'accessLogs',
         'fichadas',                 // horas del personal: ver su bloque
         'stock_movimientos',        // registro de stock: ver su bloque
-        'vales'                     // vales de protector: ver su bloque
+        'vales',                    // vales de protector: ver su bloque
+        'canjes'                    // plan canje (canje.html): ver su bloque
       ];
     }
 
@@ -118,6 +119,29 @@ service cloud.firestore {
                         && request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(['estado', 'canjeadoEn', 'canjeadoPor']))
                    || (puede('vales') && request.resource.data.estado in ['activo', 'anulado'])
+                   );
+      allow delete: if false;
+    }
+
+    // ── canjes: plan canje (canje.html / canje-pagina.js) ──
+    // Cotizaciones y canjes cerrados. Los usa cualquier cuenta del local
+    // (se cotiza y se cierra en el mostrador). No se borran nunca: son el
+    // registro de qué usado entró y por qué equipo.
+    //  · una cotización se puede volver a guardar o cerrar;
+    //  · un canje cerrado solo pasa a anulado, y anular es del dueño (en la
+    //    app, solo en modo dueño; acá, su cuenta);
+    //  · un canje anulado no se modifica más.
+    // Los datos del cliente (nombre, DNI) viven acá: por eso también sale de
+    // la regla general, que lee cualquier colección no sensible.
+    match /canjes/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+                    && request.resource.data.estado in ['cotizado', 'cerrado'];
+      allow update: if isAllowed() && (
+                      (resource.data.estado == 'cotizado'
+                        && request.resource.data.estado in ['cotizado', 'cerrado'])
+                   || (resource.data.estado == 'cerrado' && esDueno()
+                        && request.resource.data.estado == 'anulado')
                    );
       allow delete: if false;
     }

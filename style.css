@@ -3420,6 +3420,19 @@ body.dark .swz-done-stat { border-color:rgba(255,255,255,.08); }
   .bottom-nav.nav--6 .nav-lbl[data-corto]::after { content: attr(data-corto); font-size: .55rem; }
 }
 
+/* ── NAV CON 7 TABS (Plan canje, 16/12) ──
+   Con Canje son 7: en un celu de 320px cada botón tiene ~45px. La letra un
+   punto más chica para que "REPUESTOS" entre entero (se mide en
+   tests/test-plan-canje.js y con capturas a 320/390px). */
+/* (con `nav.` adelante: más abajo hay otro .nav--6 .nav-lbl que la pisaba) */
+@media (max-width: 400px) {
+  nav.bottom-nav.nav--7 .nav-btn { padding-left: 0; padding-right: 0; }
+  nav.bottom-nav.nav--7 .nav-lbl { font-size: .47rem; letter-spacing: -0.01em; }
+  nav.bottom-nav.nav--7 .nav-lbl[data-corto] { font-size: 0; }
+  nav.bottom-nav.nav--7 .nav-lbl[data-corto]::after { font-size: .5rem; }
+  nav.bottom-nav.nav--7 .nav-ico { font-size: 1.05rem; }
+}
+
 /* ── INVENTARIO DE PRODUCTOS ── */
 .inv-scan-wrap {
  display: flex; align-items: center; gap: 8px;

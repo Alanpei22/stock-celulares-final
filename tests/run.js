@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-plan-canje.js': '🔄 Plan canje: cotizar el usado, mensaje, cerrar en una transacción (stock + caja, sin vender dos veces), anular, dólar al día y la ganancia solo en modo dueño',
   'test-a5-entra.js': '🖨️ La boleta A5 entra entera en la hoja con cualquier versión de Chrome (el original salía cortado)',
   'test-billetera-extras.js': '👛 Billetera: gastos fijos, me deben / debo, bloqueo con Face ID y "Oye Siri, ¿cuánta plata tengo?"',
   'test-transferencias-billetera.js': '🏦📱 A las 20:00 las transferencias y MercadoPago del día entran solos a la Billetera (sin duplicar)',

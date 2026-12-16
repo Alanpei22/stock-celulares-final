@@ -20,6 +20,8 @@ const css      = fs.readFileSync(DIR + 'style.css', 'utf8');
 const cajaJs   = fs.readFileSync(DIR + 'caja.js', 'utf8');
 const cajaEx   = fs.readFileSync(DIR + 'caja_extra.js', 'utf8');
 const appJs    = fs.readFileSync(DIR + 'app.js', 'utf8');
+// El modo dueño (PIN) está en owner-mode.js desde Plan canje (16/12)
+const ownerJs  = fs.readFileSync(DIR + 'owner-mode.js', 'utf8');
 const cajaHtml = fs.readFileSync(DIR + 'caja.html', 'utf8');
 const idxHtml  = fs.readFileSync(DIR + 'index.html', 'utf8');
 
@@ -88,7 +90,7 @@ ok(run('tpFrenarEmpleado("El modo dueño")') === true, 'frena');
 ok(TOASTS.some(t => /solo del dueño/.test(t[1])), 'y avisa por qué', TOASTS);
 USER = { uid: DUENO };
 ok(run('tpFrenarEmpleado("El modo dueño")') === false, 'al dueño no lo frena');
-[['app.js', appJs, ['openOwnerPinModal', 'toggleOwnerLock', 'requireOwnerPin']],
+[['owner-mode.js', ownerJs, ['openOwnerPinModal', 'toggleOwnerLock', 'requireOwnerPin']],
  ['caja_extra.js', cajaEx, ['openCajaOwnerPin', 'requireCajaOwnerPin']]].forEach(([f, src, fns]) => {
   fns.forEach(fn => {
     const i = src.indexOf('function ' + fn + '(');

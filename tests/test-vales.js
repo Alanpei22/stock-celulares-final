@@ -177,7 +177,7 @@ const mañana = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retur
 
   console.log('\n6) En la app de Vercel');
   const idx = leer('index.html'), rules = leer('firestore.rules');
-  ok(/<nav class="bottom-nav nav--6">/.test(idx) && /id="nav-caja"[\s\S]{0,900}id="nav-vales"[^>]*vales\.html/.test(idx), 'botón 🎟️ Vales en la barra de abajo, al lado de Caja (barra de 6)');
+  ok(/<nav class="bottom-nav nav--6[^"]*">/.test(idx) && /id="nav-caja"[\s\S]{0,900}id="nav-vales"[^>]*vales\.html/.test(idx), 'botón 🎟️ Vales en la barra de abajo, al lado de Caja (barra de 6)');
   ok(/onclick="window\.location\.href='vales\.html'"><span class="sb-ico">/.test(idx), 'y en el menú de la izquierda (compu)');
   // Con 6 botones, en un celu de 360px "REPARACIONES" se pegaba con "REPUESTOS"
   const css = leer('style.css');
