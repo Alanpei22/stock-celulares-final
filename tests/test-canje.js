@@ -58,7 +58,7 @@ ok(/id="ve-canje"/.test(html) && /<script src="canje\.js"><\/script>/.test(html)
 ok(/const cobrado = canje \? canjeSaldo\(total, canje\.valor\) : total;/.test(cj) && /monto: cobrado, metodoPago/.test(cj), 'a la caja entra solo la diferencia (la plata que entra de verdad)');
 ok(/data\.montoCanje  = canje\.valor;/.test(cj) && /data\.montoEquipo = d\.precio;/.test(cj), 'el movimiento guarda el precio entero y cuánto fue en canje');
 ok(/_ventaEqGanancia\(\s*d\.precio,/.test(cj), 'la ganancia sigue siendo la del equipo vendido a su precio entero');
-ok(/d\.permuta = \[canjeNombre\(canje\)/.test(cj) && /d\.permutaValor = canje\.valor;/.test(cj) && /d\.saldoAbonado = canjeSaldo/.test(cj), 'el comprobante dice el equipo recibido, el valor tomado y lo que abonó');
+ok(/d\.permuta = typeof canjePermuta === 'function' \? canjePermuta\(canje\)/.test(cj) && /d\.permutaValor = canje\.valor;/.test(cj) && /d\.saldoAbonado = canjeSaldo/.test(cj), 'el comprobante dice el equipo recibido, el valor tomado y lo que abonó');
 ok(/await canjeGuardarEquipo\(canje,/.test(cj) && cj.indexOf('await canjeGuardarEquipo') > cj.indexOf("collection('caja_movimientos').add(\n        { ...data"), 'el usado se carga después de registrar la venta (si falla, la venta no se pierde)');
 ok(/canjeValidar\(canje, total, \{ nombre: d\.clienteNombre, dni: d\.clienteDni \}\)/.test(cj) && /No marcaste que consultaste el IMEI/.test(cj), 'antes de vender: datos completos y pregunta si se chequeó el IMEI');
 ok(/canje:      \{ ico: '🔄', txt: 'Entró por plan canje' \}/.test(leer('movstock.js')), 'el registro de stock dice "Entró por plan canje"');
@@ -91,7 +91,7 @@ const cj7 = leer('canje.js');
 ok(/collection\('canje_fotos'\)\.doc\(id\)\.set\(doc\)/.test(cj7) && !/stock-photos/.test(cj7.replace(/\/\/.*$/gm, '')), 'van a canje_fotos (solo cuentas del negocio), NO a las fotos públicas de los equipos');
 ok(/canjeAchicarFoto\(file, 1000, 0\.7\)/.test(cj7), 'achicadas, para que las tres entren en un documento');
 ok(cj7.indexOf("await _canjeGuardarFotos(c, cliente, id, 'stock', ahora)") < cj7.indexOf("await db.collection('stock').doc(id).set(doc)"), 'se guardan antes que el equipo (que queda marcado con cuántas tiene)');
-ok(/fotos: Object\.assign\(\{\}, _cjFotos\)/.test(cj7) && /_cjFotos = \{\};/.test(cj7), 'viajan con el resto del canje y se borran al empezar otra venta');
+ok(/const fotos = Object\.assign\(\{\}, _cjFotos\)/.test(cj7) && /_cjFotos = \{\};/.test(cj7), 'viajan con el resto del canje y se borran al empezar otra venta');
 ok(/canjeVerFotos\('\$\{p\.id\}'\)/.test(leer('canje.js')) && /🔄 Entró por plan canje/.test(leer('canje.js')) && /canjeFichaHtml\(p\)/.test(leer('app.js')), 'en la ficha del equipo: de quién vino (DNI, teléfono) y botón para ver las fotos');
 
 console.log('\n8) Espera y "lo dieron de baja"');

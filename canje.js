@@ -108,9 +108,20 @@ function canjeSaldo(total, valor) {
   return Math.max(0, (Number(total) || 0) - (Number(valor) || 0));
 }
 
-// null si está bien; si no, qué falta
+// null si está bien; si no, qué falta. Con dos usados, cada uno por su
+// lado (y dice cuál) y la suma contra lo que se lleva.
 function canjeValidar(c, total, cliente) {
   if (!c) return null;
+  if (Array.isArray(c.usados) && c.usados.length > 1) {
+    for (let i = 0; i < c.usados.length; i++) {
+      const e = canjeValidar(c.usados[i], Infinity, cliente);
+      if (e) return e.replace('Plan canje:', `Plan canje (usado ${i + 1}):`);
+    }
+    const imeis = c.usados.map(u => u.imei).filter(Boolean);
+    if (new Set(imeis).size < imeis.length) return 'Plan canje: los dos usados tienen el mismo IMEI';
+    if (c.valor > (Number(total) || 0)) return 'Plan canje: lo que se toma por los usados no puede ser más que lo que se lleva';
+    return null;
+  }
   if (!c.marca && !c.modelo) return 'Plan canje: poné la marca o el modelo del equipo que deja';
   if (!(c.valor > 0)) return 'Plan canje: poné cuánto se le toma el equipo';
   if (c.valor > (Number(total) || 0)) return 'Plan canje: lo que se le toma no puede ser más que lo que se lleva';
@@ -123,6 +134,7 @@ function canjeValidar(c, total, cliente) {
 }
 
 function canjeNombre(c) {
+  if (c && Array.isArray(c.usados) && c.usados.length > 1) return c.usados.map(canjeNombre).join(' + ');
   return [c.marca, c.modelo, c.almacenamiento].filter(Boolean).join(' ') || 'Equipo';
 }
 
@@ -322,24 +334,132 @@ function canjeBadgeHtml(p) {
 // ── Formulario (dentro de la venta de equipo de la caja) ─────────────
 const _cjV = id => String(document.getElementById(id)?.value ?? '').trim();
 
+// ── Dos usados (Alan, 16/12: "el canje por dos equipos, en la caja") ──
+// El formulario muestra UN usado por vez; lo de cada uno se guarda acá
+// (los valores de los campos) y arriba se elige cuál se ve. Así no hay dos
+// formularios largos uno abajo del otro en el celu.
+const CANJE_MAX = 2;
+let _cjSlots = [];   // lo cargado en cada usado
+let _cjAct = 0;      // el que se está viendo
+const _CJ_CAMPOS = ['cj-imei', 'cj-marca', 'cj-modelo', 'cj-cap', 'cj-bat', 'cj-estetico', 'cj-color', 'cj-valor', 'cj-destino', 'cj-falla'];
+const _CJ_CHKS = ['cj-chk-imei', 'cj-chk-cuentas'];
+
+// Lo que está en pantalla → al usado activo
+function _cjGuardarSlot() {
+  if (!_canjeOn || typeof document === 'undefined') return;
+  const s = Object.assign({}, _cjSlots[_cjAct] || {});
+  _CJ_CAMPOS.forEach(id => { const el = document.getElementById(id); if (el) s[id] = String(el.value ?? ''); });
+  _CJ_CHKS.forEach(id => { const el = document.getElementById(id); if (el) s[id] = !!el.checked; });
+  _cjSlots[_cjAct] = s;
+}
+// Un usado → a la pantalla
+function _cjCargarSlot(i) {
+  const s = _cjSlots[i] || {};
+  const def = { 'cj-estetico': 'A', 'cj-destino': 'stock' };
+  _CJ_CAMPOS.forEach(id => { const el = document.getElementById(id); if (el) el.value = s[id] !== undefined ? s[id] : (def[id] || ''); });
+  _CJ_CHKS.forEach(id => { const el = document.getElementById(id); if (el) el.checked = !!s[id]; });
+  _canjeDestino();
+}
+// Los valores de un usado → el objeto de siempre
+function _cjDeSlot(s) {
+  const v = id => String((s && s[id]) ?? '').trim();
+  return {
+    marca: v('cj-marca'), modelo: v('cj-modelo'), almacenamiento: v('cj-cap'),
+    color: v('cj-color'), imei: v('cj-imei').replace(/\D/g, ''),
+    bateria: Math.min(100, parseInt(v('cj-bat'), 10) || 0) || null,
+    estetico: v('cj-estetico'),
+    valor: parseInt(v('cj-valor').replace(/\D/g, ''), 10) || 0,
+    destino: v('cj-destino') || 'stock', falla: v('cj-falla'),
+    imeiOk: !!(s && s['cj-chk-imei']),
+    cuentasOk: !!(s && s['cj-chk-cuentas']),
+  };
+}
+
+// Con UN usado devuelve lo de siempre (nada cambia para la caja ni el
+// Stock). Con dos: el valor es la suma, imeiOk/cuentasOk son "todos", los
+// datos de arriba son los del primero y `usados` trae cada uno.
 function canjeLeer() {
   if (!_canjeOn) return null;
-  return {
-    marca: _cjV('cj-marca'), modelo: _cjV('cj-modelo'), almacenamiento: _cjV('cj-cap'),
-    color: _cjV('cj-color'), imei: _cjV('cj-imei').replace(/\D/g, ''),
-    bateria: Math.min(100, parseInt(_cjV('cj-bat'), 10) || 0) || null,
-    estetico: _cjV('cj-estetico'),
-    valor: parseInt(_cjV('cj-valor').replace(/\D/g, ''), 10) || 0,
-    destino: _cjV('cj-destino') || 'stock', falla: _cjV('cj-falla'),
-    imeiOk: !!document.getElementById('cj-chk-imei')?.checked,
-    cuentasOk: !!document.getElementById('cj-chk-cuentas')?.checked,
-    fotos: Object.assign({}, _cjFotos),
-  };
+  _cjGuardarSlot();
+  const fotos = Object.assign({}, _cjFotos);
+  const us = (_cjSlots.length ? _cjSlots : [{}]).map(s => Object.assign(_cjDeSlot(s), { fotos }));
+  if (us.length === 1) return us[0];
+  return Object.assign({}, us[0], {
+    valor: us.reduce((a, u) => a + u.valor, 0),
+    imeiOk: us.every(u => u.imeiOk), cuentasOk: us.every(u => u.cuentasOk),
+    usados: us, fotos,
+  });
+}
+
+// Los usados de un canje (1 o 2), venga como venga
+function canjeUsados(c) { return !c ? [] : (Array.isArray(c.usados) && c.usados.length ? c.usados : [c]); }
+
+// Para el comprobante: modelo e IMEI de cada uno, SIN el valor (Alan, 18/11:
+// en el comprobante no va en cuánto se tomó; lo confirmó el 16/12)
+function canjePermuta(c) {
+  return canjeUsados(c).map(u => [canjeNombre(u), u.imei ? 'IMEI ' + u.imei : ''].filter(Boolean).join(' · ')).join(' + ');
+}
+function canjePermutaItems(c) {
+  return canjeUsados(c).map(u => ({ equipo: canjeNombre(u), imei: u.imei || '' }));
+}
+function canjeImeis(c) { return canjeUsados(c).map(u => u.imei).filter(Boolean).join(' / '); }
+
+// "el usado entró al stock" / "los 2 usados…" para el aviso de la venta
+function canjeDondeTexto(r) {
+  if (!r) return '';
+  const n = r.todos ? r.todos.length : 1;
+  let t = r.donde === 'arreglo' ? (n > 1 ? ' · 🔧 los usados quedaron en "Para arreglar"' : ' · 🔧 el usado quedó en "Para arreglar"')
+    : r.donde === 'mixto' ? ' · 📱🔧 los usados: al stock y a "Para arreglar"'
+    : (n > 1 ? ` · 📱 los ${n} usados entraron al stock` : ' · 📱 el usado entró al stock');
+  if (r.fotos) t += ` (con ${r.fotos} foto${r.fotos === 1 ? '' : 's'})`;
+  return t;
+}
+
+// ── Elegir cuál usado se ve / sumar el segundo / quitarlo ──
+function _cjPintarUsados() {
+  const el = typeof document !== 'undefined' && document.getElementById('cj-usados');
+  if (!el) return;
+  const n = Math.max(1, _cjSlots.length);
+  const nom = i => { const u = _cjDeSlot(_cjSlots[i]); return canjeNombre(u) === 'Equipo' ? 'sin cargar' : canjeNombre(u); };
+  const x = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  el.innerHTML = n === 1
+    ? `<button type="button" class="cj-us cj-us--mas" onclick="canjeOtroUsado()">＋ Deja otro usado más</button>`
+    : _cjSlots.map((s, i) => `<button type="button" class="cj-us${i === _cjAct ? ' cj-us--on' : ''}" onclick="canjeVerUsado(${i})">Usado ${i + 1}: ${x(nom(i))}</button>`).join('')
+      + `<button type="button" class="cj-us cj-us--quitar" onclick="canjeQuitarUsado(${_cjAct})">✕ Quitar usado ${_cjAct + 1}</button>`;
+  const sub = document.getElementById('cj-sub');
+  if (sub) sub.textContent = n > 1 ? `Los ${n} equipos que deja en parte de pago` : 'El equipo que deja en parte de pago';
+}
+function canjeOtroUsado() {
+  if (!_canjeOn || _cjSlots.length >= CANJE_MAX) return;
+  _cjGuardarSlot();
+  _cjSlots.push({});
+  _cjAct = _cjSlots.length - 1;
+  _cjCargarSlot(_cjAct);
+  canjeRecalcular();
+  setTimeout(() => document.getElementById('cj-imei')?.focus(), 50);
+}
+function canjeVerUsado(i) {
+  if (!_cjSlots[i]) return;
+  _cjGuardarSlot();
+  _cjAct = i;
+  _cjCargarSlot(i);
+  canjeRecalcular();
+}
+function canjeQuitarUsado(i) {
+  if (_cjSlots.length <= 1 || !_cjSlots[i]) return;
+  _cjGuardarSlot();
+  const u = _cjDeSlot(_cjSlots[i]);
+  if ((u.modelo || u.imei || u.valor) && !confirm(`¿Quitar el usado ${i + 1} (${canjeNombre(u)}) del canje?`)) return;
+  _cjSlots.splice(i, 1);
+  _cjAct = 0;
+  _cjCargarSlot(0);
+  canjeRecalcular();
 }
 
 function canjeReset() {
   _canjeOn = false;
   _cjFotos = {};
+  _cjSlots = []; _cjAct = 0;
   const box = document.getElementById(_cjCtx.caja);
   if (box) box.innerHTML = _canjeBotonHtml();
 }
@@ -360,11 +480,13 @@ function canjeActivar() {
   box.innerHTML = `
     <div class="cj-box">
       <div class="cj-hd">
-        <div><b>🔄 Plan canje</b><small>El equipo que deja en parte de pago</small></div>
+        <div><b>🔄 Plan canje</b><small id="cj-sub">El equipo que deja en parte de pago</small></div>
         ${_canjeDueno() ? `<button type="button" class="cj-cfg" onclick="canjeConfigurar()" title="Cuánto se le descuenta al precio de venta">⚙️ ${CANJE_CFG.margen}%</button>` : ''}
         <button type="button" class="cj-x" onclick="canjeReset();_canjeTotales()" title="Sacar el canje">✕</button>
       </div>
       <div class="cj-cli hidden" id="cj-cli"></div>
+      <!-- 1 o 2 usados: cuál se está cargando y "＋ Deja otro usado más" -->
+      <div class="cj-usados" id="cj-usados"></div>
       <div class="cj-fg"><label>IMEI <small>(marcá *#06# o escanealo)</small></label>
         <div class="cj-fila"><input id="cj-imei" class="cj-in" type="text" inputmode="numeric" maxlength="15" placeholder="15 números" autocomplete="off" oninput="canjeRecalcular()">
         <button type="button" class="cj-cam" onclick="canjeEscanearImei()" title="Escanear el IMEI">📷</button></div></div>
@@ -400,6 +522,7 @@ function canjeActivar() {
     const el = document.getElementById(id);
     if (el && !el._cjOye) { el.addEventListener('input', _canjeTotales); el._cjOye = true; }
   });
+  _cjSlots = [{}]; _cjAct = 0;
   canjeRecalcular();
   setTimeout(() => document.getElementById('cj-imei')?.focus(), 50);
 }
@@ -506,9 +629,13 @@ function _canjeDestino() {
 
 let _canjeUltSug = null;
 function canjeRecalcular() {
-  const c = canjeLeer();
+  if (!_canjeOn) return;
+  _cjGuardarSlot();
+  _cjPintarUsados();
+  // El sugerido es del usado que se está viendo
+  const c = _cjDeSlot(_cjSlots[_cjAct]);
   const el = document.getElementById('cj-sug');
-  if (!c || !el) return;
+  if (!el) return;
   const dolar = (typeof getCurrentDolar === 'function' ? getCurrentDolar() : 0) || 0;
   const s = canjeSugerido(c, _cjCtx.stock(), CANJE_CFG, dolar);
   _canjeUltSug = s;
@@ -547,9 +674,13 @@ function _canjeTotales() {
     cliEl.textContent = faltan.length ? `⚠️ Para el canje cargá ${faltan.join(' y ')} del cliente (arriba, en los datos del comprador)` : '';
   }
   const pasa = c.valor > total;
+  const us = canjeUsados(c);
+  const deja = us.length > 1
+    ? us.map((u, i) => `<div><span>Deja ${canjeNombre(u) === 'Equipo' ? 'el usado ' + (i + 1) : canjeNombre(u).replace(/[<>&]/g, '')}</span><b>− ${f(u.valor)}</b></div>`).join('')
+    : `<div><span>Deja su equipo</span><b>− ${f(c.valor)}</b></div>`;
   el.innerHTML = `
     <div><span>Se lleva</span><b>${f(total)}</b></div>
-    <div><span>Deja su equipo</span><b>− ${f(c.valor)}</b></div>
+    ${deja}
     <div class="cj-paga${pasa ? ' cj-mal' : ''}"><span>${pasa ? '⚠️ Lo que se toma es más que lo que se lleva' : 'Paga de diferencia'}</span><b>${pasa ? '' : f(canjeSaldo(total, c.valor))}</b></div>`;
 }
 
@@ -589,8 +720,25 @@ async function canjeConfigurar() {
   } catch (e) { console.error('canje cfg:', e); toast('No se pudo guardar', 'error'); }
 }
 
-// Después de la venta: el usado entra al stock o a "para arreglar"
+// Después de la venta: el usado entra al stock o a "para arreglar". Con dos,
+// cada uno por su lado (con las mismas fotos de DNI), y en las notas dice
+// con cuál vino.
 async function canjeGuardarEquipo(c, cliente, ventaNombre) {
+  const us = canjeUsados(c);
+  if (us.length > 1) {
+    const todos = [];
+    for (let i = 0; i < us.length; i++) {
+      const otros = us.filter((o, k) => k !== i).map(canjeNombre).join(', ');
+      const u = Object.assign({}, us[i], { fotos: c.fotos || us[i].fotos, notas: [us[i].notas, 'Entregado junto con ' + otros].filter(Boolean).join(' · ') });
+      todos.push(await _canjeGuardarUno(u, cliente, ventaNombre));
+    }
+    const donde = todos.every(r => r.donde === 'stock') ? 'stock' : todos.every(r => r.donde === 'arreglo') ? 'arreglo' : 'mixto';
+    return { donde, id: todos[0].id, fotos: todos[0].fotos, todos };
+  }
+  return _canjeGuardarUno(c, cliente, ventaNombre);
+}
+
+async function _canjeGuardarUno(c, cliente, ventaNombre) {
   const ahora = new Date().toISOString();
   if (c.destino === 'arreglo') {
     const id = 'arr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -653,6 +801,11 @@ function _canjeEstilos() {
   .cj-paga { font-size: 18px; font-weight: 800; color: #10b981; }
   .cj-mal { color: #ef4444; font-size: 14px; }
   .cj-box .hidden { display: none !important; }
+  .cj-usados { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .cj-us { border: 1.5px solid rgba(128,128,128,.35); background: transparent; color: inherit; border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+  .cj-us--on { background: var(--accent, #C8965A); border-color: transparent; color: #fff; }
+  .cj-us--mas { border-style: dashed; border-color: var(--accent, #C8965A); color: var(--accent, #C8965A); }
+  .cj-us--quitar { color: #dc2626; border-color: rgba(220,38,38,.4); }
   .cj-fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .cj-foto { position: relative; height: 78px; border-radius: 10px; border: 1.5px dashed var(--border, rgba(128,128,128,.5));
     background: transparent; color: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 0; }

@@ -2374,10 +2374,18 @@ async function confirmVentaEquipo() {
   if (canje) {
     const err = canjeValidar(canje, total, { nombre: d.clienteNombre, dni: d.clienteDni });
     if (err) { toast(err, 'error'); return; }
-    if (canje.imei && typeof imeiConfirmar === 'function' && !imeiConfirmar(canje.imei, 'IMEI del equipo que deja')) return;
-    if (!canje.imeiOk && !confirm('🔄 No marcaste que consultaste el IMEI del equipo que deja.\n\nSi resulta robado, el problema es del local. ¿Seguir igual?')) return;
+    // Con dos usados, el IMEI de cada uno (canjeUsados: canje.js)
+    const _cjUs = typeof canjeUsados === 'function' ? canjeUsados(canje) : [canje];
+    for (let i = 0; i < _cjUs.length; i++) {
+      const u = _cjUs[i];
+      if (u.imei && typeof imeiConfirmar === 'function' && !imeiConfirmar(u.imei, _cjUs.length > 1 ? `IMEI del usado ${i + 1} que deja` : 'IMEI del equipo que deja')) return;
+    }
+    if (!canje.imeiOk && !confirm(`🔄 No marcaste que consultaste el IMEI ${_cjUs.length > 1 ? 'de los equipos' : 'del equipo'} que deja.\n\nSi resulta robado, el problema es del local. ¿Seguir igual?`)) return;
     // Lo que sale en el comprobante (print.js ya sabe imprimirlo)
-    d.permuta = [canjeNombre(canje), canje.imei ? 'IMEI ' + canje.imei : ''].filter(Boolean).join(' · ');
+    // (con dos usados, los dos: modelo e IMEI de cada uno, sin el valor)
+    d.permuta = typeof canjePermuta === 'function' ? canjePermuta(canje)
+      : [canjeNombre(canje), canje.imei ? 'IMEI ' + canje.imei : ''].filter(Boolean).join(' · ');
+    if (typeof canjeUsados === 'function' && canjeUsados(canje).length > 1) d.permutaItems = canjePermutaItems(canje);
     d.permutaValor = canje.valor;
     d.saldoAbonado = canjeSaldo(total, canje.valor);
   }
@@ -2429,7 +2437,9 @@ async function confirmVentaEquipo() {
       if (canje) {
         data.montoEquipo = d.precio;
         data.montoCanje  = canje.valor;
-        data.canje = { equipo: canjeNombre(canje), imei: canje.imei || '', valor: canje.valor, destino: canje.destino };
+        data.canje = { equipo: canjeNombre(canje), imei: (typeof canjeImeis === 'function' ? canjeImeis(canje) : canje.imei) || '', valor: canje.valor, destino: canje.destino };
+        // Dos usados: lo de cada uno queda anotado (es registro del local)
+        if (canje.usados && canje.usados.length > 1) data.canje.usados = canje.usados.map(u => ({ equipo: canjeNombre(u), imei: u.imei || '', valor: u.valor, destino: u.destino }));
       }
       if (d.clienteNombre) data.clienteNombre = d.clienteNombre;
       if (d.clienteTel)    data.clienteTel    = d.clienteTel;
@@ -2480,8 +2490,8 @@ async function confirmVentaEquipo() {
     if (canje) {
       try {
         const r = await canjeGuardarEquipo(canje, { nombre: d.clienteNombre, dni: d.clienteDni, tel: d.clienteTel }, equipo);
-        canjeDonde = r.donde === 'arreglo' ? ' · 🔧 el usado quedó en "Para arreglar"' : ' · 📱 el usado entró al stock';
-        if (r.fotos) canjeDonde += ` (con ${r.fotos} foto${r.fotos === 1 ? '' : 's'})`;
+        canjeDonde = typeof canjeDondeTexto === 'function' ? canjeDondeTexto(r)
+          : (r.donde === 'arreglo' ? ' · 🔧 el usado quedó en "Para arreglar"' : ' · 📱 el usado entró al stock');
       } catch (e) {
         console.error('canje → stock:', e);
         toast('Venta registrada, pero no pude cargar el equipo del canje: cargalo a mano en el Stock', 'error');

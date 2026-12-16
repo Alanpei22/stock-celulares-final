@@ -261,6 +261,19 @@ setTimeout(() => {
     ok(!/120\.000/.test(largo) && !/Valor tomado/.test(largo), 'NO figura en cuánto se tomó el usado (ni en la tabla ni en la cláusula)');
     ok(/DIFERENCIA ABONADA/.test(largo) && /400\.000/.test(largo), 'sí el total del equipo y la diferencia que puso');
     ok(/6\. Conformidad/.test(largo), 'y las condiciones se renumeran', (largo.match(/\d\. Conformidad/) || [])[0]);
+
+    // Dos usados (16/12): un renglón por cada uno (modelo e IMEI), sin el valor
+    ctx.__EQ2 = Object.assign({}, ctx.__EQ, {
+      permuta: 'iPhone 8 · IMEI 111 + Samsung A12 · IMEI 222', permutaValor: 180000, saldoAbonado: 340000,
+      permutaItems: [{ equipo: 'iPhone 8', imei: '111' }, { equipo: 'Samsung A12', imei: '222' }],
+    });
+    run("printVentaTicket(null, __EQ2, 'A5', null, 'original')");
+    const dos = get('__HTML');
+    ok(/Recibido en parte de pago \(1\)[\s\S]{0,80}iPhone 8 · IMEI 111/.test(dos) && /Recibido en parte de pago \(2\)[\s\S]{0,80}Samsung A12 · IMEI 222/.test(dos),
+      'con dos usados: un renglón por cada uno, con modelo e IMEI');
+    ok(!/180\.000/.test(dos), 'tampoco figura en cuánto se tomaron');
+    ok(/DIFERENCIA ABONADA[\s\S]{0,60}340\.000/.test(dos), 'y la diferencia que puso');
+    ok(/de los equipos que entrega en permuta/.test(dos), 'la cláusula habla de los equipos (plural)');
     ok(/Pérez, Juan/.test(largo) && /38412907/.test(largo), 'datos del comprador');
     ok(/GARANTÍA 6 MESES/.test(largo), 'garantía');
     ok(/<svg/.test(largo), 'QR de WhatsApp generado en la app');
