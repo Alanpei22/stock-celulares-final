@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-pagos-dolares.js': '💲 Caja: cargar y MODIFICAR un cobro con varias formas y dólares (billete y transferencia en u$): el efectivo se lleva lo que falta y los u$ van aparte',
   'test-canje-dos.js': '🔄🔄 Caja → Vender equipo: canje por dos usados (cada uno con su IMEI y valor, al stock o a arreglar) y el comprobante con los dos, sin el valor tomado',
   'test-plan-canje.js': '🔄 Plan canje: cotizar el usado, mensaje, cerrar en una transacción (stock + caja, sin vender dos veces), anular, dólar al día y la ganancia solo en modo dueño',
   'test-a5-entra.js': '🖨️ La boleta A5 entra entera en la hoja con cualquier versión de Chrome (el original salía cortado)',

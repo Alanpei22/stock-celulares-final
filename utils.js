@@ -326,7 +326,7 @@ async function verifyOwnerPin(db, pin) {
 // Los documentos viejos NO se reescriben — la app no rompe datos que ya están
 // en Firestore. Se normaliza al LEER, que arregla el pasado y el futuro.
 const _METODOS_CANON = ['Efectivo', 'Transferencia', 'MercadoPago',
-                        'Tarjeta débito', 'Tarjeta crédito', 'Dólares'];
+                        'Tarjeta débito', 'Tarjeta crédito', 'Dólares', 'Transferencia USD'];
 function metodoCanonico(m) {
   const s = String(m == null || m === '' ? 'Efectivo' : m);
   const k = s.toLowerCase().replace(/\s+/g, '');

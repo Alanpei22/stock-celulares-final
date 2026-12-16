@@ -25,17 +25,33 @@
 'use strict';
 
 const PV_METODOS = ['Efectivo', 'Transferencia', 'MercadoPago', 'Tarjeta débito', 'Tarjeta crédito', 'Dólares'];
-let _pvExtra = [];          // [{ metodo, monto }] — las que se agregan a la principal
-let _pvCtx = null;          // { selId, boxId, cobrado: () => número }
+// En dólares: el billete y la transferencia en dólares (Alan, 16/12: "100
+// en billete, 50 en transferencia de dólares y el resto en efectivo"). Se
+// escriben en u$, se pasan a pesos con el dólar del día para la cuenta, y
+// los u$ quedan guardados: NO entran a la caja de pesos ni a las
+// transferencias en pesos (van aparte, como los dólares).
+const PV_USD = ['Dólares', 'Transferencia USD'];
+const pvEsUsd = m => PV_USD.includes(m);
+let _pvExtra = [];          // [{ metodo, monto, usd? }] — las que se agregan a la principal
+let _pvCtx = null;          // { selId, boxId, cobrado: () => número, metodos?, dolar?: () => número }
 
 function _pvPlata(n) { return typeof fmt === 'function' ? fmt(n) : '$' + Math.round(Number(n) || 0).toLocaleString('es-AR'); }
 function _pvEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-// Arranca de cero cada vez que se abre el formulario
-function pvMontar(ctx) {
+// Arranca de cero cada vez que se abre el formulario (o con las formas que
+// ya tenía, al modificar un movimiento)
+function pvMontar(ctx, iniciales) {
   _pvCtx = ctx || null;
-  _pvExtra = [];
+  _pvExtra = (iniciales || []).map(x => ({ metodo: x.metodo, monto: Math.round(Number(x.monto) || 0), ...(Number(x.usd) > 0 ? { usd: Number(x.usd) } : {}) }));
   pvPintar();
+}
+
+// El dólar para pasar los u$ a pesos
+function _pvDolar() {
+  try { const d = _pvCtx && typeof _pvCtx.dolar === 'function' ? Number(_pvCtx.dolar()) : 0; if (d > 0) return d; } catch (e) {}
+  if (typeof dolarBlue === 'number' && dolarBlue > 0) return dolarBlue;
+  try { if (typeof getCurrentDolar === 'function') return Number(getCurrentDolar()) || 0; } catch (e) {}
+  return 0;
 }
 
 function _pvMetodos() {
@@ -56,8 +72,20 @@ function pvAgregar() {
 }
 
 function pvQuitar(i) { _pvExtra.splice(i, 1); pvPintar(); }
-function pvMetodo(i, v) { if (_pvExtra[i]) _pvExtra[i].metodo = v; pvPintar(false); }
-function pvMonto(i, v) { if (_pvExtra[i]) _pvExtra[i].monto = Math.max(0, Number(v) || 0); _pvResto(); }
+// Al pasar de pesos a dólares (o al revés) cambia lo que se escribe: se repinta
+function pvMetodo(i, v) {
+  const x = _pvExtra[i]; if (!x) return;
+  const cambia = pvEsUsd(x.metodo) !== pvEsUsd(v);
+  x.metodo = v;
+  if (cambia) { x.monto = 0; delete x.usd; pvPintar(); } else pvPintar(false);
+}
+function pvMonto(i, v) {
+  const x = _pvExtra[i]; if (!x) return;
+  const n = Math.max(0, Number(v) || 0);
+  if (pvEsUsd(x.metodo)) { x.usd = n; x.monto = Math.round(n * _pvDolar()); }
+  else x.monto = n;
+  _pvResto();
+}
 
 function _pvPrincipal() {
   const sel = _pvCtx && document.getElementById(_pvCtx.selId);
@@ -75,14 +103,15 @@ function pvPintar(todo = true) {
     box.innerHTML = _pvExtra.map((x, i) => `<div class="pv-fila">
         <select class="precio-input fs pv-met" onchange="pvMetodo(${i}, this.value)">${_pvMetodos().map(m =>
           `<option${m === x.metodo ? ' selected' : ''}>${_pvEsc(m)}</option>`).join('')}</select>
-        <input class="precio-input fi pv-monto" type="number" inputmode="numeric" placeholder="$ cuánto" value="${x.monto || ''}"
-               oninput="pvMonto(${i}, this.value)">
+        <input class="precio-input fi pv-monto" type="number" inputmode="decimal" placeholder="${pvEsUsd(x.metodo) ? 'u$ cuánto' : '$ cuánto'}" value="${(pvEsUsd(x.metodo) ? x.usd : x.monto) || ''}"
+               oninput="pvMonto(${i}, this.value)" title="${pvEsUsd(x.metodo) ? 'En dólares' : 'En pesos'}">
         <button type="button" class="pv-x" title="Quitar" onclick="pvQuitar(${i})">✕</button>
       </div>`).join('')
       + `<button type="button" class="pv-mas" onclick="pvAgregar()">➕ ${_pvExtra.length ? 'Otra forma de pago más' : 'Pagó con otra forma de pago también'}</button>
          <div class="pv-resto" id="${_pvCtx.boxId}-resto"></div>`;
   }
   _pvResto();
+  if (typeof _pvCtx.alCambiar === 'function') { try { _pvCtx.alCambiar(_pvExtra.length); } catch (e) {} }
 }
 
 function _pvResto() {
@@ -91,8 +120,10 @@ function _pvResto() {
   if (!_pvExtra.length) { el.textContent = ''; return; }
   const r = pvPagos();
   el.className = 'pv-resto' + (r.error ? ' pv-mal' : '');
+  const usd = r.pagos.filter(p => pvEsUsd(p.metodo) && p.usd > 0);
   el.innerHTML = r.error ? '⚠️ ' + _pvEsc(r.error)
-    : `Con <b>${_pvEsc(r.pagos[0].metodo)}</b>: ${_pvPlata(r.pagos[0].monto)} <small>(lo que falta)</small> · Total: ${_pvPlata(r.total)}`;
+    : `Con <b>${_pvEsc(r.pagos[0].metodo)}</b>: ${_pvPlata(r.pagos[0].monto)} <small>(lo que falta)</small> · Total: ${_pvPlata(r.total)}`
+      + (usd.length ? `<br><small>💲 ${usd.map(p => `${_pvEsc(p.metodo)} u$${p.usd.toLocaleString('es-AR')} = ${_pvPlata(p.monto)}`).join(' · ')} (dólar ${_pvPlata(_pvDolar())})</small>` : '');
 }
 
 // Las formas de pago de esta venta. La principal se lleva lo que falta.
@@ -100,13 +131,16 @@ function _pvResto() {
 function pvPagos(cobrado, principal, extra) {
   const tot = Math.round(cobrado == null ? _pvCobrado() : Number(cobrado) || 0);
   const pri = principal || _pvPrincipal();
-  const ext = (extra || _pvExtra).map(x => ({ metodo: x.metodo, monto: Math.round(Number(x.monto) || 0) }));
+  const ext = (extra || _pvExtra).map(x => ({ metodo: x.metodo, monto: Math.round(Number(x.monto) || 0), ...(Number(x.usd) > 0 ? { usd: Number(x.usd) } : {}) }));
+  if (ext.some(x => pvEsUsd(x.metodo) && x.usd > 0 && !(x.monto > 0))) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: 'No hay dólar cargado para pasar los u$ a pesos' };
   if (ext.some(x => !(x.monto > 0))) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: 'Poné cuánto pagó con cada forma de pago (o quitá la que sobra)' };
+  // La principal se lleva "lo que falta", en pesos: no puede ser en dólares
+  if (ext.length && pvEsUsd(pri)) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: `Arriba elegí la forma en pesos que se lleva lo que falta (Efectivo, Transferencia…). ${pri} se agrega abajo, en u$` };
   const suma = ext.reduce((s, x) => s + x.monto, 0);
   if (ext.length && suma >= tot) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: `Las otras formas suman ${_pvPlata(suma)} y se cobra ${_pvPlata(tot)}: con ${pri} no queda nada. Revisá los montos` };
   // La misma forma dos veces: se juntan
   const lista = [{ metodo: pri, monto: tot - suma }];
-  ext.forEach(x => { const ya = lista.find(p => p.metodo === x.metodo); if (ya) ya.monto += x.monto; else lista.push({ ...x }); });
+  ext.forEach(x => { const ya = lista.find(p => p.metodo === x.metodo); if (ya) { ya.monto += x.monto; if (x.usd) ya.usd = (ya.usd || 0) + x.usd; } else lista.push({ ...x }); });
   return { pagos: lista, total: tot, error: '' };
 }
 
@@ -116,8 +150,10 @@ function pvAplicar(data, pagos) {
   if (!l.length) return data;
   data.metodoPago = l[0].metodo;
   delete data.metodoPago2; delete data.monto2; delete data.pagos;
-  if (l.length === 2) { data.metodoPago2 = l[1].metodo; data.monto2 = l[1].monto; }
-  if (l.length >= 3) data.pagos = l.map(p => ({ metodo: p.metodo, monto: p.monto }));
+  // Con dólares adentro va siempre la lista: es la que guarda los u$
+  const hayUsd = l.some(p => pvEsUsd(p.metodo));
+  if (l.length === 2 && !hayUsd) { data.metodoPago2 = l[1].metodo; data.monto2 = l[1].monto; }
+  if (l.length >= 3 || (l.length >= 2 && hayUsd)) data.pagos = l.map(p => ({ metodo: p.metodo, monto: p.monto, ...(p.usd > 0 ? { usd: p.usd } : {}) }));
   return data;
 }
 
@@ -125,7 +161,10 @@ function pvAplicar(data, pagos) {
 function pvTexto(pagos) {
   const l = (pagos || []).filter(p => p && p.monto > 0);
   if (l.length <= 1) return l.length ? l[0].metodo : '';
-  return l.map(p => `${p.metodo} ${_pvPlata(p.monto)}`).join(' + ');
+  return l.map(p => `${p.metodo} ${pvEsUsd(p.metodo) && p.usd > 0 ? 'u$' + p.usd.toLocaleString('es-AR') : _pvPlata(p.monto)}`).join(' + ');
 }
 
 function pvHayVarias() { return _pvExtra.length > 0; }
+// ¿Las formas de pago que están cargadas son de este formulario? (en la caja
+// hay dos: el cobro común y la venta de equipo)
+function pvEs(boxId) { return !!(_pvCtx && _pvCtx.boxId === boxId); }

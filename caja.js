@@ -651,14 +651,34 @@ function _efecMonto(m) {
   return 0;
 }
 
-// Dólares en caja (suma los montoUSD de ingresos pagados en dólares, resta egresos)
+// Dólares en caja (suma los montoUSD de ingresos pagados en dólares, resta egresos).
+// También los billetes en dólares de un cobro con varias formas de pago
+// (pagos: [{ metodo: 'Dólares', usd }], 16/12).
 function _usdEnCaja() {
   return MOVIMIENTOS.reduce((s, m) => {
+    const signo = m.tipo === 'ingreso' ? 1 : -1;
+    if (Array.isArray(m.pagos) && m.pagos.length) return s + signo * _usdDePagos(m, 'Dólares');
     if (m.metodoPago !== 'Dólares') return s;
-    const usd = Number(m.montoUSD) || 0;
-    return s + (m.tipo === 'ingreso' ? usd : -usd);
+    return s + signo * (Number(m.montoUSD) || 0);
   }, 0);
 }
+// Los u$ de un método dentro de la lista de pagos
+function _usdDePagos(m, metodo) {
+  return (Array.isArray(m.pagos) ? m.pagos : []).reduce((a, p) => a + (p && p.metodo === metodo ? (Number(p.usd) || 0) : 0), 0);
+}
+// Transferencias en dólares del día (no están en la caja: van a una cuenta)
+function _usdTransferidos() {
+  return MOVIMIENTOS.reduce((s, m) => s + (m.tipo === 'ingreso' ? 1 : -1) * _usdDePagos(m, 'Transferencia USD'), 0);
+}
+// Lo que entró por medios digitales EN PESOS (sin efectivo y sin dólares)
+function _digitalMonto(m) {
+  if (Array.isArray(m.pagos) && m.pagos.length) {
+    return m.pagos.reduce((a, p) => a + (p && p.metodo !== 'Efectivo' && !_esMetUsd(p.metodo) ? (Number(p.monto) || 0) : 0), 0);
+  }
+  if (m.metodoPago === 'Dólares') return 0;
+  return (Number(m.monto) || 0) - _efecMonto(m);
+}
+const _esMetUsd = met => met === 'Dólares' || met === 'Transferencia USD';
 
 function renderStats() {
   const apertura  = ARQUEO?.total || 0;
@@ -710,8 +730,7 @@ function renderStats() {
   const reparac   = ingMovs.filter(esRep).reduce((s, m) => s + (Number(m.monto) || 0), 0);
   const ventaEfec = ventas.reduce((s, m) => s + _efecMonto(m), 0);
   // Digital = lo que no fue efectivo, sin los dólares (van a su propia caja)
-  const digital   = ventas.filter(m => m.metodoPago !== 'Dólares')
-                          .reduce((s, m) => s + ((Number(m.monto) || 0) - _efecMonto(m)), 0);
+  const digital   = ventas.reduce((s, m) => s + _digitalMonto(m), 0);
   // Dólares en caja (en u$)
   const usdCaja = _usdEnCaja();
   const usdWrap = document.getElementById('desglose-usd-wrap');
@@ -719,6 +738,13 @@ function renderStats() {
     usdWrap.style.display = usdCaja !== 0 ? '' : 'none';
     const usdEl = document.getElementById('desglose-usd');
     if (usdEl) usdEl.textContent = 'u$ ' + Math.round(usdCaja).toLocaleString('es-AR');
+  }
+  // Transferencias en dólares: al lado, para que se vean (no están en la caja)
+  const usdTr = _usdTransferidos();
+  if (usdTr !== 0 && usdWrap) {
+    usdWrap.style.display = '';
+    const usdEl = document.getElementById('desglose-usd');
+    if (usdEl) usdEl.textContent = 'u$ ' + Math.round(usdCaja).toLocaleString('es-AR') + ` · transf. u$ ${Math.round(usdTr).toLocaleString('es-AR')}`;
   }
   const totalRetiros = retiros.reduce((s, m) => s + (Number(m.monto) || 0), 0);
   set('desglose-efectivo', ventaEfec);
@@ -949,6 +975,7 @@ function _metodoInfo(metodo) {
     'Tarjeta débito':  { icon: '💳', cls: 'metodo-tarj',   short: 'Débito' },
     'Tarjeta crédito': { icon: '💳', cls: 'metodo-tarj',   short: 'Crédito' },
     'Dólares':         { icon: '💲', cls: 'metodo-usd',    short: 'Dólares' },
+    'Transferencia USD': { icon: '💲🏦', cls: 'metodo-usd', short: 'Transf. u$' },
   };
   // Ultima red: si viene sin normalizar (una venta vieja guardada como
   // 'Mercado Pago'), igual encuentra su icono en vez de caer al genérico.
@@ -975,7 +1002,9 @@ function _metodoBadgesBase(m) {
   }
   if (Array.isArray(m.pagos) && m.pagos.length) {
     return m.pagos.map(p => { const i = _metodoInfo(metodoCanonico(p.metodo));
-      return `<span class="mov-metodo-badge ${i.cls}">${i.icon} ${i.short} $${(Number(p.monto) || 0).toLocaleString('es-AR')}</span>`; }).join('');
+      // En dólares se muestra lo que se recibió en u$
+      const cuanto = _esMetUsd(p.metodo) && Number(p.usd) > 0 ? `u$${Number(p.usd).toLocaleString('es-AR')}` : `$${(Number(p.monto) || 0).toLocaleString('es-AR')}`;
+      return `<span class="mov-metodo-badge ${i.cls}">${i.icon} ${i.short} ${cuanto}</span>`; }).join('');
   }
   if (m.metodoPago2 && m.monto2) {
     const inf2  = _metodoInfo(m.metodoPago2);
@@ -1566,6 +1595,8 @@ async function _logActividadCaja({ tipo, desc, repairId, tecnico, extra = {} }) 
 
 function _metodoDesdeTexto(t) {
   const s = (t || '').toLowerCase();
+  // La transferencia en dólares va aparte (no es una transferencia en pesos)
+  if (s.includes('transfer') && (s.includes('usd') || s.includes('dólar') || s.includes('dolar') || s.includes('u$'))) return 'Transferencia USD';
   if (s.includes('transfer')) return 'Transferencia';
   if (s.includes('mercado')) return 'MercadoPago';
   if (s.includes('crédit') || s.includes('credit')) return 'Tarjeta crédito';
@@ -2400,7 +2431,7 @@ async function confirmVentaEquipo() {
   if (typeof pvHayVarias === 'function' && pvHayVarias()) {
     pv = pvPagos(cobrado, d.forma_pago || 'Efectivo');
     if (pv.error) { toast(pv.error, 'error'); return; }
-    pv.pagos = pv.pagos.map(p => ({ metodo: _metodoDesdeTexto(p.metodo), monto: p.monto }));
+    pv.pagos = pv.pagos.map(p => ({ metodo: _metodoDesdeTexto(p.metodo), monto: p.monto, ...(p.usd > 0 ? { usd: p.usd } : {}) }));
     d.forma_pago = pvTexto(pv.pagos);
   }
   if (btn) btn.disabled = true;
@@ -2751,9 +2782,9 @@ function openMovForm(id) {
     selectCat(m.categoria || '');
     // select method
     selectMetodo(m.metodoPago || 'Efectivo');
-    if (Array.isArray(m.pagos) && m.pagos.length && typeof toast === 'function') {
-      toast(`💳 Se pagó con ${m.pagos.length} formas (${m.pagos.map(p => p.metodo).join(', ')}). Si no tocás el monto ni la forma de pago, quedan como están.`, 'info');
-    }
+    // 💳 Varias formas (o con dólares): la primera es la de arriba y las
+    // demás se cargan abajo, para poder corregirlas (antes no se podía)
+    if (Array.isArray(m.pagos) && m.pagos.length) selectMetodo(m.pagos[0].metodo || m.metodoPago || 'Efectivo');
     if (m.metodoPago2 && m.monto2) {
       _splitActive = true;
       const section = document.getElementById('split-section');
@@ -2807,10 +2838,14 @@ function openMovForm(id) {
     }
   }
 
+  // 💳 Otras formas de pago (también en dólares). Al modificar, las que tenía.
+  _movPvMontar(id ? MOVIMIENTOS.find(x => x.id === id) : null);
+
   // Auto-clear error on input
   document.getElementById('mov-fi-monto').oninput = () => {
     document.querySelector('.mov-monto-area')?.classList.remove('field-error');
     _updateMovResumen();
+    if (typeof pvEs === 'function' && pvEs('mov-pagos-extra')) pvPintar(false);   // lo que falta
   };
   document.getElementById('mov-fi-desc').oninput = () => {
     document.getElementById('mov-fi-desc')?.closest('.fg')?.classList.remove('field-error');
@@ -2826,6 +2861,24 @@ function openMovForm(id) {
   if (!editingMovId) {
     setTimeout(() => document.getElementById('mov-fi-desc')?.focus(), 250);
   }
+}
+
+// Las formas de pago extra del cobro común (pagos-varios.js). Con alguna
+// cargada, "＋ Dividir" se esconde: son dos maneras de hacer lo mismo.
+function _movPvMontar(m) {
+  if (typeof pvMontar !== 'function') return;
+  const ini = m && Array.isArray(m.pagos) && m.pagos.length > 1 ? m.pagos.slice(1) : [];
+  pvMontar({
+    selId: 'mov-hidden-metodo', boxId: 'mov-pagos-extra',
+    cobrado: () => parseFloat(document.getElementById('mov-fi-monto')?.value) || 0,
+    metodos: [...PV_METODOS, 'Transferencia USD'],
+    dolar: _dolarActual,
+    alCambiar: n => {
+      const b = document.getElementById('btn-split-toggle');
+      if (b) b.style.display = n ? 'none' : '';
+      if (n && _splitActive) resetSplit();
+    },
+  }, ini);
 }
 
 function closeMovForm() {
@@ -4315,6 +4368,13 @@ async function _saveMovInterno() {
     data.metodoPago2 = metodo2;
     data.monto2 = splitAmt;
   }
+  // 💳 Varias formas de pago, o con dólares (pagos-varios.js): manda la lista.
+  // La de arriba se lleva lo que falta; los dólares se guardan en u$.
+  if (typeof pvEs === 'function' && pvEs('mov-pagos-extra') && pvHayVarias()) {
+    const r = pvPagos(monto, metodoPago);
+    if (r.error) { toast(r.error, 'error'); return; }
+    pvAplicar(data, r.pagos);
+  }
   // ── Pago en Dólares: guardar los u$ recibidos, el vuelto en pesos y el dólar del día ──
   if (metodoPago === 'Dólares') {
     const usd    = parseFloat(document.getElementById('mov-fi-usd')?.value) || 0;
@@ -4513,11 +4573,15 @@ async function _saveMovInterno() {
       // maneja como mucho dos. Si no se tocó el monto ni la forma de pago, la
       // lista queda como estaba; si se cambió, vale lo nuevo y la lista se saca
       // (si no, los totales seguirían sumando las formas viejas).
-      if (prevMov && Array.isArray(prevMov.pagos) && prevMov.pagos.length) {
-        const igual = (Number(prevMov.monto) || 0) === (Number(monto) || 0)
-          && data.metodoPago === prevMov.metodoPago && !data.metodoPago2;
-        if (igual) data.pagos = prevMov.pagos;
-        else data.pagos = firebase.firestore.FieldValue.delete();
+      // (Ahora las formas viejas se cargan en el formulario, así que lo que
+      // se guarda es lo que está en pantalla.) Lo que el movimiento tenía y
+      // ya no va se BORRA del documento: si quedara, los totales seguirían
+      // sumando las formas viejas.
+      if (prevMov) {
+        const borrar = () => firebase.firestore.FieldValue.delete();
+        if (prevMov.pagos && !data.pagos) data.pagos = borrar();
+        if (prevMov.metodoPago2 && !data.metodoPago2) { data.metodoPago2 = borrar(); data.monto2 = borrar(); }
+        if (prevMov.montoUSD && data.metodoPago !== 'Dólares') { data.montoUSD = borrar(); data.vueltoPesos = borrar(); }
       }
       // 💳 recalcular la comisión (pudo cambiar el monto o el método)
       if (data.tipo === 'ingreso') { data.comisionTarjeta = 0; data.netoTarjeta = 0; }
@@ -4542,6 +4606,8 @@ async function _saveMovInterno() {
         if (metodoPago === 'Dólares') {
           met = `Dólares u$${(Number(data.montoUSD) || 0).toLocaleString('es-AR')}`
               + (Number(data.vueltoPesos) > 0 ? ` (vuelto ${tgMonto(data.vueltoPesos)})` : '');
+        } else if (Array.isArray(data.pagos) && typeof pvTexto === 'function') {
+          met = pvTexto(data.pagos);
         } else if (data.metodoPago2) {
           met = `${metodoPago} ${tgMonto(monto - (data.monto2 || 0))} + ${data.metodoPago2} ${tgMonto(data.monto2)}`;
         }
@@ -5228,7 +5294,7 @@ async function saveCierre() {
       // Desglose de ingresos por método (contempla splits; dólares aparte en u$)
       const porMet = {};
       ingMovs.forEach(m => {
-        if (Array.isArray(m.pagos) && m.pagos.length) { m.pagos.forEach(p => { if (p.metodo !== 'Dólares') porMet[p.metodo] = (porMet[p.metodo] || 0) + (Number(p.monto) || 0); }); return; }
+        if (Array.isArray(m.pagos) && m.pagos.length) { m.pagos.forEach(p => { if (!_esMetUsd(p.metodo)) porMet[p.metodo] = (porMet[p.metodo] || 0) + (Number(p.monto) || 0); }); return; }
         if (m.metodoPago === 'Dólares') return;
         const monto = Number(m.monto) || 0, m2 = Number(m.monto2) || 0;
         const met1 = m.metodoPago || 'Efectivo';
@@ -5249,6 +5315,8 @@ async function saveCierre() {
       ];
       if (metStr) lineas.push(metStr);
       if (usdIng !== 0) lineas.push(`💲 Dólares u$${Math.round(usdIng).toLocaleString('es-AR')}`);
+      const usdTrf = _usdTransferidos();
+      if (usdTrf !== 0) lineas.push(`💲🏦 Transferencias en dólares u$${Math.round(usdTrf).toLocaleString('es-AR')}`);
       lineas.push(`💸 Gastos: ${tgMonto(totGastos)}${gastosM.length ? ` (${gastosM.length})` : ''}`);
       if (totRetiros > 0) lineas.push(`🏧 Retiros dueño: ${tgMonto(totRetiros)} (no cuenta como gasto)`);
       lineas.push(`📊 <b>Neto del día: ${tgMonto(totIng - totGastos)}</b>`);
@@ -5293,8 +5361,7 @@ function _calcPeriodoStats(desdeISO) {
   });
   // Digital = lo que no entró en efectivo, SIN los dólares: no son ni una
   // cosa ni la otra y quedaban sumados como digital en el cierre de turno.
-  const digital = ing.filter(m => m.metodoPago !== 'Dólares')
-                     .reduce((s, m) => s + ((Number(m.monto) || 0) - _efecMonto(m)), 0);
+  const digital = ing.reduce((s, m) => s + _digitalMonto(m), 0);
   return { totalIng, totalEg, efec, digital, neto: totalIng - totalEg, count: movs.length, porVendedor };
 }
 

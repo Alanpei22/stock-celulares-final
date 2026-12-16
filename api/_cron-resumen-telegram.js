@@ -91,7 +91,7 @@ export function armarResumen({ dia, movs, ingresadas, entregadas }) {
     if (Array.isArray(m.pagos) && m.pagos.length) partes = m.pagos.map(p => [p.metodo, Number(p.monto) || 0]);
     for (const [met, monto] of partes) {
       if (monto <= 0) continue;
-      if (met === 'Dólares') { dolares += monto; continue; }   // no entra a la caja de pesos
+      if (met === 'Dólares' || met === 'Transferencia USD') { dolares += monto; continue; }   // no entra a la caja de pesos
       porMetodo[met] = (porMetodo[met] || 0) + monto;
       if (met === 'Efectivo') efectivo += monto;
     }

@@ -769,7 +769,8 @@ async function _cdAplicar(mov, quitar) {
 // la vez, no se cuenta dos veces.
 // Solo desde el 11/12/2026: los retiros de antes ya se contaron (o no) a mano.
 const CD_RETIRO_DESDE = '2026-12-11';
-const _CD_METODO_CUENTA = { 'Efectivo': 'efectivo', 'Dólares': 'efectivo', 'Transferencia': 'banco', 'MercadoPago': 'mp', 'Débito': 'banco', 'Crédito': 'banco' };
+// 'Transferencia USD' (16/12): dólares que entran a una cuenta, no a la caja
+const _CD_METODO_CUENTA = { 'Efectivo': 'efectivo', 'Dólares': 'efectivo', 'Transferencia': 'banco', 'Transferencia USD': 'banco', 'MercadoPago': 'mp', 'Débito': 'banco', 'Crédito': 'banco' };
 const _cdCuentaDeMetodo = met => _CD_METODO_CUENTA[met] || 'efectivo';
 
 // Cuánto del retiro salió de cada cuenta (pago dividido incluido)

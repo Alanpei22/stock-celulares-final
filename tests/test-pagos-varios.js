@@ -84,7 +84,10 @@ const run = c => vm.runInContext(c, ctx);
   ok(/pv = pvPagos\(cobrado, d\.forma_pago \|\| 'Efectivo'\)/.test(conf) && /if \(pv\.error\) \{ toast\(pv\.error, 'error'\); return; \}/.test(conf), 'al vender: si los montos no cierran, avisa y no guarda');
   ok(conf.indexOf('pvAplicar(data, pv.pagos)') > 0 && conf.indexOf('pvAplicar(data, pv.pagos)') < conf.indexOf('tarjetaAplicar(data)'), 'se anota antes de calcular lo de Getnet');
   ok(/if \(typeof pvPintar === 'function'\) try \{ pvPintar\(false\); \} catch/.test(leer('canje.js')), 'si cambia el valor del canje, se actualiza lo que falta');
-  ok(/igual\) data\.pagos = prevMov\.pagos;\s*else data\.pagos = firebase\.firestore\.FieldValue\.delete\(\)/.test(cj), 'editar la venta sin tocar monto ni forma de pago no pierde la lista');
+  // 16/12: al modificar, las formas que tenía se cargan en el formulario
+  // (antes no se podían corregir) y lo que ya no va se borra del documento
+  ok(/m\.pagos\.slice\(1\)/.test(cj) && /_movPvMontar\(id \? MOVIMIENTOS\.find/.test(cj), 'editar la venta carga las formas de pago que tenía (no se pierde la lista)');
+  ok(/if \(prevMov\.pagos && !data\.pagos\) data\.pagos = borrar\(\)/.test(cj), 'y si se cambian, la lista vieja se borra (no sigue sumando)');
 
   console.log('\n6) También en Stock → Vender (Alan, 04/12: "que se pueda hacer lo mismo")');
   const app = leer('app.js'), idx = leer('index.html');
