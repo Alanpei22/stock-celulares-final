@@ -96,6 +96,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
   border-radius: 999px; padding: 8px 12px; font-size: .84rem; font-weight: 700; cursor: pointer;
   min-height: 40px; max-width: 100%;
 }
+.cj-chip--mas { border-style: dashed; color: var(--cj-lila); background: transparent; }
+body.dark .cj-chip--mas { color: #c4a8e6; }
 .cj-chip--on { background: var(--cj-chip-on-bg); color: var(--cj-chip-on-tx); border-color: transparent; }
 
 .cj-check { display: flex; align-items: center; gap: 10px; font-size: .9rem; min-height: 36px; cursor: pointer; }

@@ -118,7 +118,8 @@ try {
 ok(!/\bcosto:\s*[1-9]/.test(leer('tests/canje.test.js')), 'canje.test.js no trae costos reales adentro (los lee del archivo)');
 
 console.log('\n2) De la pantalla a cotizarCanje');
-const base = () => run(`(() => { const s = cjEstadoVacio(); s.tipo = 'iphone'; s.modelo = 'iPhone 12 128GB'; s.bateriaMala = false; s.estetica = 'impecable'; return s; })()`);
+// Cada usado va en S.usados[i] (hasta 2); U = el primero
+const base = () => run(`(() => { const s = cjEstadoVacio(); const u = s.usados[0]; u.tipo = 'iphone'; u.modelo = 'iPhone 12 128GB'; u.bateriaMala = false; u.estetica = 'impecable'; return s; })()`);
 ctx.S = run('cjEstadoVacio()');
 let c = run('cjCotizar(S, LISTA, 1500)');
 ok(!c.r && c.falta.join() === 'la marca,la batería,la estética', 'sin preseleccionar nada: "USD –" y dice qué falta', c.falta);
@@ -128,9 +129,9 @@ ok(c.r && c.r.toma === 270 && c.r.tomaArs === 405000, 'iPhone 12 impecable: cost
 ctx.S.ajuste = 5;
 ok(run('cjCotizar(S, LISTA, 1500)').r.toma === 275, '+5 de regateo suma 5');
 ctx.S.ajuste = 0;
-ctx.S.arreglos = '30.000';
+ctx.S.usados[0].arreglos = '30.000';
 ok(Math.abs(run('cjCotizar(S, LISTA, 1500)').d.arreglos - 20) < 1e-9, 'arreglos en pesos ($ 30.000 con dólar 1500 = USD 20)');
-ctx.S.arreglos = '';
+ctx.S.usados[0].arreglos = '';
 ctx.S.equipo = { stockId: 's1', descripcion: 'iPhone 15 128GB', precioArs: 870000, manual: false };
 c = run('cjCotizar(S, LISTA, 1500)');
 ok(Math.abs(c.d.precioEquipo - 580) < 1e-9 && c.r.diferencia === 310, 'el precio del stock (pesos) pasa a USD con el dólar del momento', [c.d.precioEquipo, c.r.diferencia]);
@@ -145,7 +146,7 @@ ctx.S.equipo.precioArs = 300000;
 ok(/\*Saldo a tu favor: USD 70 \(\$ 105\.000\)\*/.test(run('cjMensaje(S, cjCotizar(S, LISTA, 1500), LISTA)')), 'si el usado vale más: "Saldo a tu favor"');
 ctx.S.equipo.precioArs = 405000;
 ok(/\*Cambio mano a mano, sin diferencia\*/.test(run('cjMensaje(S, cjCotizar(S, LISTA, 1500), LISTA)')), 'iguales: "Cambio mano a mano, sin diferencia"');
-ctx.S.bateriaMala = true; ctx.S.piezas = true; ctx.S.arreglos = '250';
+ctx.S.usados[0].bateriaMala = true; ctx.S.usados[0].piezas = true; ctx.S.usados[0].arreglos = '250';
 c = run('cjCotizar(S, LISTA, 1500)');
 ok(c.r.toma === 0 && run('cjMensaje(S, cjCotizar(S, LISTA, 1500), LISTA)') === null, 'toma 0: no hay mensaje (no se copia, guarda ni cierra)');
 ok(run(`cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), {})`).includes('que convenga tomarlo'), 'y no deja cerrar');
@@ -153,25 +154,25 @@ ctx.S = base();
 ok(!/costo|ganancia|mayorista/i.test(run(`(() => { S.equipo = { stockId: 's1', descripcion: 'X', precioArs: 870000 }; return cjMensaje(S, cjCotizar(S, LISTA, 1500), LISTA); })()`)), 'el mensaje nunca lleva costos ni ganancia');
 
 console.log('\n4) Otro Android y el dólar a mano');
-ctx.S = run(`(() => { const s = cjEstadoVacio(); s.tipo = 'otro'; s.otroModelo = 'Xiaomi Redmi 13 128GB'; s.otroVenta = '210.000'; s.bateriaMala = false; s.estetica = 'impecable'; return s; })()`);
+ctx.S = run(`(() => { const s = cjEstadoVacio(); const u = s.usados[0]; u.tipo = 'otro'; u.otroModelo = 'Xiaomi Redmi 13 128GB'; u.otroVenta = '210.000'; u.bateriaMala = false; u.estetica = 'impecable'; return s; })()`);
 c = run('cjCotizar(S, LISTA, 1500)');
 ok(c.d.venta === 140 && c.r.toma === 70, '"Otro": a cuánto lo vendo en pesos ($ 210.000 = USD 140) → toma USD 70', [c.d.venta, c.r.toma]);
 ok(run(`(() => { CJ = cjEstadoVacio(); CJ.dolarManual = '2000'; const d = cjDolar(); CJ = cjEstadoVacio(); return d; })()`) === 2000, 'un dólar escrito a mano solo para esta cotización manda');
 
 console.log('\n5) Lo que falta para cerrar');
 ctx.S = base();
-const extraOk = { nombre: 'Juan', dni: '30111222', vendedor: 'Dani', pago: 'Efectivo', precioUsadoArs: 540000 };
+const extraOk = { nombre: 'Juan', dni: '30111222', vendedor: 'Dani', pago: 'Efectivo', preciosUsados: [540000] };
 ctx.EX = extraOk;
 let falta = run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)');
 ok(falta.some(f => /iCloud/.test(f)) && falta.some(f => /IMEI del usado/.test(f)) && falta.some(f => /equipo que se lleva/.test(f)), 'controles, IMEI y equipo', falta);
-ctx.S.controles = { cuenta: true, imei: true, dni: true };
-ctx.S.imei = '490154203237518';
+ctx.S.usados[0].controles = { cuenta: true, imei: true, dni: true };
+ctx.S.usados[0].imei = '490154203237518';
 ctx.S.equipo = { stockId: 's1', descripcion: 'iPhone 15 128GB', precioArs: 870000 };
 ok(run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)').length === 0, 'con todo completo, se puede cerrar');
-ctx.S.imei = '490154203237519';
+ctx.S.usados[0].imei = '490154203237519';
 ok(run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)').some(f => /IMEI válido/.test(f)), 'un IMEI que no cierra (Luhn) no deja');
 ctx.EX = Object.assign({}, extraOk, { dni: '' });
-ctx.S.imei = '490154203237518';
+ctx.S.usados[0].imei = '490154203237518';
 ok(run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)').includes('DNI del titular'), 'sin DNI del titular no se cierra');
 
 console.log('\n6) Formas de pago: PAYMENTS → caja');
@@ -210,12 +211,13 @@ function opBase(over) {
   return Object.assign({
     cotId: null, ahora: '2026-12-16T23:30:00.000Z', fechaCaja: '2026-12-16', dolar: DOLAR,
     vendedor: 'Dani', formaPago: 'Mercado Pago', metodoCaja: 'MercadoPago', regCaja: true,
-    precioUsadoArs: 540000, diasEspera: 10,
+    diasEspera: 10, ajusteUsd: 0,
     cliente: { nombre: 'Juan Pérez', dni: '30111222', tel: '1155554444' },
-    usado: { nombre: 'iPhone 12 128GB', datos: { tipo: 'iphone', modelo: 'iPhone 12 128GB', imei: '490154203237518', tomaUsd: r.toma, tomaArs: r.tomaArs } },
+    usados: [{ id: (over && over.usadoId) || undefined, nombre: 'iPhone 12 128GB', precioArs: 540000, costoArs: r.tomaArs,
+      datos: { tipo: 'iphone', modelo: 'iPhone 12 128GB', imei: '490154203237518', tomaUsd: r.toma, tomaArs: r.tomaArs },
+      doc: { marca: 'iPhone', modelo: '12', almacenamiento: '128GB', imei: '490154203237518', notas: 'Ingresó por plan canje' } }],
     equipo: { stockId: 's1', descripcion: 'iPhone 15 128GB', datos: { stockId: 's1', descripcion: 'iPhone 15 128GB', precioArs: 870000, precioUsd: 580 } },
-    montos: { tomaArs: r.tomaArs, diferenciaUsd: r.diferencia, diferenciaArs: r.diferenciaArs, precioEquipoArs: 870000, gananciaUsd: null, costoEquipoUsd: null, gastosUsd: null },
-    usadoDoc: { marca: 'iPhone', modelo: '12', almacenamiento: '128GB', imei: '490154203237518', notas: 'Ingresó por plan canje' },
+    montos: { tomaUsd: r.toma, tomaArs: r.tomaArs, diferenciaUsd: r.diferencia, diferenciaArs: r.diferenciaArs, precioEquipoArs: 870000, gananciaUsd: null, costoEquipoUsd: null, gastosUsd: null },
   }, over || {});
 }
 const conEquipo = db => { db.B['stock/s1'] = { v: 1, data: { id: 's1', marca: 'iPhone', modelo: '15', almacenamiento: '128GB', precio: 870000, vendido: false, costo: 700000 } }; };
@@ -322,6 +324,9 @@ const conEquipo = db => { db.B['stock/s1'] = { v: 1, data: { id: 's1', marca: 'i
     ok(err && err.codigo === 'usado-vendido' && JSON.stringify(db.B) === antes, 'con el usado ya vendido no se permite (y no cambia nada)', err && err.message);
   }
 
+  console.log('\n13b) Dos usados por un equipo (Alan, 16/12: "que acepte 2 equipos y diferencia")');
+  await probarDosUsados();
+
   console.log('\n13) El dólar (dolar.js)');
   await probarDolar();
 
@@ -357,6 +362,115 @@ const conEquipo = db => { db.B['stock/s1'] = { v: 1, data: { id: 's1', marca: 'i
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error('Error:', e); process.exit(1); });
+
+// ── Dos usados: cuentas, mensaje, cerrar y anular ──
+async function probarDosUsados() {
+  // Con UN usado, cotizarCanjeVarios da exactamente lo de cotizarCanje
+  ctx.D1 = { tipo: 'iphone', costo: 300, venta: 360, bateriaMala: true, piezas: false, estetica: 'marcas', arreglos: 10 };
+  ctx.COM = { ajuste: 5, precioEquipo: 580, costoEquipo: 450, gastos: 7, dolar: 1500 };
+  ok(run(`(() => { const a = cotizarCanje(Object.assign({}, D1, COM), LISTA.config); const b = cotizarCanjeVarios([D1], COM, LISTA.config); delete b.items; return JSON.stringify(a) === JSON.stringify(b); })()`),
+    'con un solo usado da EXACTO lo de antes (cotizarCanje)');
+
+  const dos = () => run(`(() => { const s = cjEstadoVacio();
+    Object.assign(s.usados[0], { tipo: 'iphone', modelo: 'iPhone 12 128GB', bateriaMala: false, estetica: 'impecable' });
+    s.usados.push(Object.assign(cjUsadoVacio(), { tipo: 'samsung', modelo: 'Samsung A15 128GB', bateriaMala: false, estetica: 'impecable' }));
+    s.equipo = { stockId: 's1', descripcion: 'iPhone 15 128GB', precioArs: 870000 };
+    return s; })()`);
+  ctx.S = dos();
+  let c = run('cjCotizar(S, LISTA, 1500)');
+  ok(c.items[0].r.toma === 270 && c.items[1].r.toma === 70, 'cada usado con su cuenta: iPhone 12 USD 270, Samsung A15 USD 70', c.items.map(x => x.r && x.r.toma));
+  ok(c.r.toma === 340 && c.r.tomaArs === 510000, 'total USD 340 / $ 510.000 (la suma de lo que se le dice por cada uno)', [c.r.toma, c.r.tomaArs]);
+  ok(c.r.diferencia === 240 && c.r.diferenciaArs === 360000, 'diferencia por el equipo de USD 580: USD 240 / $ 360.000', [c.r.diferencia, c.r.diferenciaArs]);
+  ok(c.r.gananciaUsado === 90 + 70, 'la ganancia de los usados es la suma de los dos', c.r.gananciaUsado);
+  ctx.S.ajuste = 5;
+  c = run('cjCotizar(S, LISTA, 1500)');
+  ok(c.r.toma === 345 && c.r.tomaArs === 518000 && c.r.diferenciaArs === 352000, 'el regateo (+5) va sobre el total', [c.r.toma, c.r.tomaArs, c.r.diferenciaArs]);
+  ctx.S.ajuste = 0;
+
+  const m = run('cjMensaje(S, cjCotizar(S, LISTA, 1500), LISTA)');
+  ok(/Tu iPhone 12 128GB: lo tomamos en USD 270 \(\$ 405\.000\)\nTu Samsung A15 128GB: lo tomamos en USD 70 \(\$ 105\.000\)\nTotal por tus 2 equipos: USD 340 \(\$ 510\.000\)\niPhone 15 128GB: USD 580 \(\$ 870\.000\)\n\*Diferencia a pagar: USD 240 \(\$ 360\.000\)\*/.test(m),
+    'mensaje: cada usado, el total y la diferencia', m);
+
+  ctx.S.usados[1].bateriaMala = null;
+  ok(run('cjCotizar(S, LISTA, 1500)').falta.join() === 'la batería del usado 2', 'si al segundo le falta algo, dice qué y de cuál');
+  ctx.S.usados[1].bateriaMala = true; ctx.S.usados[1].piezas = true; ctx.S.usados[1].arreglos = '100';
+  c = run('cjCotizar(S, LISTA, 1500)');
+  ok(!c.r.conviene && JSON.stringify(run('cjNoConvienen(cjCotizar(S, LISTA, 1500))')) === '[1]' && run('cjMensaje(S, cjCotizar(S, LISTA, 1500), LISTA)') === null,
+    'si uno da 0, no conviene: dice cuál y no hay mensaje', c.r);
+
+  ctx.S = dos();
+  ok(JSON.stringify(run('cjPreciosUsados(S, cjCotizar(S, LISTA, 1500), 1500)')) === '[540000,210000]', 'cada usado entra al stock a su precio de venta de la lista', run('cjPreciosUsados(S, cjCotizar(S, LISTA, 1500), 1500)'));
+  ctx.EX = { nombre: 'Juan', dni: '30111222', vendedor: 'Dani', pago: 'Efectivo', preciosUsados: [540000, 210000] };
+  let falta = run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)');
+  ok(falta.includes('el IMEI del usado 2') && falta.includes('tildar iCloud / cuenta Google cerrada (usado 2)'), 'cada usado con sus controles y su IMEI', falta);
+  ctx.S.usados.forEach(u => { u.controles = { cuenta: true, imei: true, dni: true }; });
+  ctx.S.usados[0].imei = '490154203237518'; ctx.S.usados[1].imei = '490154203237518';
+  ok(run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)').some(f => /IMEIs distintos/.test(f)), 'no deja el mismo IMEI en los dos');
+  ctx.S.usados[1].imei = '356938035643809';
+  ok(run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)').length === 0, 'con todo completo, se cierra', run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)'));
+  ctx.EX = Object.assign({}, ctx.EX, { preciosUsados: [540000, 0] });
+  ok(run('cjFaltaCerrar(S, cjCotizar(S, LISTA, 1500), EX)').includes('a cuánto se vende el usado 2'), 'pide el precio de venta de cada uno');
+
+  // Cerrar con dos usados: los dos al stock, en la misma transacción
+  const db = crearDb(); conEquipo(db);
+  const op = opBase();
+  op.usados.push({ id: 'u2', nombre: 'Samsung A15 128GB', precioArs: 210000, costoArs: 105000,
+    datos: { tipo: 'samsung', modelo: 'Samsung A15 128GB', imei: '356938035643809', tomaUsd: 70, tomaArs: 105000 },
+    doc: { marca: 'Samsung', modelo: 'A15', almacenamiento: '128GB', imei: '356938035643809', notas: 'Ingresó por plan canje' } });
+  op.usados[0].id = 'u1';
+  op.montos = Object.assign({}, op.montos, { tomaUsd: 340, tomaArs: 510000, diferenciaUsd: 240, diferenciaArs: 360000 });
+  ctx.DB = db; ctx.OP = op;
+  const res = await run('cjCerrarTx(DB, OP)');
+  const u1 = db.B['stock/u1'].data, u2 = db.B['stock/u2'].data, cj = db.B['canjes/' + res.canjeId].data, mov = db.B['caja_movimientos/' + res.movId].data;
+  ok(u1.costo === 405000 && u1.precio === 540000 && u2.costo === 105000 && u2.precio === 210000 && u2.marca === 'Samsung' && u2.canjeId === res.canjeId && u2.canje.esperaHasta,
+    'los dos usados entran al stock, cada uno con su costo, su precio y la espera', { u1, u2 });
+  ok(cj.usados.length === 2 && cj.usado.modelo === 'iPhone 12 128GB' && JSON.stringify(cj.stockUsadosIds) === '["u1","u2"]' && cj.tomaArs === 510000,
+    'el canje guarda los dos (y `usado` = el primero, como antes)', cj);
+  ok(mov.monto === 360000 && /iPhone 12 128GB \+ Samsung A15 128GB/.test(mov.descripcion), 'caja: la diferencia, y la descripción nombra los dos', mov);
+  ok(JSON.stringify(res.stockUsadosIds) === '["u1","u2"]', 'devuelve los dos ids');
+
+  // Anular con dos: se borran los dos
+  ctx.ID = res.canjeId; ctx.OPA = { ahora: '2026-12-17T12:00:00.000Z', fechaCaja: '2026-12-17', vendedor: '' };
+  db.B['stock/u2'].data.vendido = true; db.B['stock/u2'].v++;
+  let err = null; try { await run('cjAnularTx(DB, ID, OPA)'); } catch (e) { err = e; }
+  ok(err && err.codigo === 'usado-vendido', 'si uno de los dos ya se vendió, no se anula');
+  db.B['stock/u2'].data.vendido = false; db.B['stock/u2'].v++;
+  const a = await run('cjAnularTx(DB, ID, OPA)');
+  ok(!db.B['stock/u1'] && !db.B['stock/u2'] && a.usadosBorrados === 2 && db.B['stock/s1'].data.vendido === false, 'anular: los dos usados se borran y el equipo vuelve', a);
+
+  // Un canje viejo (solo stockUsadoId, sin stockUsadosIds) se anula igual
+  const db3 = crearDb(); conEquipo(db3);
+  ctx.DB = db3; ctx.OP = opBase();
+  const r3 = await run('cjCerrarTx(DB, OP)');
+  delete db3.B['canjes/' + r3.canjeId].data.stockUsadosIds;
+  ctx.ID = r3.canjeId;
+  const a3 = await run('cjAnularTx(DB, ID, OPA)');
+  ok(a3.usadosBorrados === 1 && !db3.B['stock/' + r3.stockUsadoId], 'un canje de antes (con un solo usado) se anula igual');
+
+  // Pantalla: "＋ Entrega otro usado más" y la elección de cuál editar
+  probarSelector();
+}
+
+function probarSelector() {
+  const nodos = {};
+  const nodo = id => nodos[id] || (nodos[id] = { id, innerHTML: '', textContent: '', value: '', dataset: {}, checked: false, disabled: false,
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, addEventListener() {} });
+  ctx.document = { getElementById: nodo, querySelectorAll: () => [] };
+  ctx.esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  ctx.navigator = { onLine: true };
+  ctx.dolarBlue = 1500;
+  run(`CJ_LISTA = LISTA; CJ = cjEstadoVacio(); Object.assign(CJ.usados[0], { tipo: 'iphone', modelo: 'iPhone 12 128GB', imei: '490154203237518' }); cjPintarUsado();`);
+  ok(/Entrega otro usado más/.test(nodo('cj-usados-sel').innerHTML), 'con uno: botón "＋ Entrega otro usado más"');
+  run('cjAgregarUsado()');
+  ok(run('CJ.usados.length') === 2 && run('CJ.activo') === 1 && nodo('cj-imei').value === '', 'al agregar, se edita el segundo (en blanco)');
+  ok(/Usado 1: iPhone 12 128GB/.test(nodo('cj-usados-sel').innerHTML) && /Quitar usado 2/.test(nodo('cj-usados-sel').innerHTML), 'arriba se ve cuál es cuál', nodo('cj-usados-sel').innerHTML);
+  ok(!/Entrega otro usado más/.test(nodo('cj-usados-sel').innerHTML), 'máximo dos');
+  run('cjVerUsado(0)');
+  ok(nodo('cj-imei').value === '490154203237518' && /📱 Usado 1/.test(nodo('cj-usado-titulo').textContent), 'al volver al 1, aparecen sus datos');
+  ctx.confirm = () => true;
+  run('cjVerUsado(1); cjQuitarUsado(1)');
+  ok(run('CJ.usados.length') === 1 && run('CJ.activo') === 0, 'se puede quitar el segundo');
+}
 
 // ── dolar.js: consulta, guardado y avisos ──
 async function probarDolar() {
@@ -419,7 +533,7 @@ function probarDueno() {
   ctx.navigator = { onLine: true };
   ctx.esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   ctx.dolarBlue = 1500;
-  run(`CJ_LISTA = LISTA; CJ = cjEstadoVacio(); CJ.tipo = 'iphone'; CJ.modelo = 'iPhone 12 128GB'; CJ.bateriaMala = false; CJ.estetica = 'impecable';
+  run(`CJ_LISTA = LISTA; CJ = cjEstadoVacio(); Object.assign(CJ.usados[0], { tipo: 'iphone', modelo: 'iPhone 12 128GB', bateriaMala: false, estetica: 'impecable' });
        CJ.equipo = { stockId: 's1', descripcion: 'iPhone 15 128GB', precioArs: 870000, costoArs: 700000 }; CJ.costoEquipo = '700000';`);
   const pantalla = () => Object.values(nodos).map(n => n.innerHTML + ' ' + n.textContent + ' ' + n.value).join(' ');
   ctx.OWNER_MODE = false;

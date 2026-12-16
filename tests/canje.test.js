@@ -17,7 +17,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { canjeNum, canjeUsd, cotizarCanje } = require(path.join(__dirname, '..', 'canje-calc.js'));
+const { canjeNum, canjeUsd, cotizarCanje, cotizarCanjeVarios } = require(path.join(__dirname, '..', 'canje-calc.js'));
 
 let fails = 0;
 const ok = (c, l, x) => { console.log((c ? '  OK  ' : '  FAIL') + ' · ' + l + (c ? '' : '  → ' + JSON.stringify(x))); if (!c) fails++; };
@@ -70,6 +70,29 @@ if (!ruta) {
     ok(bien, `${usado} · ${est}${bat ? ' · batería' : ''}${pie ? ' · piezas' : ''}${arr ? ' · arreglos ' + arr : ''}${aj ? ' · ajuste ' + aj : ''}`,
       { sale, esperado });
   });
+
+  // Con un solo usado, la cuenta de "varios" da exactamente lo mismo
+  const todosIguales = TABLA.every(([usado, est, bat, pie, arr, aj, pe, ce, gas]) => {
+    const m = lista.modelos.find(x => norm(x.modelo) === norm(usado));
+    if (!m) return false;
+    const d = { tipo: m.tipo, costo: m.costo, venta: m.venta, bateriaMala: bat, piezas: pie, estetica: est, arreglos: arr };
+    const com = { ajuste: aj, precioEquipo: pe, costoEquipo: ce, gastos: gas, dolar: 1705 };
+    const a = cotizarCanje(Object.assign({}, d, com), lista.config);
+    const b = cotizarCanjeVarios([d], com, lista.config); delete b.items;
+    return JSON.stringify(a) === JSON.stringify(b);
+  });
+  ok(todosIguales, 'con un solo usado, cotizarCanjeVarios da igual que cotizarCanje en los 12 casos');
+
+  console.log('\n3) Dos usados por un equipo (dólar 1705)');
+  // iPhone 14 Pro 128GB impecable (USD 350 / $ 597.000) + Samsung A23 128GB
+  // impecable (USD 65 / $ 111.000) por un equipo de USD 510 con costo 460
+  const md = nombre => { const m = lista.modelos.find(x => norm(x.modelo) === norm(nombre));
+    return { tipo: m.tipo, costo: m.costo, venta: m.venta, bateriaMala: false, piezas: false, estetica: 'impecable', arreglos: 0 }; };
+  const r2 = cotizarCanjeVarios([md('iPhone 14 Pro 128GB'), md('Samsung A23 128GB')],
+    { ajuste: 0, precioEquipo: 510, costoEquipo: 460, gastos: 0, dolar: 1705 }, lista.config);
+  const sale2 = [r2.toma, r2.tomaArs, r2.diferencia, r2.diferenciaArs, r2.gananciaUsado, r2.gananciaTotal];
+  const esp2 = [415, 708000, 95, 162000, 150, 200];
+  ok(sale2.every((v, i) => iguales(v, esp2[i])), 'iPhone 14 Pro + Samsung A23 por USD 510: toma 415 / $ 708.000, paga 95 / $ 162.000', { sale: sale2, esperado: esp2 });
 }
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
