@@ -71,7 +71,7 @@ ok(/diferencia: esperado === null \? null : total - esperado/.test(leer('chequeo
 console.log('\n6) Enganchado');
 ok(/label: 'Modo mostrador \(esta compu\)'/.test(caja) && /hide: !\(typeof tpEsDueno === 'function' && tpEsDueno\(\)\), onClick: cajaMostradorToggle/.test(caja), 'caja → Arqueo y chequeos → 🙈 Modo mostrador (solo el dueño lo prende o lo apaga)');
 ok(/label: 'Modo dueño', hide: emp && !\(typeof tpCuentaDueno/.test(caja), 'el "Modo dueño" sigue en el menú en modo mostrador');
-ok(/tpRepintar\(\)/.test(leer('caja_extra.js')) && /tpRepintar/.test(leer('app.js')), 'al poner o sacar el PIN, la pantalla se repinta');
+ok(/tpRepintar\(\)/.test(leer('caja_extra.js')) && /tpRepintar/.test(leer('owner-mode.js')), 'al poner o sacar el PIN, la pantalla se repinta');
 ok(/tp-mostrador \.owner-lock-btn\.solo-dueno/.test(leer('roles.js')), 'en la página principal el candado del modo dueño sigue a la vista');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');

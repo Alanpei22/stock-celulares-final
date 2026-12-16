@@ -1,8 +1,12 @@
-const CACHE = 'cel-v474';
+const CACHE = 'cel-v476';
 const SHELL = ['manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'mp-logo.png',
   // Banners de las notificaciones: cacheados para que el aviso salga completo
   // aunque el celu esté con mala señal cuando llega el push.
-  'push-nuevo.png', 'push-estado.png'];
+  'push-nuevo.png', 'push-estado.png',
+  // Los archivos nuevos que carga index.html desde Plan canje (16/12): si el
+  // celu abre la app sin señal justo después de actualizar, igual están.
+  // (Igual se piden primero a la red: ver más abajo.)
+  'dolar.js', 'owner-mode.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
@@ -19,6 +23,11 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   const ext = url.pathname.split('.').pop();
+
+  // 💲 El dólar (dolarapi) NUNCA del caché: un valor viejo cotiza mal un
+  // plan canje. Ni se intercepta: va directo a la red (dolar.js guarda el
+  // último bueno por su cuenta si la API se cae).
+  if (url.hostname === 'dolarapi.com' || url.hostname.endsWith('.dolarapi.com')) return;
 
   // HTML: network-first — siempre busca la versión más nueva
   if (ext === 'html' || url.pathname.endsWith('/')) {

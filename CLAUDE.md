@@ -80,6 +80,22 @@ usa la app en el mostrador, no un programador.
 - Todo lo que tenga campo `billetera` queda afuera de la Caja Dueño y del
   informe financiero. Pruebas: `test-billetera.js`, `test-retiros-caja-dueno.js`.
 
+## Plan canje (canje.html)
+
+- Hay DOS canjes: `canje.js` es el de adentro de la venta de equipo (Stock y
+  Caja, desde el 17/11). La página **Plan canje** (botón Canje de la barra) es
+  aparte: `canje.html` + `canje-pagina.js` + `canje.css`. Las cuentas están
+  SOLO en `canje-calc.js` (`cotizarCanje`), que no se toca sin la tabla de
+  `tests/canje.test.js`.
+- Lista de precios en `config/canjePrecios` (la importa el dueño desde la app;
+  los costos NO van al repo). Cotizaciones y canjes en `canjes/{id}`.
+- Cerrar = una transacción: equipo vendido + usado al stock (con `origen:
+  'canje'`, la espera de días y el bloque `canje` de canje.js) + canje cerrado
+  + diferencia a la caja. Anular (modo dueño) lo revierte.
+- `dolar.js` (blue venta + $10, se actualiza solo) y `owner-mode.js` (PIN de
+  dueño) son compartidos entre index.html y canje.html.
+- Tabla con la lista real: `node tests/canje.test.js ruta/al/precios.json`.
+
 ## Cosas que no son obvias
 
 - **Las reglas de Firebase NO viajan con el push.** Si cambiás

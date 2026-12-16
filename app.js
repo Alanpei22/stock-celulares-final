@@ -217,191 +217,8 @@ function _soloDueno() { return typeof tpEsEmpleado === 'function' && tpEsEmplead
 // Permiso del empleado (👥 Empleados → 🔐). Sin roles.js, como antes: todo.
 function _puede(p) { return typeof tpPuede !== 'function' || tpPuede(p); }
 
-let OWNER_MODE = false;
-let _ownerPinBuf = '';
-let _ownerLockTimer = null;
-let _ownerPinCallback = null; // función a ejecutar tras PIN correcto
-
-// Verificar PIN sin entrar a modo dueño — para acciones puntuales
-function requireOwnerPin(onSuccess, mensaje) {
-  if (typeof tpFrenarEmpleado === 'function' && tpFrenarEmpleado('El modo dueño')) return;
-  _ownerPinCallback = onSuccess;
-  _ownerPinBuf = '';
-  _updateOwnerDots();
-  const err = document.getElementById('owner-pin-error');
-  if (err) err.textContent = '';
-  // Si falta un pedazo del cartel, igual se abre: antes un null acá cortaba
-  // todo en silencio y "Próximo N° de orden" o el backup no hacían nada.
-  const sub = document.getElementById('owner-pin-sub');
-  if (sub) {
-    sub.textContent = mensaje || 'Ingresá el PIN de dueño para continuar';
-    sub.style.color = '#f59e0b';
-  }
-  document.getElementById('owner-pin-overlay').classList.remove('hidden');
-  document.getElementById('owner-pin-modal').classList.remove('hidden');
-}
-
-function toggleOwnerLock() {
-  if (OWNER_MODE) { lockOwnerMode(); return; }
-  if (typeof tpFrenarEmpleado === 'function' && tpFrenarEmpleado('El modo dueño')) return;
-  openOwnerPinModal();
-}
-
-async function openOwnerPinModal() {
-  if (typeof tpFrenarEmpleado === 'function' && tpFrenarEmpleado('El modo dueño')) return;
-  _ownerPinBuf = '';
-  _updateOwnerDots();
-  document.getElementById('owner-pin-error').textContent = '';
-  // Detectar si es primer uso para mostrar mensaje apropiado
-  try {
-    const doc = await db.collection('config').doc('owner').get();
-    const sub = document.getElementById('owner-pin-sub');
-    if (!doc.exists || !doc.data().pin) {
-      sub.textContent = 'Primera vez: elegí tu PIN de 4 dígitos';
-      sub.style.color = '#f59e0b';
-    } else {
-      sub.textContent = 'Ingresá tu PIN de dueño';
-      sub.style.color = '';
-    }
-  } catch {}
-  document.getElementById('owner-pin-overlay').classList.remove('hidden');
-  document.getElementById('owner-pin-modal').classList.remove('hidden');
-}
-
-function closeOwnerPinModal() {
-  document.getElementById('owner-pin-overlay').classList.add('hidden');
-  document.getElementById('owner-pin-modal').classList.add('hidden');
-  _ownerPinBuf = '';
-  _ownerPinCallback = null;
-  hidePinResetConfirm('owner');
-}
-
-function addOwnerPin(d) {
-  if (_ownerPinBuf.length >= 4) return;
-  _ownerPinBuf += d;
-  _updateOwnerDots();
-  if (_ownerPinBuf.length === 4) setTimeout(submitOwnerPin, 200);
-}
-
-function backOwnerPin() {
-  _ownerPinBuf = _ownerPinBuf.slice(0, -1);
-  _updateOwnerDots();
-}
-
-function clearOwnerPin() {
-  _ownerPinBuf = '';
-  _updateOwnerDots();
-}
-
-function showPinResetConfirm(ctx) {
-  const el = document.getElementById(ctx + '-pin-reset-confirm');
-  if (el) el.classList.remove('hidden');
-}
-function hidePinResetConfirm(ctx) {
-  const el = document.getElementById(ctx + '-pin-reset-confirm');
-  if (el) el.classList.add('hidden');
-}
-async function doResetOwnerPin(ctx) {
-  try {
-    await db.collection('config').doc('owner').delete();
-    hidePinResetConfirm(ctx);
-    closeOwnerPinModal();
-    toast('PIN reseteado. El próximo PIN que ingreses quedará guardado.', 'success');
-  } catch(e) {
-    toast('Error al resetear PIN', 'error');
-  }
-}
-
-function _updateOwnerDots() {
-  document.querySelectorAll('#owner-pin-dots span').forEach((d, i) => {
-    d.classList.toggle('filled', i < _ownerPinBuf.length);
-  });
-}
-
-async function submitOwnerPin() {
-  const pin = _ownerPinBuf;
-  try {
-    // SEGURIDAD: verificación con hash (SHA-256) + migración de PIN legacy
-    const result = await verifyOwnerPin(db, pin);
-    if (result.created) {
-      closeOwnerPinModal();
-      unlockOwnerMode();
-      toast('🔑 PIN de dueño configurado', 'success');
-      return;
-    }
-    if (result.ok) {
-      // Se agarra ANTES de cerrar: closeOwnerPinModal() borra el callback (así
-      // cancelar con ✕ no deja nada pendiente), y cerrar primero hacía que el
-      // PIN correcto no hiciera nada ("Próximo N° de orden", backup…).
-      const cb = _ownerPinCallback;
-      _ownerPinCallback = null;
-      closeOwnerPinModal();
-      if (cb) {
-        cb();
-      } else {
-        unlockOwnerMode();
-      }
-    } else {
-      document.getElementById('owner-pin-error').textContent = 'PIN incorrecto';
-      _ownerPinBuf = '';
-      _updateOwnerDots();
-    }
-  } catch(e) {
-    console.error('submitOwnerPin:', e);
-    document.getElementById('owner-pin-error').textContent = 'Error de conexión';
-    _ownerPinBuf = '';
-    _updateOwnerDots();
-  }
-}
-
-function unlockOwnerMode() {
-  OWNER_MODE = true;
-  document.body.classList.add('owner-mode');
-  document.querySelectorAll('.owner-lock-btn').forEach(b => {
-    const iconEl = b.querySelector('.lock-icon');
-    if (iconEl) iconEl.textContent = '🔓'; else b.textContent = '🔓';
-    b.title = 'Bloquear';
-  });
-  clearTimeout(_ownerLockTimer);
-  _ownerLockTimer = setTimeout(lockOwnerMode, 15 * 60 * 1000);
-  toast('🔓 Modo dueño activo', 'success');
-  if (typeof tpRepintar === 'function' && typeof tpMostrador === 'function' && tpMostrador()) tpRepintar();
-}
-
-// El modo dueño se bloquea a los 15 minutos SIN USO, no a los 15 minutos de
-// poner el PIN. Antes se cortaba aunque lo estuvieras usando: cargando costos
-// en lista se venció a la mitad y no dejaba guardar (se perdieron 21 costos).
-// Cualquier toque o tecla vuelve a contar los 15 minutos; una pantalla que
-// queda sola en el mostrador se sigue bloqueando igual.
-// (Se re-arma como mucho cada 30 segundos: no hace falta en cada tecla.)
-let _ownerUltimoUso = 0;
-function _ownerRenovarPorUso() {
-  if (!OWNER_MODE) return;
-  const ahora = Date.now();
-  if (ahora - _ownerUltimoUso < 30 * 1000) return;
-  _ownerUltimoUso = ahora;
-  clearTimeout(_ownerLockTimer);
-  _ownerLockTimer = setTimeout(lockOwnerMode, 15 * 60 * 1000);
-}
-if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-  ['pointerdown', 'keydown', 'input'].forEach(ev =>
-    document.addEventListener(ev, _ownerRenovarPorUso, { capture: true, passive: true }));
-}
-
-function lockOwnerMode() {
-  const estaba = OWNER_MODE;
-  OWNER_MODE = false;
-  document.body.classList.remove('owner-mode');
-  clearTimeout(_ownerLockTimer);
-  // aplicarRol llama a esto: solo se repinta si de verdad se estaba en modo dueño
-  if (estaba && typeof tpRepintar === 'function' && typeof tpMostrador === 'function' && tpMostrador()) setTimeout(tpRepintar, 0);
-  document.querySelectorAll('.owner-lock-btn').forEach(b => {
-    const iconEl = b.querySelector('.lock-icon');
-    if (iconEl) iconEl.textContent = '🔒'; else b.textContent = '🔒';
-    b.title = 'Modo dueño';
-  });
-  toast('🔒 Vista bloqueada', 'info');
-}
+// El modo dueño (OWNER_MODE, el PIN y el bloqueo a los 15 minutos) está en
+// owner-mode.js: lo comparte con Plan canje (canje.html).
 
 // ── Auth — Firebase ──────────────────────────────────────
 function showApp() {
@@ -428,7 +245,7 @@ let pendingSellId = null;
 let appInited = false;
 let currentTab = 'ventas';
 let PRICES = {};
-let dolarBlue = null;
+// dolarBlue (el dólar del local: blue venta + $10) vive en dolar.js
 
 // ── Datos del negocio (salen impresos en los comprobantes) ──
 const BIZDATA_KEY = 'cel_bizdata';
@@ -487,7 +304,7 @@ async function syncConfigFromFirestore() {
     // Los ajustes de los carteles (garantias y color) viajan con el resto:
     // se cargan en el mostrador y el celular los ve igual.
     if (d.carteles && typeof cartCfgDesdeFirestore === 'function') cartCfgDesdeFirestore(d.carteles);
-    if (d.dolarManual > 0) { localStorage.setItem('dolarManual', d.dolarManual); dolarBlue = d.dolarManual; changed = true; }
+    if (d.dolarManual > 0) { localStorage.setItem('dolarManual', d.dolarManual); if (typeof dolarManualAplicar === 'function') dolarManualAplicar(d.dolarManual); else dolarBlue = d.dolarManual; changed = true; }
     if (changed) render();
   } catch {}
 }
@@ -507,28 +324,15 @@ function savePrices() {
   localStorage.setItem(PRICES_KEY, JSON.stringify(PRICES));
   db.collection('config').doc('appSettings').set({ prices: PRICES }, { merge: true }).catch(() => {});
 }
-async function fetchDolarBlue() {
-  // Si hay override manual guardado, usarlo
-  const manual = parseInt(localStorage.getItem('dolarManual')) || 0;
-  if (manual > 0) {
-    dolarBlue = manual;
-    renderSettingsPrices();
-    return;
-  }
-  try {
-    const r = await fetch('https://dolarapi.com/v1/dolares/blue');
-    const d = await r.json();
-    dolarBlue = Math.round(d.venta || d.compra || 0) + 10;
-  } catch(e) { dolarBlue = null; }
-  renderSettingsPrices();
-}
+// fetchDolarBlue() está en dolar.js: ahora se actualiza sola cada 30 minutos
+// y guarda el último valor bueno por si dolarapi se cae.
 
 function saveDolarManual() {
   const val = parseInt(document.getElementById('dolar-blue-input').value) || 0;
   if (val <= 0) { toast('Ingresá un valor válido', 'error'); return; }
   localStorage.setItem('dolarManual', val);
   db.collection('config').doc('appSettings').set({ dolarManual: val }, { merge: true }).catch(() => {});
-  dolarBlue = val;
+  if (typeof dolarManualAplicar === 'function') dolarManualAplicar(val); else dolarBlue = val;
   renderSettingsPrices();
   render();
   toast('💲 Cotización guardada: $' + val.toLocaleString('es-AR'), 'success');
@@ -538,7 +342,6 @@ function resetDolarManual() {
   localStorage.removeItem('dolarManual');
   db.collection('config').doc('appSettings').set({ dolarManual: 0 }, { merge: true }).catch(() => {});
   toast('Cotización: volviendo a API…', 'info');
-  dolarBlue = null;
   fetchDolarBlue().then(() => render());
 }
 function saveBizImage() {
@@ -575,7 +378,12 @@ function initApp() {
   // Chequeo de caja obligatorio: también traba acá, si no alcanzaba con
   // quedarse en Reparaciones para seguir trabajando sin contar la plata.
   if (typeof initChequeoCaja === 'function') initChequeoCaja();
-  fetchDolarBlue();
+  // 💲 Dólar: al abrir, cada 30 min y al volver a la pestaña (dolar.js). Cuando
+  // cambia, la lista del stock se repinta sola (los precios en dólares).
+  if (typeof dolarIniciar === 'function') dolarIniciar(); else fetchDolarBlue();
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('dolar-actualizado', () => { try { render(); } catch {} });
+  }
   applyBizImage();
   setTimeout(logAccess, 800);
 
@@ -1866,6 +1674,7 @@ function openDetail(id) {
       ${!p.vendido ? tile('📲', 'Estado', `eeEstadoDe('${p.id}')`) : ''}
       ${!p.vendido ? tile('✨', 'Historia', `heAbrir('${p.id}')`) : ''}
       ${!p.vendido ? tile('🏷️', 'Etiqueta', `etiquetaDe('${p.id}')`) : ''}
+      ${!p.vendido ? tile('🔄', 'Plan canje', `window.location.href='canje.html?equipo=' + encodeURIComponent('${p.id}')`) : ''}
       ${!p.vendido && !p.reservado ? tile('✏️', 'Editar', `closeDetail();openForm('${p.id}')`) : ''}
       ${p.reservado ? tile('📄', 'Comprobante reserva', `printReservaDe('${p.id}')`) : ''}
       ${p.vendido ? tile('📄', 'Comprobante A5', `printVentaTicket('${p.id}','','A5')`) : ''}

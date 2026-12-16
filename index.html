@@ -42,6 +42,7 @@
   <button class="sb-item" onclick="window.location.href='caja.html?tab=inventario'"><span class="sb-ico">◈</span>Accesorios</button>
   <button class="sb-item req-reporte" onclick="window.location.href='caja.html?action=reporte'"><span class="sb-ico">▦</span>Reporte del día</button>
   <button class="sb-item" onclick="window.location.href='vales.html'"><span class="sb-ico">🎟</span>Vales de protector</button>
+  <button class="sb-item" onclick="window.location.href='canje.html'"><span class="sb-ico">🔄</span>Plan canje</button>
 </aside>
 
 <div id="app" class="app-hidden">
@@ -454,7 +455,8 @@
     <span class="lista-fab-ico">📋</span><span class="lista-fab-txt">Lista</span>
   </button>
 
-  <nav class="bottom-nav nav--6">
+  <!-- 7 botones desde Plan canje (16/12): nav--6 trae lo de siempre y nav--7 lo achica -->
+  <nav class="bottom-nav nav--6 nav--7">
     <button class="nav-btn req-reporte" id="nav-dash" onclick="switchSection('dash')">
       <span class="nav-ico-wrap">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z"/><path d="M9 21V12h6v9"/></svg></span>
@@ -488,6 +490,11 @@
     <button class="nav-btn" id="nav-vales" onclick="window.location.href='vales.html'">
       <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/></svg></span>
       <span class="nav-lbl">Vales</span>
+    </button>
+    <!-- 🔄 Plan canje (canje.html): cotizar el usado que deja el cliente -->
+    <button class="nav-btn" id="nav-canje" onclick="window.location.href='canje.html'">
+      <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/></svg></span>
+      <span class="nav-lbl">Canje</span>
     </button>
   </nav>
 
@@ -1812,6 +1819,9 @@
 <script defer src="firebase-config.js"></script>
 <script defer src="auth.js"></script>
 <script defer src="roles.js"></script>
+<!-- 💲 Dólar al día (dolar.js) y 🔒 modo dueño (owner-mode.js): compartidos con Plan canje -->
+<script defer src="dolar.js"></script>
+<script defer src="owner-mode.js"></script>
 <!-- 🌐 Local / Online en cada venta (canal-venta.js) -->
 <script defer src="canal-venta.js"></script>
 <script defer src="chequeo.js"></script>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#3a1e4a">
+  <title>Plan canje — TechPoint</title>
+  <!-- 🔄 Plan canje: cotiza el usado que entrega el cliente, calcula la
+       diferencia por el equipo que se lleva y, al cerrar, actualiza el stock
+       y la caja en una sola transacción (canje-pagina.js). Las cuentas están
+       en canje-calc.js; el dólar, en dolar.js. -->
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="canje.css">
+</head>
+<body>
+
+<!-- Auth guard — el login real está en login.html -->
+<div id="login-screen" style="display:flex;align-items:center;justify-content:center;min-height:100dvh;background:#3a1e4a">
+  <span style="font-size:2.5rem">🔄</span>
+</div>
+
+<div id="app" class="app-hidden">
+
+  <header>
+    <div class="hdr-top">
+      <div class="hdr-brand">
+        <button class="hdr-btn hdr-back-btn" onclick="window.location.href='index.html'" title="Volver">←</button>
+        <img class="cj-logo" src="marca/logo-techpoint.png" alt="" width="34" height="34">
+        <h1>Plan canje</h1>
+      </div>
+      <div class="hdr-actions">
+        <button class="hdr-btn dark-toggle-btn" onclick="toggleDarkMode()" title="Modo oscuro">🌙</button>
+        <button class="hdr-btn owner-lock-btn" onclick="toggleOwnerLock()" title="Modo dueño">🔒</button>
+      </div>
+    </div>
+    <nav class="cj-tabs" role="tablist">
+      <button type="button" class="cj-tab cj-tab--on" data-tab="cotizar" onclick="cjTab('cotizar')">Cotizar</button>
+      <button type="button" class="cj-tab" data-tab="historial" onclick="cjTab('historial')">Historial</button>
+      <button type="button" class="cj-tab" data-tab="precios" onclick="cjTab('precios')">Precios</button>
+    </nav>
+  </header>
+
+  <!-- Barra fija con el resultado -->
+  <div id="cj-barra" class="cj-barra" aria-live="polite">
+    <div class="cj-barra-txt">
+      <div id="cj-barra-toma" class="cj-barra-toma">USD –</div>
+      <div id="cj-barra-sub" class="cj-barra-sub">Elegí el usado</div>
+    </div>
+    <div class="cj-barra-btns">
+      <button type="button" class="cj-regateo" onclick="cjAjuste(-5)" aria-label="Bajar 5 dólares">−5</button>
+      <button type="button" class="cj-regateo" onclick="cjAjuste(5)" aria-label="Subir 5 dólares">+5</button>
+    </div>
+  </div>
+
+  <main class="cj-main">
+
+    <!-- ═════════════ COTIZAR ═════════════ -->
+    <section id="cj-sec-cotizar" class="cj-sec">
+
+      <div id="cj-sin-lista" class="cj-card cj-aviso hidden"></div>
+
+      <!-- Dólar -->
+      <div class="cj-card cj-dolar">
+        <div class="cj-dolar-fila">
+          <span class="cj-dolar-val" id="cj-dolar-val">$ –</span>
+          <span class="cj-dolar-txt" id="cj-dolar-txt">Buscando el dólar…</span>
+        </div>
+        <div class="cj-dolar-fila">
+          <input id="cj-dolar-manual" class="fi cj-in-chico" type="text" inputmode="decimal" placeholder="Otro valor, solo para esta cotización" autocomplete="off">
+          <button type="button" id="cj-dolar-auto" class="btn-secondary cj-btn-chico hidden" onclick="cjDolarAuto()">Volver al automático</button>
+        </div>
+      </div>
+
+      <!-- El usado -->
+      <div class="cj-card">
+        <h2 class="cj-h2" id="cj-usado-titulo">📱 El usado que entrega</h2>
+        <!-- Hasta 2 usados: cuál se está editando y "＋ Entrega otro usado más" -->
+        <div class="cj-chips" id="cj-usados-sel"></div>
+        <div class="cj-lbl">Marca</div>
+        <div class="cj-chips" id="cj-tipo"></div>
+        <div id="cj-modelo-box"></div>
+        <div class="cj-lbl" id="cj-bat-lbl">Batería</div>
+        <div class="cj-chips" id="cj-bateria"></div>
+        <div class="cj-lbl">Estética</div>
+        <div class="cj-chips" id="cj-estetica"></div>
+        <label class="cj-check"><input type="checkbox" id="cj-piezas"> Tiene piezas cambiadas</label>
+        <div class="fg">
+          <label class="fl" for="cj-arreglos">Arreglos que necesita</label>
+          <input id="cj-arreglos" class="fi" type="text" inputmode="decimal" placeholder="0 (USD o $)" autocomplete="off">
+          <div class="cj-conv" id="cj-arreglos-conv"></div>
+        </div>
+        <div class="fg">
+          <label class="fl" for="cj-imei">IMEI <span class="cj-opc">(opcional al cotizar)</span></label>
+          <input id="cj-imei" class="fi" type="text" inputmode="numeric" maxlength="15" placeholder="15 números (*#06#)" autocomplete="off">
+          <div class="cj-conv" id="cj-imei-est"></div>
+        </div>
+        <div class="cj-lbl">Control antes de tomarlo</div>
+        <label class="cj-check"><input type="checkbox" id="cj-ctl-cuenta"> iCloud o cuenta Google cerrada</label>
+        <label class="cj-check"><input type="checkbox" id="cj-ctl-imei"> IMEI sin bloqueo (ENACOM)</label>
+        <label class="cj-check"><input type="checkbox" id="cj-ctl-dni"> DNI del titular</label>
+      </div>
+
+      <!-- El equipo que se lleva -->
+      <div class="cj-card">
+        <h2 class="cj-h2">🛍️ El equipo que se lleva</h2>
+        <div id="cj-equipo-elegido"></div>
+        <div id="cj-equipo-buscar">
+          <input id="cj-buscar" class="fi" type="search" placeholder="Buscar en el stock: modelo, capacidad…" autocomplete="off">
+          <div id="cj-resultados" class="cj-resultados"></div>
+          <button type="button" class="btn-secondary cj-btn-ancho" onclick="cjOtroEquipo()">＋ Otro equipo (a mano)</button>
+        </div>
+      </div>
+
+      <!-- Solo modo dueño: lo llena canje-pagina.js SOLO con el PIN puesto -->
+      <div id="cj-dueno" class="cj-card cj-dueno hidden"></div>
+
+      <!-- Mensaje -->
+      <div class="cj-card">
+        <h2 class="cj-h2">💬 Mensaje para el cliente</h2>
+        <pre id="cj-mensaje" class="cj-mensaje"></pre>
+        <div class="cj-fila-btns">
+          <button type="button" id="cj-copiar" class="btn-secondary" onclick="cjCopiar()">📋 Copiar</button>
+          <button type="button" id="cj-wa" class="btn-secondary" onclick="cjWhatsApp()">🟢 WhatsApp</button>
+          <button type="button" id="cj-guardar" class="btn-secondary" onclick="cjGuardarCotizacion()">💾 Guardar</button>
+        </div>
+        <div id="cj-reabierta" class="cj-nota hidden"></div>
+      </div>
+
+      <!-- Cerrar -->
+      <div class="cj-card">
+        <h2 class="cj-h2">✅ Cerrar canje</h2>
+        <div class="cj-grid2">
+          <div class="fg">
+            <label class="fl" for="cj-cli-nombre">Nombre del titular</label>
+            <input id="cj-cli-nombre" class="fi" type="text" autocomplete="off">
+          </div>
+          <div class="fg">
+            <label class="fl" for="cj-cli-dni">DNI</label>
+            <input id="cj-cli-dni" class="fi" type="text" inputmode="numeric" autocomplete="off">
+          </div>
+        </div>
+        <div class="fg">
+          <label class="fl" for="cj-cli-tel">Teléfono <span class="cj-opc">(opcional)</span></label>
+          <input id="cj-cli-tel" class="fi" type="tel" autocomplete="off">
+        </div>
+        <div class="cj-grid2">
+          <div class="fg">
+            <label class="fl" for="cj-vendedor">Vendedor</label>
+            <select id="cj-vendedor" class="fs"></select>
+          </div>
+          <div class="fg">
+            <label class="fl" for="cj-pago">Forma de pago</label>
+            <select id="cj-pago" class="fs"></select>
+          </div>
+        </div>
+        <!-- Un "a cuánto se vende" por cada usado (canje-pagina.js) -->
+        <div id="cj-precios-usados"></div>
+        <label class="cj-check"><input type="checkbox" id="cj-reg-caja" checked> Registrar en caja</label>
+        <div id="cj-faltan" class="cj-faltan"></div>
+        <button type="button" id="cj-cerrar" class="btn-primary cj-btn-ancho" onclick="cjCerrar()" disabled>Cerrar canje</button>
+        <button type="button" class="btn-secondary cj-btn-ancho" onclick="cjNueva()">Empezar otra cotización</button>
+      </div>
+    </section>
+
+    <!-- ═════════════ HISTORIAL ═════════════ -->
+    <section id="cj-sec-historial" class="cj-sec hidden">
+      <div class="cj-card">
+        <div class="cj-chips" id="cj-hist-filtro"></div>
+        <input id="cj-hist-buscar" class="fi" type="search" placeholder="Buscar por modelo, IMEI o cliente" autocomplete="off">
+        <div id="cj-hist-lista"></div>
+      </div>
+    </section>
+
+    <!-- ═════════════ PRECIOS (solo dueño) ═════════════ -->
+    <section id="cj-sec-precios" class="cj-sec hidden">
+      <div id="cj-precios"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Modal PIN Dueño (el mismo de index.html; lo maneja owner-mode.js) -->
+<div id="owner-pin-overlay" class="nota-overlay hidden" onclick="closeOwnerPinModal()"></div>
+<div id="owner-pin-modal" class="owner-pin-modal hidden">
+  <div class="nota-modal-hdr">
+    <span>🔒 Modo Dueño</span>
+    <button type="button" onclick="closeOwnerPinModal()">✕</button>
+  </div>
+  <p class="owner-pin-sub" id="owner-pin-sub">Ingresá tu PIN de dueño</p>
+  <div class="pin-dots owner-pin-dots" id="owner-pin-dots">
+    <span></span><span></span><span></span><span></span>
+  </div>
+  <p class="pin-error" id="owner-pin-error"></p>
+  <div class="pin-grid owner-pin-grid">
+    <button class="pin-btn" onclick="addOwnerPin('1')">1</button>
+    <button class="pin-btn" onclick="addOwnerPin('2')">2</button>
+    <button class="pin-btn" onclick="addOwnerPin('3')">3</button>
+    <button class="pin-btn" onclick="addOwnerPin('4')">4</button>
+    <button class="pin-btn" onclick="addOwnerPin('5')">5</button>
+    <button class="pin-btn" onclick="addOwnerPin('6')">6</button>
+    <button class="pin-btn" onclick="addOwnerPin('7')">7</button>
+    <button class="pin-btn" onclick="addOwnerPin('8')">8</button>
+    <button class="pin-btn" onclick="addOwnerPin('9')">9</button>
+    <button class="pin-btn pin-clear" onclick="clearOwnerPin()">✕</button>
+    <button class="pin-btn" onclick="addOwnerPin('0')">0</button>
+    <button class="pin-btn pin-back" onclick="backOwnerPin()">⌫</button>
+  </div>
+  <button class="pin-reset-link" onclick="showPinResetConfirm('owner')">Olvidé mi PIN — resetear</button>
+  <div id="owner-pin-reset-confirm" class="pin-reset-confirm hidden">
+    <p class="pin-reset-warn">¿Borrar el PIN actual y crear uno nuevo?</p>
+    <div class="pin-reset-btns">
+      <button class="pin-reset-cancel" onclick="hidePinResetConfirm('owner')">Cancelar</button>
+      <button class="pin-reset-ok" onclick="doResetOwnerPin('owner')">Sí, resetear</button>
+    </div>
+  </div>
+</div>
+
+<input id="cj-importar-file" type="file" accept="application/json,.json" class="hidden">
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<!-- Lo de siempre: toast/esc/modo oscuro/PIN (utils.js), Firebase, sesión y
+     roles; el dólar (dolar.js), el modo dueño (owner-mode.js) y el registro
+     de stock (movstock.js) son los mismos archivos que usa index.html -->
+<script src="utils.js"></script>
+<script src="firebase-config.js"></script>
+<script src="auth.js"></script>
+<script src="roles.js"></script>
+<script src="dolar.js"></script>
+<script src="owner-mode.js"></script>
+<script src="movstock.js"></script>
+<script src="canje-calc.js"></script>
+<script src="canje-pagina.js"></script>
+</body>
+</html>

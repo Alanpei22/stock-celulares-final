@@ -1,0 +1,188 @@
+/* ══════════════════════════════════════════
+   PLAN CANJE — TechPoint (canje.html)
+   Usa las variables de style.css (modo claro/oscuro) y suma los colores de
+   la marca: violeta, amarillo, rojo y lila del logo.
+   Pensada primero para el celular: nada se sale de 320 px.
+   ══════════════════════════════════════════ */
+
+:root {
+  --cj-violeta: #3a1e4a;
+  --cj-amarillo: #f7c641;
+  --cj-rojo: #e14b3b;
+  --cj-lila: #8e6bb5;
+  --cj-crema: #fff4e0;
+  --cj-ok: #15803d;
+  --cj-barra-bg: #3a1e4a;
+  --cj-barra-tx: #fff4e0;
+  --cj-chip-on-bg: #3a1e4a;
+  --cj-chip-on-tx: #f7c641;
+  --cj-aviso-bg: #fff4e0;
+  --cj-aviso-tx: #5b3a12;
+  --cj-alerta-bg: #fde8e6;
+  --cj-alerta-tx: #8f1d12;
+}
+body.dark {
+  --cj-barra-bg: #241230;
+  --cj-barra-tx: #fff4e0;
+  --cj-chip-on-bg: #f7c641;
+  --cj-chip-on-tx: #241230;
+  --cj-aviso-bg: #2e2412;
+  --cj-aviso-tx: #fde7b0;
+  --cj-alerta-bg: #3b0f0b;
+  --cj-alerta-tx: #fecaca;
+  --cj-rojo: #ff7a6b;
+  --cj-ok: #4ade80;
+}
+
+html, body { max-width: 100%; overflow-x: hidden; }
+
+.cj-logo { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+.hdr-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.hdr-brand h1 { font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Pestañas */
+.cj-tabs { display: flex; gap: 6px; }
+.cj-tab {
+  flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--card); color: var(--text2);
+  border-radius: 999px; padding: 8px 4px; font-size: .85rem; font-weight: 700; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cj-tab--on { background: var(--cj-chip-on-bg); color: var(--cj-chip-on-tx); border-color: transparent; }
+
+/* Barra fija del resultado */
+.cj-barra {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+  background: var(--cj-barra-bg); color: var(--cj-barra-tx);
+  padding: 10px 12px; z-index: 40;
+  box-shadow: 0 4px 14px rgba(58, 30, 74, .25);
+}
+.cj-barra--no { background: #7f1d1d; }
+.cj-barra-txt { flex: 1; min-width: 0; }
+.cj-barra-toma { font-size: 1.02rem; font-weight: 900; line-height: 1.2; color: var(--cj-amarillo); overflow-wrap: anywhere; }
+.cj-barra-sub { font-size: .76rem; opacity: .92; line-height: 1.3; overflow-wrap: anywhere; }
+.cj-barra-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.cj-regateo {
+  min-width: 44px; min-height: 40px; border-radius: 10px; border: 1.5px solid rgba(255, 244, 224, .5);
+  background: transparent; color: var(--cj-barra-tx); font-weight: 900; font-size: .95rem; cursor: pointer;
+}
+.cj-regateo:active { background: rgba(255, 255, 255, .15); }
+
+.cj-main {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 12px 12px 40px; max-width: 720px; width: 100%; margin: 0 auto;
+}
+.cj-sec { display: flex; flex-direction: column; gap: 12px; }
+
+.cj-card {
+  background: var(--card); border: 1px solid var(--brd); border-radius: var(--radius);
+  padding: 14px; display: flex; flex-direction: column; gap: 10px; color: var(--t1); min-width: 0;
+}
+.cj-h2 { font-size: .98rem; font-weight: 800; color: var(--t1); }
+.cj-h2 small { color: var(--t3); font-weight: 600; }
+.cj-lbl { font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
+.cj-opc { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.cj-nota { font-size: .8rem; color: var(--t2); line-height: 1.4; }
+.cj-conv { font-size: .78rem; color: var(--t2); min-height: 1em; }
+.cj-rojo { color: var(--cj-rojo) !important; font-weight: 700; }
+
+.cj-aviso { background: var(--cj-aviso-bg); color: var(--cj-aviso-tx); border-color: var(--cj-amarillo); }
+.cj-aviso-chico { font-size: .8rem; font-weight: 700; color: var(--cj-aviso-tx); background: var(--cj-aviso-bg); border-radius: 8px; padding: 6px 8px; }
+.cj-alerta { background: var(--cj-alerta-bg); color: var(--cj-alerta-tx); border-radius: 10px; padding: 8px 10px; font-size: .84rem; font-weight: 700; }
+
+/* Chips */
+.cj-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cj-chip {
+  border: 1.5px solid var(--border); background: var(--bg1); color: var(--text);
+  border-radius: 999px; padding: 8px 12px; font-size: .84rem; font-weight: 700; cursor: pointer;
+  min-height: 40px; max-width: 100%;
+}
+.cj-chip--mas { border-style: dashed; color: var(--cj-lila); background: transparent; }
+body.dark .cj-chip--mas { color: #c4a8e6; }
+.cj-chip--on { background: var(--cj-chip-on-bg); color: var(--cj-chip-on-tx); border-color: transparent; }
+
+.cj-check { display: flex; align-items: center; gap: 10px; font-size: .9rem; min-height: 36px; cursor: pointer; }
+.cj-check input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--cj-violeta); }
+
+.cj-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cj-grid2 > * { min-width: 0; }
+@media (max-width: 359px) { .cj-grid2 { grid-template-columns: 1fr; } }
+
+.cj-fila-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cj-fila-btns > button { flex: 1 1 90px; padding: 10px 8px; min-height: 44px; font-size: .88rem; }
+.cj-btn-ancho { width: 100%; padding: 12px 10px; }
+.cj-btn-chico { padding: 8px 12px !important; min-height: 38px !important; font-size: .82rem !important; }
+.cj-btn-peligro { color: var(--cj-rojo); }
+.btn-primary:disabled, .btn-secondary:disabled { opacity: .45; cursor: not-allowed; }
+.cj-in-chico { padding: 9px 12px !important; font-size: .88rem !important; }
+
+/* Dólar */
+.cj-dolar { gap: 8px; }
+.cj-dolar-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cj-dolar-fila > input { flex: 1 1 160px; min-width: 0; }
+.cj-dolar-val { font-size: 1.15rem; font-weight: 900; color: var(--cj-violeta); }
+body.dark .cj-dolar-val { color: var(--cj-amarillo); }
+.cj-dolar-txt { font-size: .8rem; color: var(--t2); }
+
+/* Equipo que se lleva */
+.cj-resultados { display: flex; flex-direction: column; gap: 6px; }
+.cj-res {
+  display: flex; align-items: center; gap: 10px; text-align: left; width: 100%;
+  border: 1px solid var(--border); background: var(--bg1); color: var(--text);
+  border-radius: 12px; padding: 10px; cursor: pointer;
+}
+.cj-res-main { flex: 1; min-width: 0; font-weight: 700; font-size: .9rem; overflow-wrap: anywhere; }
+.cj-res-main small, .cj-res-precio small, .cj-elegido-nombre small { display: block; font-weight: 500; color: var(--t2); font-size: .76rem; }
+.cj-res-precio { text-align: right; font-weight: 800; font-size: .88rem; white-space: nowrap; }
+.cj-elegido { display: flex; flex-direction: column; gap: 8px; }
+.cj-elegido-nombre { font-weight: 800; font-size: 1rem; overflow-wrap: anywhere; }
+
+/* Dueño */
+.cj-dueno { border: 2px dashed var(--cj-lila); }
+.cj-fila { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; padding: 4px 0; border-bottom: 1px solid var(--brd); }
+.cj-fila small { display: block; color: var(--t3); font-size: .72rem; }
+.cj-fila b { white-space: nowrap; color: var(--cj-ok); }
+
+/* Mensaje */
+.cj-mensaje {
+  white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: .88rem; line-height: 1.45;
+  background: var(--bg1); border-radius: 12px; padding: 12px; margin: 0; color: var(--text);
+}
+.cj-faltan { font-size: .8rem; color: var(--t2); line-height: 1.4; }
+
+/* Historial */
+.cj-hist { border-bottom: 1px solid var(--brd); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.cj-hist:last-child { border-bottom: 0; }
+.cj-hist-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cj-hist-top small { color: var(--t3); }
+.cj-hist-txt { font-size: .88rem; line-height: 1.4; overflow-wrap: anywhere; }
+.cj-hist-cli { font-size: .78rem; color: var(--t2); overflow-wrap: anywhere; }
+.cj-badge { font-size: .7rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.cj-badge--cotizado { background: #ede4f7; color: #4c2a66; }
+.cj-badge--cerrado { background: #dcfce7; color: #166534; }
+.cj-badge--anulado { background: #e2e8f0; color: #334155; }
+
+/* Precios */
+.cj-pr { border-bottom: 1px solid var(--brd); padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.cj-pr-nums { display: flex; gap: 8px; }
+.cj-pr-nums label, .cj-ajustes label { flex: 1; min-width: 0; font-size: .72rem; font-weight: 700; color: var(--t2); display: flex; flex-direction: column; gap: 3px; }
+.cj-pr-nums .fi, .cj-ajustes .fi { padding: 8px 10px; font-size: .9rem; }
+.cj-pr-mod { padding: 8px 10px !important; font-size: .9rem !important; font-weight: 700 !important; }
+.cj-pr-info { font-size: .78rem; color: var(--t2); }
+.cj-ajustes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+
+.hidden { display: none !important; }
+
+/* 320px: que "Plan canje" entre entero al lado de los botones */
+@media (max-width: 359px) {
+  header { padding-left: 12px !important; padding-right: 12px !important; }
+  .hdr-top { gap: 6px; }
+  .hdr-actions { gap: 4px; }
+  .hdr-brand { gap: 4px; }
+  .hdr-brand h1 { font-size: 1.05rem; letter-spacing: -0.02em; }
+  .cj-logo { width: 26px; height: 26px; }
+}
+/* Compu: la barra y las pestañas, del mismo ancho que el contenido */
+@media (min-width: 760px) {
+  .cj-barra { padding-left: calc(50% - 348px); padding-right: calc(50% - 348px); }
+  .cj-tabs { max-width: 720px; width: 100%; margin: 0 auto; }
+}
