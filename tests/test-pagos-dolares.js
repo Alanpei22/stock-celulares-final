@@ -61,6 +61,22 @@ ok(/pvEs\('mov-pagos-extra'\) && pvHayVarias\(\)/.test(caja) && /pvAplicar\(data
 ok(/if \(prevMov\.metodoPago2 && !data\.metodoPago2\)/.test(caja) && /if \(prevMov\.montoUSD && data\.metodoPago !== 'Dólares'\)/.test(caja), 'lo viejo que ya no va se borra del movimiento (no sigue sumando)');
 ok(/if \(n && _splitActive\) resetSplit\(\)/.test(caja), 'con otras formas cargadas, "＋ Dividir" se esconde (son lo mismo)');
 
+console.log('\n4b) "Se cambia el monto total" y "se ve todo raro" (Alan, 16/12, desde la compu)');
+ok(/if \(metodo === 'Dólares' && !_movAbriendo && _movDolaresComoParte\(\)\) return;/.test(caja), 'Dólares arriba con un total ya cargado: NO pisa el total, va a una fila de abajo en u$');
+ok(/if \(!\(total > 0\) && !pvHayVarias\(\)\) return false;/.test(caja), 'sin total cargado sigue siendo "toda la venta en dólares", como siempre');
+ok(/alAgregar: \(\) => \{[\s\S]{0,200}mov-hidden-metodo'\)\?\.value !== 'Dólares'/.test(caja) && /pvAgregarFila\(\{ metodo: 'Dólares', usd \}\)/.test(caja), 'si estaba "todo en dólares" y agregan otra forma, los u$ bajan solos a una fila');
+ok(/vuelto-section'\)\?\.classList\.add\('hidden'\)/.test(caja) && /mov-dolares-section'\)\?\.classList\.add\('hidden'\)/.test(caja), 'con varias formas se esconden el vuelto y el recuadro de "todo en dólares"');
+ok(/Método de pago · se lleva lo que falta/.test(caja), 'arriba dice que esa forma se lleva lo que falta');
+ok(/pv-cuanto--usd/.test(leer('pagos-varios.js')) && /\.pv-cuanto--usd > span/.test(leer('style.css')), 'cada monto con su "u$" o "$" adelante');
+ok(/metTxt = pvTexto\(r\.pagos\)/.test(caja), 'abajo, junto al total, dice cómo se paga');
+const todo = run(`pvPagos(225000, 'Efectivo', [{ metodo: 'Dólares', monto: 150000, usd: 100 }, { metodo: 'Transferencia USD', monto: 75000, usd: 50 }])`);
+ok(!todo.error && todo.pagos[0].monto === 0, 'todo en dólares (billete + transferencia) se puede: la de arriba queda en $0', todo);
+ok(/no queda nada/.test(run(`pvPagos(100000, 'Efectivo', [{ metodo: 'Transferencia', monto: 100000 }]).error`)), 'en pesos sigue avisando (se elige esa forma arriba)');
+const dt = run(`pvAplicar({ monto: 225000 }, pvPagos(225000, 'Efectivo', [{ metodo: 'Dólares', monto: 150000, usd: 100 }, { metodo: 'Transferencia USD', monto: 75000, usd: 50 }]).pagos)`);
+ok(dt.metodoPago === 'Dólares' && dt.pagos.length === 2 && !dt.pagos.some(p => p.metodo === 'Efectivo'), 'y se guarda sin el $0', dt);
+const solo = run(`pvAplicar({ monto: 150000 }, [{ metodo: 'Efectivo', monto: 0 }, { metodo: 'Dólares', monto: 150000, usd: 100 }])`);
+ok(solo.metodoPago === 'Dólares' && solo.montoUSD === 100 && solo.pagos.length === 1, 'todo en billetes de dólar: queda también como antes (montoUSD)', solo);
+
 console.log('\n5) Los demás lados no lo cuentan como pesos');
 ok(/'Transferencia USD': 'banco'/.test(leer('caja_extra.js')), 'Caja Dueño: va a la cuenta, no al efectivo');
 ok(/met === 'Dólares' \|\| met === 'Transferencia USD'/.test(leer('api/_cron-resumen-telegram.js')), 'resumen de Telegram: aparte, como los dólares');

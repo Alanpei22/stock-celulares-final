@@ -2643,18 +2643,24 @@ function _updateMovResumen() {
   const hayCarrito = _cart.length > 0;
 
   if (totEl) totEl.textContent = monto > 0 ? fmt(monto) : '$0';
+  // 💳 Con varias formas, abajo se ve cómo se paga ("efectivo $175.000 + Dólares u$100")
+  let metTxt = metodo ? metodo.toLowerCase() : '';
+  if (typeof pvEs === 'function' && pvEs('mov-pagos-extra') && pvHayVarias()) {
+    const r = pvPagos(monto, metodo || 'Efectivo');
+    if (!r.error) metTxt = pvTexto(r.pagos);
+  }
   if (txtEl) {
     if (hayCarrito) {
       // Con carrito, el renglón cuenta la venta en vez de repetir los nombres
       const unidades = _cart.reduce((s, it) => s + (it.qty || 1), 0);
       const partes = [`${unidades} ${unidades === 1 ? 'unidad' : 'unidades'} · ${_cart.length} ${_cart.length === 1 ? 'producto' : 'productos'}`];
       if (_selectedRepairItem) partes.push('+ reparación');
-      if (metodo) partes.push(metodo.toLowerCase());
+      if (metTxt) partes.push(metTxt);
       txtEl.textContent = partes.join(' · ');
     } else {
       const partes = [];
       if (desc)   partes.push(desc);
-      if (metodo) partes.push(metodo.toLowerCase());
+      if (metTxt) partes.push(metTxt);
       txtEl.textContent = partes.length ? partes.join(' · ')
                           : (tipo === 'egreso' ? 'Completá el gasto' : 'Completá la venta');
     }
@@ -2748,7 +2754,10 @@ function _resetClienteFields(mov) {
   if (toggle) toggle.textContent = tieneDatos ? '👤 Cliente' : '👤 Agregar cliente (opcional)';
 }
 
+let _movAbriendo = false;   // mientras se carga un movimiento para modificar
 function openMovForm(id) {
+  _movAbriendo = true;
+  setTimeout(() => { _movAbriendo = false; }, 0);
   if (typeof tarjetaCargar === 'function') tarjetaCargar();   // 💳 comisión de Getnet al día (1 lectura por sesión)
   if (typeof tpFrenar === 'function' && tpFrenar('caja', 'usar la caja')) return;
   closeFabMenu();
@@ -2863,6 +2872,20 @@ function openMovForm(id) {
   }
 }
 
+// Dólares como una parte del pago (ver selectMetodo). true si lo resolvió.
+function _movDolaresComoParte() {
+  const modal = document.getElementById('mov-modal');
+  if (!modal || modal.classList.contains('hidden')) return false;
+  if (typeof pvEs !== 'function' || !pvEs('mov-pagos-extra')) return false;
+  const total = parseFloat(document.getElementById('mov-fi-monto')?.value) || 0;
+  if (!(total > 0) && !pvHayVarias()) return false;   // sin total: toda la venta en dólares, como siempre
+  selectMetodo(document.getElementById('mov-hidden-metodo')?.value === 'Dólares' ? 'Efectivo' : (document.getElementById('mov-hidden-metodo')?.value || 'Efectivo'));
+  pvAgregarFila({ metodo: 'Dólares', usd: 0 });
+  setTimeout(() => { const i = document.querySelectorAll('#mov-pagos-extra .pv-monto'); if (i.length) i[i.length - 1].focus(); }, 50);
+  toast('💲 Los dólares van abajo, en u$', 'info');
+  return true;
+}
+
 // Las formas de pago extra del cobro común (pagos-varios.js). Con alguna
 // cargada, "＋ Dividir" se esconde: son dos maneras de hacer lo mismo.
 function _movPvMontar(m) {
@@ -2877,6 +2900,26 @@ function _movPvMontar(m) {
       const b = document.getElementById('btn-split-toggle');
       if (b) b.style.display = n ? 'none' : '';
       if (n && _splitActive) resetSplit();
+      // Con varias formas, el vuelto y el recuadro de "todo en dólares" no van
+      if (n) {
+        document.getElementById('vuelto-section')?.classList.add('hidden');
+        document.getElementById('mov-dolares-section')?.classList.add('hidden');
+      }
+      const lbl = document.getElementById('mov-metodo-lbl');
+      if (lbl) lbl.textContent = n ? 'Método de pago · se lleva lo que falta' : 'Método de pago';
+      _updateMovResumen();
+    },
+    // Si arriba estaba "Dólares" (toda la venta en dólares) y agregan otra
+    // forma, esos u$ bajan a una fila y arriba queda Efectivo
+    alAgregar: () => {
+      if (document.getElementById('mov-hidden-metodo')?.value !== 'Dólares') return;
+      const usd = parseFloat(document.getElementById('mov-fi-usd')?.value) || 0;
+      _movAbriendo = true;
+      try { selectMetodo('Efectivo'); } finally { _movAbriendo = false; }
+      if (usd > 0) {
+        pvAgregarFila({ metodo: 'Dólares', usd });
+        toast('💲 Los u$ pasaron abajo. Revisá que el total de arriba sea el de toda la venta', 'info');
+      }
     },
   }, ini);
 }
@@ -2954,6 +2997,12 @@ function _pintarCatAuto() {
 }
 
 function selectMetodo(metodo) {
+  // 💲 "Dólares" arriba quiere decir "TODA la venta en dólares": tipear los u$
+  // reemplaza el total. Si ya hay un total cargado (o se está modificando una
+  // venta), los dólares son una PARTE: van a una fila de abajo, en u$, y
+  // arriba queda Efectivo con lo que falta. Antes se pisaba el total (Alan,
+  // 16/12: "cuando estoy poniendo los montos, se cambia el monto total").
+  if (metodo === 'Dólares' && !_movAbriendo && _movDolaresComoParte()) return;
   document.querySelectorAll('.metodo-btn').forEach(btn => {
     btn.classList.toggle('metodo-active', btn.dataset.m === metodo);
   });

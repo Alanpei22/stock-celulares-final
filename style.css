@@ -6324,6 +6324,15 @@ body.dark .va-sin-stock, body.dark .va-aviso, body.dark .va-linea--alerta .va-li
 .pv-mas { align-self: flex-start; border: 1px dashed var(--border); background: none; color: var(--accent); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .pv-resto { font-size: 13px; color: var(--text2); }
 .pv-resto.pv-mal { color: var(--danger, #dc2626); font-weight: 700; }
+/* El monto de cada forma con su "$" o "u$" adelante (16/12) */
+.pv-tit { font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-top: 2px; }
+.pv-cuanto { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.pv-cuanto > span { font-weight: 800; color: var(--text2); font-size: 14px; min-width: 18px; text-align: right; }
+.pv-cuanto--usd > span { color: #15803d; }
+.pv-cuanto input { min-width: 0; }
+/* En el cobro de la caja, más chicas: eran del tamaño del total */
+#mov-pagos-extra .pv-met, #mov-pagos-extra .pv-monto { padding: 8px 10px; font-size: 14px; min-height: 40px; border-radius: 10px; }
+#mov-pagos-extra .pv-met { -webkit-appearance: menulist; appearance: auto; background-image: none; }
 /* 📱 Fotos desde el celu (QR) */
 .photo-celu { font: inherit; color: inherit; }
 .cat-qr-ov { position: fixed; inset: 0; z-index: 1200; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }

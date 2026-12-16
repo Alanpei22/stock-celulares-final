@@ -60,6 +60,9 @@ function _pvMetodos() {
 }
 
 function pvAgregar() {
+  // El formulario puede acomodar algo antes (la caja: si arriba estaba
+  // "Dólares", esos u$ pasan a una fila de abajo)
+  if (_pvCtx && typeof _pvCtx.alAgregar === 'function') { try { _pvCtx.alAgregar(); } catch (e) {} }
   const usados = [_pvPrincipal(), ..._pvExtra.map(x => x.metodo)];
   const libre = _pvMetodos().find(m => !usados.includes(m) && m !== 'Dólares') || 'Transferencia';
   _pvExtra.push({ metodo: libre, monto: 0 });
@@ -69,6 +72,15 @@ function pvAgregar() {
     const ult = inps[inps.length - 1];
     if (ult) ult.focus();
   } catch (e) {}
+}
+
+// Agrega una fila ya armada (la usa la caja al pasar los u$ de arriba abajo)
+function pvAgregarFila(f) {
+  const x = { metodo: f.metodo, monto: 0 };
+  if (pvEsUsd(f.metodo)) { x.usd = Math.max(0, Number(f.usd) || 0); x.monto = Math.round(x.usd * _pvDolar()); }
+  else x.monto = Math.max(0, Math.round(Number(f.monto) || 0));
+  _pvExtra.push(x);
+  pvPintar();
 }
 
 function pvQuitar(i) { _pvExtra.splice(i, 1); pvPintar(); }
@@ -85,6 +97,7 @@ function pvMonto(i, v) {
   if (pvEsUsd(x.metodo)) { x.usd = n; x.monto = Math.round(n * _pvDolar()); }
   else x.monto = n;
   _pvResto();
+  if (_pvCtx && typeof _pvCtx.alCambiar === 'function') { try { _pvCtx.alCambiar(_pvExtra.length); } catch (e) {} }
 }
 
 function _pvPrincipal() {
@@ -100,11 +113,15 @@ function pvPintar(todo = true) {
   const box = _pvCtx && typeof document !== 'undefined' && document.getElementById(_pvCtx.boxId);
   if (!box) return;
   if (todo) {
-    box.innerHTML = _pvExtra.map((x, i) => `<div class="pv-fila">
+    // Cada monto con su "$" o "u$" adelante: se veía igual y no se sabía si
+    // iba en pesos o en dólares (Alan, 16/12: "se ve todo raro")
+    box.innerHTML = (_pvExtra.length ? `<div class="pv-tit">También pagó con:</div>` : '')
+      + _pvExtra.map((x, i) => `<div class="pv-fila">
         <select class="precio-input fs pv-met" onchange="pvMetodo(${i}, this.value)">${_pvMetodos().map(m =>
           `<option${m === x.metodo ? ' selected' : ''}>${_pvEsc(m)}</option>`).join('')}</select>
-        <input class="precio-input fi pv-monto" type="number" inputmode="decimal" placeholder="${pvEsUsd(x.metodo) ? 'u$ cuánto' : '$ cuánto'}" value="${(pvEsUsd(x.metodo) ? x.usd : x.monto) || ''}"
-               oninput="pvMonto(${i}, this.value)" title="${pvEsUsd(x.metodo) ? 'En dólares' : 'En pesos'}">
+        <label class="pv-cuanto${pvEsUsd(x.metodo) ? ' pv-cuanto--usd' : ''}"><span>${pvEsUsd(x.metodo) ? 'u$' : '$'}</span>
+        <input class="precio-input fi pv-monto" type="number" inputmode="decimal" placeholder="${pvEsUsd(x.metodo) ? 'en dólares' : 'en pesos'}" value="${(pvEsUsd(x.metodo) ? x.usd : x.monto) || ''}"
+               oninput="pvMonto(${i}, this.value)"></label>
         <button type="button" class="pv-x" title="Quitar" onclick="pvQuitar(${i})">✕</button>
       </div>`).join('')
       + `<button type="button" class="pv-mas" onclick="pvAgregar()">➕ ${_pvExtra.length ? 'Otra forma de pago más' : 'Pagó con otra forma de pago también'}</button>
@@ -137,7 +154,11 @@ function pvPagos(cobrado, principal, extra) {
   // La principal se lleva "lo que falta", en pesos: no puede ser en dólares
   if (ext.length && pvEsUsd(pri)) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: `Arriba elegí la forma en pesos que se lleva lo que falta (Efectivo, Transferencia…). ${pri} se agrega abajo, en u$` };
   const suma = ext.reduce((s, x) => s + x.monto, 0);
-  if (ext.length && suma >= tot) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: `Las otras formas suman ${_pvPlata(suma)} y se cobra ${_pvPlata(tot)}: con ${pri} no queda nada. Revisá los montos` };
+  // Con dólares, las de abajo pueden cubrir todo (todo en u$ billete +
+  // transferencia en u$): la de arriba queda en $0. Sin dólares no: ahí se
+  // elige esa forma arriba y listo.
+  const todoUsd = ext.some(x => pvEsUsd(x.metodo)) && suma === tot;
+  if (ext.length && suma >= tot && !todoUsd) return { pagos: [{ metodo: pri, monto: tot }], total: tot, error: `Las otras formas suman ${_pvPlata(suma)} y se cobra ${_pvPlata(tot)}: con ${pri} no queda nada. Revisá los montos` };
   // La misma forma dos veces: se juntan
   const lista = [{ metodo: pri, monto: tot - suma }];
   ext.forEach(x => { const ya = lista.find(p => p.metodo === x.metodo); if (ya) { ya.monto += x.monto; if (x.usd) ya.usd = (ya.usd || 0) + x.usd; } else lista.push({ ...x }); });
@@ -153,7 +174,10 @@ function pvAplicar(data, pagos) {
   // Con dólares adentro va siempre la lista: es la que guarda los u$
   const hayUsd = l.some(p => pvEsUsd(p.metodo));
   if (l.length === 2 && !hayUsd) { data.metodoPago2 = l[1].metodo; data.monto2 = l[1].monto; }
-  if (l.length >= 3 || (l.length >= 2 && hayUsd)) data.pagos = l.map(p => ({ metodo: p.metodo, monto: p.monto, ...(p.usd > 0 ? { usd: p.usd } : {}) }));
+  if (l.length >= 3 || hayUsd) data.pagos = l.map(p => ({ metodo: p.metodo, monto: p.monto, ...(p.usd > 0 ? { usd: p.usd } : {}) }));
+  // Todo en billetes de dólar: además como siempre (montoUSD), así lo leen
+  // los lugares que miran solo eso
+  if (l.length === 1 && l[0].metodo === 'Dólares' && l[0].usd > 0) data.montoUSD = l[0].usd;
   return data;
 }
 
