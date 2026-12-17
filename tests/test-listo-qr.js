@@ -166,6 +166,40 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   ok(/fiFaltanFotos\(\)[\s\S]{0,120}confirm\(/.test(rp) && /fiSubirIngreso\(newDoc\)/.test(rp) && /fiSubirIngreso\(\{ \.\.\.existing/.test(rp) && /fiReset\(/.test(rp), 'repairs.js: pregunta si faltan, sube al crear y al editar, limpia al abrir');
   ok(/id="rep-fotos-ingreso"/.test(leer('index.html')), 'el formulario tiene el lugar para las fotos');
 
+  console.log('\n10) Si las fotos no suben: dice por qué y deja marcarlo listo igual');
+  // Alan (17/12): "a los empleados les aparece error de conexión y no les deja
+  // subir las fotos ni poner listo". Antes decía siempre "Revisá la señal".
+  const fsub = leer('fotos-subir.js');
+  vm.runInContext(fsub.slice(fsub.indexOf('function fotoMotivo('), fsub.indexOf('\n}\n', fsub.indexOf('function fotoMotivo(')) + 3), ctx);
+  const TG = [];
+  ctx.tgNotify = m => TG.push(m);
+  ctx.currentUser = () => ({ email: 'nacho@techpoint.local' });
+  ctx.tpEsDueno = () => false;
+  ctx.REPAIRS[0].estado = 'reparando'; delete ctx.REPAIRS[0].fotosListo;
+  SUBIDAS.length = 0; UPDATES.length = 0; LLAMADAS.length = 0; TOASTS.length = 0;
+  const putOrig = ctx.firebase.storage;
+  ctx.firebase.storage = () => ({ ref: () => ({ put: () => Promise.reject({ code: 'storage/unauthorized', message: 'User does not have permission' }) }) });
+  ctx.lqAbrir('r1'); ctx.lqFoto('adelante', { files: [{ name: 'a.jpg' }] }); ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] });
+  await ctx.lqConfirmar(null); await espera();
+  let he = els['lq-modal'].innerHTML;
+  ok(!LLAMADAS.some(x => x[0] === 'fase') && !UPDATES.length, 'con la falla no pasa a Listo solo');
+  ok(/No se pudieron subir las fotos/.test(he) && /permiso/.test(he) && !/Revisá la señal/.test(he), 'dice el motivo real (permiso), no "revisá la señal"');
+  ok(/Nacho · nacho@techpoint\.local/.test(he), 'muestra con qué cuenta se entró');
+  ok(/Probar de nuevo/.test(he) && /Marcar listo igual/.test(he), '"🔄 Probar de nuevo" y "Marcar listo igual"');
+  ok(TOASTS.some(t => /permiso/.test(t[0])), 'el aviso de abajo también dice el motivo');
+  ctx.firebase.storage = () => ({ ref: () => ({ put: () => Promise.reject({ code: 'storage/retry-limit-exceeded' }) }) });
+  await ctx.lqConfirmar(null); await espera();
+  ok(/Se cortó la conexión/.test(els['lq-modal'].innerHTML), 'si es la señal, dice que es la señal');
+  await ctx.lqListoIgual(); await espera();
+  const uf = UPDATES.find(x => x.d.fotosListo && x.d.fotosListo.fallo);
+  ok(uf && uf.id === 'r1' && /conexión/.test(uf.d.fotosListo.fallo) && uf.d.fotosListo.por === 'Nacho' && !uf.d.fotosListo.adelante, 'anota en la reparación que quedó sin fotos, por qué y quién', uf);
+  ok(LLAMADAS.some(x => x[0] === 'fase' && x[1] === 'r1' && x[2] === 'listo'), 'y pasa a Listo');
+  ok(TG.length === 1 && /Listo sin fotos · N°1234/.test(TG[0]), 'le avisa al dueño por Telegram', TG);
+  ok(/Sin fotos: no se pudieron subir/.test(ctx.lqFotosHtml({ fotosListo: { fallo: 'x', fecha: '2026-12-17', por: 'Nacho' } })), 'la ficha muestra que salió sin fotos');
+  ctx.lqAbrir('r1');
+  ok(!/Marcar listo igual/.test(els['lq-modal'].innerHTML), 'sin una falla de verdad, el empleado no ve "Marcar listo igual"');
+  ctx.firebase.storage = putOrig;
+
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);
 })();

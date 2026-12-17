@@ -109,7 +109,10 @@ function _lqPintar(r) {
         <b>${_lq.fotos[k] ? '✓ ' : ''}${nom}</b><small>${_lq.fotos[k] ? 'Tocá para sacarla de nuevo' : ayuda}</small>
       </label>`).join('')}
     </div>
-    <button type="button" id="lq-ok" class="lq-ok" ${listas ? '' : 'disabled'} onclick="lqConfirmar(this)">${listas ? '✅ Marcar como listo' : 'Faltan las dos fotos'}</button>
+    ${_lq.error ? `<div class="lq-error" role="alert"><b>⚠️ No se pudieron subir las fotos</b>
+        <span>${esc(_lq.error.motivo)}</span>${_lq.error.cuenta ? `<small>Cuenta: ${esc(_lq.error.cuenta)}</small>` : ''}</div>` : ''}
+    <button type="button" id="lq-ok" class="lq-ok" ${listas ? '' : 'disabled'} onclick="lqConfirmar(this)">${listas ? (_lq.error ? '🔄 Probar de nuevo' : '✅ Marcar como listo') : 'Faltan las dos fotos'}</button>
+    ${_lq.error ? `<button type="button" class="lq-igual" onclick="lqListoIgual()">Marcar listo igual (las fotos quedan sin subir)</button>` : ''}
     <div class="lq-pie">
       <button type="button" class="lq-link" onclick="lqVerFicha()">Ver la ficha</button>
       ${dueno ? `<button type="button" class="lq-link lq-sin" onclick="lqSinFotos()">Marcarlo sin fotos</button>` : ''}
@@ -178,10 +181,58 @@ async function lqConfirmar(btn) {
     Object.assign(r, { fotosListo });
     if (typeof _repPatchLocal === 'function') _repPatchLocal(id, { fotosListo });
   } catch (e) {
-    console.error('fotos de listo:', e);
-    toast('No se pudieron subir las fotos. Revisá la señal y probá de nuevo.', 'error');
-    if (btn) { btn.disabled = false; btn.textContent = '✅ Marcar como listo'; }
+    // Antes decía siempre "Revisá la señal", fallara por lo que fallara, y el
+    // equipo quedaba trabado sin poder pasar a Listo (Alan, 17/12: "a los
+    // empleados les aparece error de conexión y no les deja subir las fotos
+    // ni poner listo"). Ahora dice el motivo real (fotoMotivo: permiso de la
+    // cuenta, reglas sin publicar, espacio de Firebase, señal, foto rara) y
+    // con qué cuenta se entró, y deja seguir.
+    console.error('fotos de listo:', e && (e.code || e.message), e);
+    if (!_lq || _lq.id !== id) return;
+    _lq.error = { motivo: _lqMotivo(e), codigo: String((e && (e.code || e.name)) || ''), cuenta: _lqCuenta() };
+    toast('No se pudieron subir las fotos: ' + _lq.error.motivo, 'error');
+    _lqPintar(r);
     return;
+  }
+  lqCerrar();
+  await _lqMarcarListo(id);
+}
+
+function _lqMotivo(e) {
+  if (typeof fotoMotivo === 'function') return fotoMotivo(e);
+  return 'Error: ' + String((e && (e.code || e.message)) || e || 'desconocido');
+}
+function _lqCuenta() {
+  const u = (typeof tpUsuario === 'function') ? tpUsuario() : null;
+  let mail = '';
+  try { mail = (typeof currentUser === 'function' && currentUser() && currentUser().email) || ''; } catch {}
+  const nom = u && u.nombre ? u.nombre : '';
+  return [nom, mail && mail !== nom ? mail : ''].filter(Boolean).join(' · ');
+}
+
+// Las fotos fallaron y no hay forma de subirlas ahora: el equipo pasa a
+// Listo igual, y queda anotado que no hay fotos, por qué y quién fue (en la
+// ficha y por Telegram al dueño). Así un problema de Firebase no frena las
+// entregas, pero tampoco se pierde de vista.
+async function lqListoIgual() {
+  if (!_lq || !_lq.error) return;
+  const id = _lq.id, err = _lq.error;
+  const r = REPAIRS.find(x => x.id === id);
+  const fotosListo = { fallo: err.motivo, codigo: err.codigo || null, fecha: new Date().toISOString(), por: _lqQuien() };
+  try {
+    await db.collection('repairs').doc(id).update({ fotosListo });
+    if (r) Object.assign(r, { fotosListo });
+    if (typeof _repPatchLocal === 'function') _repPatchLocal(id, { fotosListo });
+  } catch (e) { console.warn('fotos de listo (anotar la falla):', e && e.code); }
+  if (typeof tgNotify === 'function') {
+    try {
+      tgNotify(`📷⚠️ <b>Listo sin fotos · N°${esc(String((r && r.nOrden) || ''))}</b>
+`
+        + `${esc([r && r.marca, r && r.modelo].filter(Boolean).join(' '))}
+`
+        + `No se pudieron subir: ${esc(err.motivo)}
+👤 ${esc(err.cuenta || fotosListo.por || '')}`);
+    } catch {}
   }
   lqCerrar();
   await _lqMarcarListo(id);
@@ -207,6 +258,11 @@ function lqFotosHtml(r) {
   return _lqFotosBloque(r && r.fotosIngreso, '📥 Cómo ingresó') + _lqFotosBloque(r && r.fotosListo, '📷 Cómo quedó');
 }
 function _lqFotosBloque(f, titulo) {
+  if (f && f.fallo && !(f.adelante || f.atras)) {
+    const cuando = (typeof tpFechaCorta === 'function' && f.fecha) ? tpFechaCorta(f.fecha) : String(f.fecha || '').slice(0, 10);
+    return `<div class="det-row det-row--full tp-bloque"><span class="det-label">${titulo}${cuando ? ' · ' + esc(cuando) : ''}${f.por ? ' · ' + esc(f.por) : ''}</span>
+      <span class="det-val">⚠️ Sin fotos: no se pudieron subir (${esc(f.fallo)})</span></div>`;
+  }
   if (!f || !(f.adelante || f.atras)) return '';
   const cuando = (typeof tpFechaCorta === 'function' && f.fecha) ? tpFechaCorta(f.fecha) : String(f.fecha || '').slice(0, 10);
   const img = (u, nom) => u ? `<a class="lq-mini" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${nom}" loading="lazy"><span>${nom}</span></a>` : '';
@@ -311,6 +367,11 @@ function _lqEstilos() {
   .lq-ok { width: 100%; margin-top: 14px; padding: 15px; border: 0; border-radius: 14px; background: var(--grn, #10b981); color: #fff; font: inherit; font-size: 16.5px; font-weight: 800; cursor: pointer; }
   .lq-ok:disabled { background: var(--border, rgba(128,128,128,.35)); color: var(--t2, #666); cursor: default; }
   .lq-pie { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .lq-error { margin-top: 12px; display: flex; flex-direction: column; gap: 3px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 12px; padding: 10px 12px; font-size: 13.5px; }
+  .lq-error small { color: #7f1d1d; opacity: .8; }
+  body.dark .lq-error { background: #3b0a0a; color: #fecaca; border-color: #7f1d1d; }
+  body.dark .lq-error small { color: #fecaca; }
+  .lq-igual { width: 100%; margin-top: 8px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--border, rgba(128,128,128,.35)); background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
   .lq-link { border: 0; background: none; color: var(--accent, #3b82f6); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 2px; cursor: pointer; }
   .lq-sin { color: var(--t2, #666); font-weight: 500; }
   .lq-minis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
