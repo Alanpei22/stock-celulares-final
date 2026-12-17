@@ -2300,6 +2300,8 @@
     <!-- Acciones -->
     <div class="pedidos-actions">
       <button class="btn-primary pedidos-add-btn" onclick="openPedidoForm()">＋ Agregar item</button>
+      <!-- 📊 Lo que salió en las reparaciones (pedido-modulos.js) -->
+      <button class="pedidos-action-btn" style="width:100%;margin-top:6px" onclick="pmAbrir()">📊 Sugerir módulos según reparaciones</button>
       <div class="pedidos-action-row">
         <button class="pedidos-action-btn pedidos-action-btn--wa" onclick="exportPedidoWhatsApp()" title="Compartir/WhatsApp">📲 Enviar a proveedor</button>
         <button class="pedidos-action-btn" onclick="copyPedidoTextoToClipboard()" title="Copiar texto">📋 Copiar</button>
@@ -2484,6 +2486,8 @@
 <!-- Autocompletar marca/modelo y precios sugeridos del ingreso -->
 <script defer src="ingreso-ayudas.js"></script>
 <script defer src="pedidos.js"></script>
+<!-- 📊 Pedido de módulos según las reparaciones (botón en 📋 Pedido de mercadería) -->
+<script defer src="pedido-modulos.js"></script>
 <script defer src="notifications.js"></script>
 <script defer src="webpush.js"></script>
 <script defer src="avisos.js"></script>
