@@ -1063,6 +1063,8 @@
       <div class="form-grid">
 
         <div class="repwiz-step" data-rstep="1">
+        <!-- ➕ Otro equipo del mismo cliente: quién es y qué órdenes ya se cargaron -->
+        <div id="rep-otro-banner" class="rep-otro-banner hidden"></div>
         <div class="fg" id="rep-orden-row" style="display:none">
           <label class="fl" id="rep-orden-label">N° Orden</label>
           <input id="rep-fi-orden" class="fi" type="number" placeholder="Automático" min="1" inputmode="numeric">
@@ -1335,6 +1337,11 @@
       <div class="form-actions" id="repwiz-nav" style="display:none">
         <button class="btn-secondary" id="repwiz-back" onclick="_repwizBack()">← Atrás</button>
         <button class="btn-primary" id="repwiz-next" onclick="_repwizNext()">Siguiente ➡️</button>
+      </div>
+      <!-- ➕ Dos o más equipos del mismo cliente: guarda este (con su orden y su
+           boleta) y abre el siguiente con el cliente ya cargado -->
+      <div id="repwiz-otro-wrap" style="display:none;margin-top:8px">
+        <button type="button" class="btn-secondary" id="repwiz-otro" style="width:100%" onclick="repGuardarYOtro()">➕ Guardar y cargar otro equipo de este cliente</button>
       </div>
       <div class="form-actions" id="rep-form-actions">
         <button class="btn-secondary" id="rep-form-cancel">Cancelar</button>

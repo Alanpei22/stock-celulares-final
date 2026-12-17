@@ -1362,6 +1362,8 @@ function _repwizOff() {
   if (hdr) hdr.style.display = 'none';
   if (nav) nav.style.display = 'none';
   if (actions) actions.style.display = '';
+  const otro = document.getElementById('repwiz-otro-wrap');
+  if (otro) otro.style.display = 'none';
 }
 
 function _repwizRender() {
@@ -1390,6 +1392,10 @@ function _repwizRender() {
   }).join('<span class="repwiz-sep"></span>');
   document.getElementById('repwiz-back').style.visibility = _repwizIdx === 0 ? 'hidden' : '';
   document.getElementById('repwiz-next').textContent = last ? '💾 Guardar' : 'Siguiente ➡️';
+  // ➕ En el último paso de un ingreso nuevo: "Guardar y cargar otro equipo
+  // de este cliente"
+  const otro = document.getElementById('repwiz-otro-wrap');
+  if (otro) otro.style.display = last && !editingRepairId ? '' : 'none';
   // Scroll arriba y foco en el primer campo del paso
   const body = document.querySelector('#rep-form-modal .modal-body');
   if (body) body.scrollTop = 0;
@@ -2189,6 +2195,9 @@ function openRepairForm(id) {
     _repIngresoReset(r.fechaIngreso ? new Date(r.fechaIngreso) : null);
   } else {
     document.getElementById('rep-form-title').textContent = '🔧 Nueva Reparación';
+    // Un ingreso nuevo "de cero" corta la tanda del mismo cliente
+    if (!_repAbriendoOtro) _repTanda = null;
+    document.getElementById('rep-otro-banner')?.classList.add('hidden');
     // Que no quede tildado del ingreso anterior: el de gremio es la excepción.
     const greN = document.getElementById('rep-fi-gremio');
     if (greN) greN.checked = false;
@@ -2307,6 +2316,81 @@ function _repFormMarcarTocado(e) { if (e && e.isTrusted) _repFormTocado = true; 
 function pedirCerrarRepairForm() {
   if (_repFormTocado && !confirm('¿Salir sin guardar?\n\nSe pierde lo que cargaste en esta reparación.')) return;
   closeRepairForm();
+}
+
+// ══════════════════════════════════════════════════════════
+//  ➕ VARIOS EQUIPOS DEL MISMO CLIENTE
+// ══════════════════════════════════════════════════════════
+// Alan (17/12): "cuando reciba 2 o más equipos del mismo cliente al mismo
+// tiempo, para no tener que estar cargando todos los datos de vuelta, y que
+// lo imprima en boletas diferentes".
+// En el último paso, "➕ Guardar y cargar otro equipo de este cliente":
+// guarda ESTE equipo igual que siempre (su N° de orden, su boleta, su
+// etiqueta, su seña) y, cuando se contesta qué imprimir, abre el formulario
+// del siguiente con el cliente ya puesto (nombre, teléfono, DNI, gremio y
+// técnico). Arriba se ve de quién es y qué órdenes ya se cargaron.
+let _repTanda = null;           // { cli, ordenes: [N°…] }
+let _repAbriendoOtro = false;
+
+function _repClienteDelForm() {
+  const v = id => (document.getElementById(id) || {}).value?.trim() || '';
+  return { nombre: v('rep-fi-nombre'), tlf: v('rep-fi-tlf'), dni: v('rep-fi-dni'),
+           gremio: typeof repEsGremio === 'function' ? repEsGremio() : false, tecnico: v('rep-fi-tecnico') };
+}
+
+async function repGuardarYOtro() {
+  if (editingRepairId) return;
+  if (typeof _repwizValidarPaso === 'function' && !_repwizValidarPaso()) return;
+  const cli = _repClienteDelForm();
+  if (!cli.nombre && !cli.tlf) { toast('Cargá el nombre o el teléfono del cliente: es lo que se repite en el próximo equipo', 'error'); return; }
+  const antes = _ultimoIngreso;
+  await saveRepair();
+  // Si no se guardó (faltaba algo, N° repetido…), queda el formulario como está
+  if (!_ultimoIngreso || _ultimoIngreso === antes) return;
+  if (!_repTanda) _repTanda = { cli, ordenes: [] };
+  _repTanda.cli = cli;
+  _repTanda.ordenes.push(_ultimoIngreso.nOrden);
+  _repCuandoTermineImprimir(() => repAbrirOtroEquipo());
+}
+
+// Espera a que se conteste "¿qué imprimo?" (el menú de abajo), así el
+// formulario nuevo no lo tapa. Si no hay nada que contestar, sigue enseguida.
+function _repCuandoTermineImprimir(fn) {
+  const t0 = Date.now();
+  const abierta = () => { const s = document.getElementById('sheet'); return !!s && !s.classList.contains('hidden'); };
+  const mirar = () => {
+    if (abierta() && Date.now() - t0 < 3 * 60 * 1000) { setTimeout(mirar, 300); return; }
+    setTimeout(fn, 350);   // lo que tarda en cerrarse el menú
+  };
+  setTimeout(mirar, 500);
+}
+
+function repAbrirOtroEquipo() {
+  const t = _repTanda;
+  if (!t) return;
+  _repAbriendoOtro = true;
+  try { openRepairForm(); } finally { _repAbriendoOtro = false; }
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  set('rep-fi-nombre', t.cli.nombre); set('rep-fi-tlf', t.cli.tlf); set('rep-fi-dni', t.cli.dni);
+  const gre = document.getElementById('rep-fi-gremio');
+  if (gre) { gre.checked = !!t.cli.gremio; if (typeof repGremioToggle === 'function') repGremioToggle(); }
+  if (t.cli.tecnico && typeof refreshStaffSelect === 'function') refreshStaffSelect(t.cli.tecnico);
+  const n = t.ordenes.length + 1;
+  document.getElementById('rep-form-title').textContent = `🔧 Equipo ${n} de ${t.cli.nombre || t.cli.tlf}`;
+  const b = document.getElementById('rep-otro-banner');
+  if (b) {
+    b.innerHTML = `<b>👤 Mismo cliente: ${esc(t.cli.nombre || '')}${t.cli.tlf ? ' · ' + esc(t.cli.tlf) : ''}</b>`
+      + `<span>${t.ordenes.some(o => o) ? 'Ya cargaste: ' + t.ordenes.filter(o => o).map(o => 'N°' + esc(String(o))).join(', ') + '. ' : ''}Este es el equipo ${n}: cargá marca, modelo y qué tiene.</span>`
+      + `<button type="button" onclick="repTandaTerminar()">Listo, no hay más equipos</button>`;
+    b.classList.remove('hidden');
+  }
+}
+
+function repTandaTerminar() {
+  const t = _repTanda;
+  _repTanda = null;
+  closeRepairForm();
+  if (t && t.ordenes.length) toast(`✅ ${t.ordenes.length} equipo${t.ordenes.length === 1 ? '' : 's'} de ${t.cli.nombre || t.cli.tlf}${t.ordenes.some(o => o) ? ': ' + t.ordenes.filter(o => o).map(o => 'N°' + o).join(', ') : ''}`, 'success');
 }
 
 function closeRepairForm() {

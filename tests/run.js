@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-varios-equipos.js': '➕ Ingreso de 2 o más equipos del mismo cliente: el cliente se carga una vez y cada equipo sale con su orden y su boleta',
   'test-pedido-modulos.js': '📊 Pedido de módulos: cuenta los que salieron en las reparaciones (por modelo), resta lo que hay en Repuestos y arma la lista para el mayorista',
   'test-pagos-dolares.js': '💲 Caja: cargar y MODIFICAR un cobro con varias formas y dólares (billete y transferencia en u$): el efectivo se lleva lo que falta y los u$ van aparte',
   'test-canje-dos.js': '🔄🔄 Caja → Vender equipo: canje por dos usados (cada uno con su IMEI y valor, al stock o a arreglar) y el comprobante con los dos, sin el valor tomado',

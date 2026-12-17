@@ -6654,3 +6654,10 @@ body.dark .rep-pend-barra { background: #1a1d21; border-top-color: #2a2e34; }
 .cart-line-regalo b, .va-regalo--on { color: #16a34a; }
 .va-regalo--on { font-size: 13px; font-weight: 700; border-color: #16a34a; }
 
+
+/* ➕ Otro equipo del mismo cliente (repairs.js, 17/12) */
+.rep-otro-banner { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; background: var(--accent-soft, rgba(200,150,90,.12)); border: 1px solid var(--accent, #C8965A); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; color: var(--text); }
+.rep-otro-banner b { font-size: 14px; }
+.rep-otro-banner span { color: var(--text2); }
+.rep-otro-banner button { align-self: flex-start; margin-top: 4px; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.rep-otro-banner.hidden { display: none; }
