@@ -137,7 +137,11 @@
         <span class="batch-count" id="batch-count">0 seleccionados</span>
       </div>
       <div class="batch-toolbar-actions">
+        <!-- ✏️ y 🗑️ primero: en el celu la barra se corre de costado y eran los que no se veían -->
+        <button class="batch-action-btn" onclick="batchModificar()">✏️ Modificar</button>
+        <button class="batch-action-btn batch-action-btn--peligro req-borrar" onclick="batchEliminar()">🗑️ Eliminar</button>
         <button class="batch-action-btn" onclick="batchSelectAll()">☑ Todos</button>
+        <button class="batch-action-btn" id="batch-solo" onclick="batchSoloElegidos()">👁 Solo elegidos</button>
         <button class="batch-action-btn" onclick="batchChangeUbicacion()">📍 Ubicación</button>
         <button class="batch-action-btn" onclick="batchDescuento()">💸 Descuento %</button>
         <button class="batch-action-btn" onclick="batchExportWA()">🟢 Exportar WA</button>

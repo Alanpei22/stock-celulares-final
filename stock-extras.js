@@ -6,9 +6,17 @@
 let _batchMode = false;
 let _batchSelected = new Set();
 
+// 👁 "Solo elegidos": la lista muestra nada más los seleccionados. Sirve
+// sobre todo al venir del control de stock con los que faltan: ves justo lo
+// que vas a borrar o cambiar, sin buscarlos entre todos.
+let _batchSoloSel = false;
+let _batchOrigen = '';      // 'control' si la selección vino del control de stock
+
 function enterBatchMode() {
   _batchMode = true;
   _batchSelected.clear();
+  _batchSoloSel = false;
+  _batchOrigen = '';
   document.body.classList.add('batch-mode');
   document.getElementById('batch-toolbar')?.classList.remove('hidden');
   _updateBatchUI();
@@ -19,6 +27,8 @@ function enterBatchMode() {
 function exitBatchMode() {
   _batchMode = false;
   _batchSelected.clear();
+  _batchSoloSel = false;
+  _batchOrigen = '';
   document.body.classList.remove('batch-mode');
   document.getElementById('batch-toolbar')?.classList.add('hidden');
   if (typeof debounceRender === 'function') debounceRender();
@@ -40,7 +50,214 @@ function toggleBatchSelection(id) {
 function _updateBatchUI() {
   const count = _batchSelected.size;
   const el = document.getElementById('batch-count');
-  if (el) el.textContent = count === 0 ? 'Tocá para seleccionar' : `${count} seleccionado${count !== 1 ? 's' : ''}`;
+  if (el) el.textContent = count === 0 ? 'Tocá para seleccionar'
+    : `${count} seleccionado${count !== 1 ? 's' : ''}${_batchOrigen === 'control' ? ' · del control de stock' : ''}`;
+  const solo = document.getElementById('batch-solo');
+  if (solo) solo.textContent = _batchSoloSel ? '👁 Ver todos' : '👁 Solo elegidos';
+}
+
+// Para el filtro de la lista (_stockFiltrado, app.js)
+function batchOcultar(p) {
+  return _batchMode && _batchSoloSel && !_batchSelected.has(p.id);
+}
+function batchSoloElegidos() {
+  _batchSoloSel = !_batchSoloSel;
+  _updateBatchUI();
+  if (typeof render === 'function') render();
+}
+
+// Entra a la selección con estos equipos ya marcados (lo usa el control de
+// stock: "☑️ Borrar o modificar estos").
+function batchSeleccionar(ids, op = {}) {
+  enterBatchMode();
+  const hay = new Set((typeof STOCK !== 'undefined' ? STOCK : []).map(p => p.id));
+  (ids || []).forEach(id => { if (hay.has(id)) _batchSelected.add(id); });
+  _batchSoloSel = !!op.soloElegidos;
+  _batchOrigen = op.origen || '';
+  _updateBatchUI();
+  if (typeof render === 'function') render();
+  return _batchSelected.size;
+}
+
+function _batchItems() {
+  return Array.from(_batchSelected).map(id => STOCK.find(x => x.id === id)).filter(Boolean);
+}
+function _batchNombre(p) {
+  const marca = (typeof marcaCanon === 'function') ? marcaCanon(p.marca) : String(p.marca || '').trim();
+  const repite = marca && String(p.modelo || '').toLowerCase().startsWith(marca.toLowerCase());
+  return [repite ? '' : marca, p.modelo, p.almacenamiento].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || '(sin nombre)';
+}
+// La lista para el cartel de confirmación (no más de 15 renglones)
+function _batchListaTexto(items) {
+  const l = items.slice(0, 15).map(p => '• ' + _batchNombre(p) + (p.imei ? ' · IMEI …' + String(p.imei).slice(-5) : ''));
+  if (items.length > 15) l.push(`… y ${items.length - 15} más`);
+  return l.join('\n');
+}
+
+// ── 🗑️ Eliminar varios ──
+// Alan (18/12): "estoy haciendo un control de stock de los equipos, necesito
+// una forma de después hacer un borrado o modificación de forma masiva".
+// Antes había que abrir uno por uno y tocar Eliminar. Hace lo mismo que el
+// Eliminar de la ficha (borra el equipo, lo anota en 📜 Movimientos de stock
+// y borra sus fotos), pero NUNCA toca la caja: si alguno figura vendido, la
+// venta queda como está (en la ficha se pregunta uno por uno; acá, de a
+// muchos, es fácil borrar plata sin querer).
+async function batchEliminar() {
+  if (!_batchSelected.size) { toast('Seleccioná al menos uno', 'info'); return; }
+  if (typeof tpFrenar === 'function' && tpFrenar('borrar', 'borrar equipos')) return;
+  const items = _batchItems();
+  if (!items.length) return;
+  const n = items.length;
+  const vendidos = items.filter(p => p.vendido).length;
+  const reservados = items.filter(p => !p.vendido && p.reservado).length;
+  const avisos = [
+    vendidos ? `• ${vendidos} figura${vendidos === 1 ? '' : 'n'} VENDIDO${vendidos === 1 ? '' : 'S'}: se borra${vendidos === 1 ? '' : 'n'} del stock, la venta en la caja no se toca.` : '',
+    reservados ? `• ${reservados} está${reservados === 1 ? '' : 'n'} RESERVADO${reservados === 1 ? '' : 'S'} (con seña de un cliente).` : '',
+  ].filter(Boolean).join('\n');
+  if (!confirm(`🗑️ ¿Eliminar ${n} equipo${n === 1 ? '' : 's'} del stock?\n\n${_batchListaTexto(items)}\n\n${avisos ? avisos + '\n\n' : ''}No se puede deshacer. Queda anotado en 📜 Movimientos de stock.`)) return;
+  // De a muchos, una segunda llave: escribir cuántos son
+  if (n >= 5) {
+    const r = prompt(`Para confirmar, escribí cuántos equipos vas a borrar (${n}):`);
+    if (r == null) return;
+    if (String(r).trim() !== String(n)) { toast('El número no coincide: no se borró nada', 'info'); return; }
+  }
+  const detalle = _batchOrigen === 'control' ? 'borrado de a varios, después del control de stock' : 'borrado de a varios';
+  let hechos = 0;
+  try {
+    // Firestore acepta hasta 500 operaciones por tanda
+    for (let i = 0; i < items.length; i += 400) {
+      const batch = db.batch();
+      const parte = items.slice(i, i + 400);
+      parte.forEach(p => batch.delete(db.collection('stock').doc(p.id)));
+      await batch.commit();
+      hechos += parte.length;
+      parte.forEach(p => {
+        if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: p.id, doc: p, cant: p.vendido ? 0 : -1, motivo: 'baja', detalle });
+        if (typeof catBorrarFotosDe === 'function') catBorrarFotosDe(p);
+      });
+    }
+  } catch (e) {
+    console.error('batchEliminar:', e && e.code);
+    const perm = /permission/i.test(String((e && (e.code || e.message)) || ''));
+    toast(hechos ? `Se borraron ${hechos} de ${n}. El resto no: ${perm ? 'tu usuario no tiene permiso para borrar' : 'revisá la señal y probá de nuevo'}.`
+                 : `No se borró nada: ${perm ? 'tu usuario no tiene permiso para borrar' : 'revisá la señal y probá de nuevo'}.`, 'error');
+    if (!hechos) return;
+  }
+  if (hechos === n) toast(`🗑️ ${n} equipo${n === 1 ? '' : 's'} eliminado${n === 1 ? '' : 's'}`, 'success');
+  exitBatchMode();
+}
+
+// ── ✏️ Modificar varios ──
+// Un cuadro con lo que se puede cambiar a todos juntos. Lo que queda en
+// "No cambiar" no se toca (cada equipo conserva lo suyo).
+const BATCH_ESTADOS = ['Nuevo', 'Usado', 'Reacondicionado'];
+const BATCH_UBIC = { exhibicion: 'Exhibición', deposito: 'Depósito', ninguna: '' };
+
+// Lo que hay que escribir en UN equipo. Pura: se prueba sola.
+//   f = { estado, ubic, precio, moneda: 'ars'|'usd', garantia, nota }
+function batchCambios(p, f, dolar) {
+  const upd = {};
+  if (f.estado && BATCH_ESTADOS.includes(f.estado) && f.estado !== p.estado) upd.estado = f.estado;
+  if (f.ubic && f.ubic in BATCH_UBIC && BATCH_UBIC[f.ubic] !== (p.ubicacion || '')) upd.ubicacion = BATCH_UBIC[f.ubic];
+  const precio = Number(f.precio) || 0;
+  if (precio > 0 && !p.vendido) {
+    if (f.moneda === 'usd') {
+      if (dolar > 0) { upd.precioUSD = precio; upd.moneda = 'usd'; upd.precio = Math.round(precio * dolar); }
+    } else {
+      upd.precio = Math.round(precio); upd.moneda = 'ars';
+      if (p.precioUSD != null) upd.precioUSD = null;   // se borra (ver batchModificarGuardar)
+    }
+  }
+  const g = f.garantia === '' || f.garantia == null ? null : parseInt(f.garantia, 10);
+  if (g != null && !isNaN(g) && g >= 0 && g !== (Number(p.garantiaMeses) || 0)) upd.garantiaMeses = g > 0 ? g : null;
+  const nota = String(f.nota || '').trim();
+  if (nota) upd.notas = [String(p.notas || '').trim(), nota].filter(Boolean).join(' · ');
+  return upd;
+}
+
+function batchModificar() {
+  if (!_batchSelected.size) { toast('Seleccioná al menos uno', 'info'); return; }
+  if (typeof tpFrenar === 'function' && tpFrenar('stock', 'editar equipos')) return;
+  const n = _batchSelected.size;
+  document.getElementById('bm-modal')?.remove();
+  const m = document.createElement('div');
+  m.id = 'bm-modal';
+  m.className = 'modal-overlay';
+  const opt = (v, t) => `<option value="${v}">${t}</option>`;
+  m.innerHTML = `
+  <div class="modal-card form-card" style="max-width:480px;width:100%">
+    <div class="modal-header">
+      <h3>✏️ Modificar ${n} equipo${n === 1 ? '' : 's'}</h3>
+      <button class="modal-close" onclick="document.getElementById('bm-modal').remove()">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+      <p style="margin:0;color:var(--text3);font-size:13px">Lo que dejes en "No cambiar" queda como está en cada equipo.</p>
+      <label class="bm-campo"><span>Estado</span>
+        <select id="bm-estado" class="fi">${opt('', 'No cambiar')}${BATCH_ESTADOS.map(e => opt(e, e)).join('')}</select></label>
+      <label class="bm-campo"><span>Dónde está</span>
+        <select id="bm-ubic" class="fi">${opt('', 'No cambiar')}${opt('exhibicion', '📺 Exhibición')}${opt('deposito', '📦 Depósito')}${opt('ninguna', 'Sin ubicación')}</select></label>
+      <label class="bm-campo"><span>Precio de venta (el mismo para todos)</span>
+        <div style="display:flex;gap:6px">
+          <select id="bm-moneda" class="fi" style="flex:0 0 92px">${opt('ars', '$')}${opt('usd', 'u$')}</select>
+          <input id="bm-precio" class="fi" type="number" min="0" inputmode="decimal" placeholder="No cambiar" style="flex:1;min-width:0">
+        </div></label>
+      <label class="bm-campo"><span>Garantía (meses)</span>
+        <input id="bm-garantia" class="fi" type="number" min="0" max="36" inputmode="numeric" placeholder="No cambiar · 0 = sin garantía"></label>
+      <label class="bm-campo"><span>Agregar una nota</span>
+        <input id="bm-nota" class="fi" maxlength="120" placeholder="Ej: controlado 18/12 · se suma a la nota que ya tenga"></label>
+    </div>
+    <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 16px">
+      <button class="btn-secondary" onclick="document.getElementById('bm-modal').remove()">Cancelar</button>
+      <button class="btn-primary" id="bm-ok" onclick="batchModificarGuardar()">Guardar en los ${n}</button>
+    </div>
+  </div>`;
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  document.body.appendChild(m);
+}
+
+async function batchModificarGuardar() {
+  const v = id => (document.getElementById(id) || {}).value || '';
+  const f = { estado: v('bm-estado'), ubic: v('bm-ubic'), precio: v('bm-precio'), moneda: v('bm-moneda') || 'ars', garantia: v('bm-garantia'), nota: v('bm-nota') };
+  const dolar = (typeof dolarBlue !== 'undefined' && dolarBlue) ? dolarBlue : 0;
+  if (Number(f.precio) > 0 && f.moneda === 'usd' && !dolar) { toast('No tengo la cotización del dólar: poné el precio en pesos', 'error'); return; }
+  if (!f.estado && !f.ubic && !(Number(f.precio) > 0) && f.garantia === '' && !f.nota.trim()) { toast('No elegiste nada para cambiar', 'info'); return; }
+  const items = _batchItems();
+  const cambios = items.map(p => ({ p, upd: batchCambios(p, f, dolar) })).filter(x => Object.keys(x.upd).length);
+  if (!cambios.length) { toast('Ya estaban todos así: no hay nada que cambiar', 'info'); return; }
+  const vendidosConPrecio = Number(f.precio) > 0 ? items.filter(p => p.vendido).length : 0;
+  const que = [
+    f.estado ? `estado → ${f.estado}` : '',
+    f.ubic ? `dónde → ${BATCH_UBIC[f.ubic] || 'sin ubicación'}` : '',
+    Number(f.precio) > 0 ? `precio → ${f.moneda === 'usd' ? 'u$' : '$'}${Number(f.precio).toLocaleString('es-AR')}` : '',
+    f.garantia !== '' ? `garantía → ${parseInt(f.garantia, 10) > 0 ? parseInt(f.garantia, 10) + ' meses' : 'sin garantía'}` : '',
+    f.nota.trim() ? `nota: "${f.nota.trim()}"` : '',
+  ].filter(Boolean).join('\n• ');
+  // Un precio fuera de lugar en la página pública lo ve cualquiera
+  if (Number(f.precio) > 0 && cambios.some(x => x.p.publicar) && typeof catConfirmarPublicacion === 'function'
+      && !catConfirmarPublicacion(f.moneda === 'usd' ? Math.round(Number(f.precio) * dolar) : Number(f.precio), f.moneda === 'usd')) return;
+  if (!confirm(`✏️ ¿Cambiar ${cambios.length} equipo${cambios.length === 1 ? '' : 's'}?\n\n• ${que}${vendidosConPrecio ? `\n\n(${vendidosConPrecio} vendido${vendidosConPrecio === 1 ? '' : 's'}: a esos no se les cambia el precio.)` : ''}`)) return;
+  const btn = document.getElementById('bm-ok');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando…'; }
+  const DEL = firebase.firestore.FieldValue.delete();
+  try {
+    for (let i = 0; i < cambios.length; i += 400) {
+      const batch = db.batch();
+      cambios.slice(i, i + 400).forEach(({ p, upd }) => {
+        const w = {};
+        Object.keys(upd).forEach(k => { w[k] = upd[k] === null ? DEL : upd[k]; });
+        batch.update(db.collection('stock').doc(p.id), w);
+      });
+      await batch.commit();
+    }
+  } catch (e) {
+    console.error('batchModificar:', e && e.code);
+    toast('No se pudo guardar: ' + (/permission/i.test(String((e && (e.code || e.message)) || '')) ? 'tu usuario no tiene permiso' : 'revisá la señal y probá de nuevo'), 'error');
+    if (btn) { btn.disabled = false; btn.textContent = `Guardar en los ${_batchSelected.size}`; }
+    return;
+  }
+  document.getElementById('bm-modal')?.remove();
+  toast(`✏️ ${cambios.length} equipo${cambios.length === 1 ? '' : 's'} modificado${cambios.length === 1 ? '' : 's'}`, 'success');
+  exitBatchMode();
 }
 
 function batchSelectAll() {

@@ -2617,6 +2617,8 @@ body.dark .rstats-demorada { background:rgba(239,68,68,.08); border-color:rgba(2
   white-space:nowrap;
 }
 .batch-action-btn:active { background:rgba(255,255,255,.25); transform:scale(.95); }
+.batch-action-btn--peligro { background:rgba(225,75,59,.35); border-color:rgba(225,75,59,.7); }
+.bm-campo { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; color:var(--text2, inherit); }
 body.batch-mode .card { cursor:pointer; transition:transform 150ms; }
 body.batch-mode .card:active { transform:scale(.97); }
 .card.card-selected {

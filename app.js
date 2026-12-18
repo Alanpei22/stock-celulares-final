@@ -1168,6 +1168,8 @@ function _stockFiltrado() {
     if (fMax > 0 && (p.precio || 0) > fMax) return false;
     if (fVendedor && p.vendedor !== fVendedor) return false;
     if (fUbi && p.ubicacion !== fUbi) return false;
+    // ☑️ Selección múltiple con "👁 Solo elegidos" (stock-extras.js)
+    if (typeof batchOcultar === 'function' && batchOcultar(p)) return false;
     if (q) {
       // El código de la etiqueta también (el largo y el corto TP#####): antes
       // escanear la etiqueta en el buscador no encontraba el equipo.

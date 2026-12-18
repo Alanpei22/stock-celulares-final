@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-stock-masivo.js': '☑️ Stock de a muchos: ✏️ modificar (estado, dónde, precio, garantía, nota) y 🗑️ eliminar varios equipos juntos, y llevar ahí los que faltan del control de stock',
   'test-varios-equipos.js': '➕ Ingreso de 2 o más equipos del mismo cliente: el cliente se carga una vez y cada equipo sale con su orden y su boleta',
   'test-pedido-modulos.js': '📊 Pedido de módulos: cuenta los que salieron en las reparaciones (por modelo), resta lo que hay en Repuestos y arma la lista para el mayorista',
   'test-pagos-dolares.js': '💲 Caja: cargar y MODIFICAR un cobro con varias formas y dólares (billete y transferencia en u$): el efectivo se lleva lo que falta y los u$ van aparte',

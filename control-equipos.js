@@ -235,7 +235,10 @@ function ceAbrir() {
     </div>
     <div class="modal-body" id="ce-lista" style="max-height:52vh;overflow:auto;gap:0"></div>
     <div class="modal-footer" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;padding:12px 16px">
-      <button class="btn-secondary" onclick="ceImprimir()">🖨️ Imprimir lista</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn-secondary" onclick="ceImprimir()">🖨️ Imprimir lista</button>
+        <button class="btn-secondary" id="ce-sel" onclick="ceSeleccionarEnStock()">☑️ Borrar o modificar estos</button>
+      </div>
       <div style="display:flex;gap:8px">
         <button class="btn-secondary" onclick="ceCerrar()">Seguir después</button>
         <button class="btn-primary" onclick="ceTerminar()">Terminar control</button>
@@ -290,6 +293,11 @@ function cePintar() {
     e.tipo === 'vendido' ? `${esc(e.nombre)} figura vendido y está en el local` : `${esc(e.cod)} no está en el stock`).join(' · ')}</div>` : '';
 
   const lista = ceFiltrar(todos, _ceFiltro, _ceCtl);
+  const bSel = document.getElementById('ce-sel');
+  if (bSel) {
+    bSel.textContent = `☑️ Borrar o modificar ${_ceFiltro.ver === 'falta' ? 'los que faltan' : 'estos'} (${lista.length})`;
+    bSel.disabled = !lista.length;
+  }
   cont.innerHTML = lista.length ? lista.map(p => {
     const e = ceEstadoDe(p.id, _ceCtl);
     const sub = [p.estado, p.imei ? 'IMEI …' + String(p.imei).slice(-5) : '', p.ubicacion, p.reservado ? '🔖 reservado' : '',
@@ -357,10 +365,11 @@ async function ceTerminar() {
   }
   ceCerrar();
   _ceCtl = null;
-  _ceMostrarResumen(texto);
+  _ceMostrarResumen(texto, hist.faltan.map(f => f.id));
 }
 
-function _ceMostrarResumen(texto) {
+function _ceMostrarResumen(texto, faltanIds) {
+  faltanIds = Array.isArray(faltanIds) ? faltanIds : [];
   document.getElementById('ce-fin')?.remove();
   const m = document.createElement('div');
   m.id = 'ce-fin';
@@ -368,11 +377,14 @@ function _ceMostrarResumen(texto) {
   m.innerHTML = `<div class="modal-card form-card" style="max-width:560px">
     <div class="modal-header"><h3>✅ Control terminado</h3><button class="modal-close" onclick="document.getElementById('ce-fin').remove()">✕</button></div>
     <div class="modal-body"><pre style="white-space:pre-wrap;font:inherit;font-size:14px;margin:0">${esc(texto)}</pre></div>
-    <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 16px">
+    <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 16px">
+      ${faltanIds.length ? `<button class="btn-secondary" id="ce-fin-sel">☑️ Borrar o modificar los que faltan (${faltanIds.length})</button>` : ''}
       <button class="btn-secondary" id="ce-copiar">📋 Copiar</button>
       <button class="btn-primary" id="ce-wa">💬 Mandar por WhatsApp</button>
     </div></div>`;
   document.body.appendChild(m);
+  const bf = document.getElementById('ce-fin-sel');
+  if (bf) bf.onclick = () => ceSeleccionarEnStock(faltanIds);
   document.getElementById('ce-copiar').onclick = () => {
     try { navigator.clipboard.writeText(texto).then(() => toast('Copiado', 'success')); } catch { toast('No se pudo copiar', 'error'); }
   };
@@ -380,6 +392,25 @@ function _ceMostrarResumen(texto) {
     const url = 'https://wa.me/?text=' + encodeURIComponent(texto);
     if (typeof waAbrir === 'function') waAbrir(url); else window.open(url, '_blank');
   };
+}
+
+// ☑️ Lo que estás viendo (con los filtros: por ejemplo "❌ Faltan") pasa a
+// la selección múltiple del Stock, con "👁 Solo elegidos" puesto, para
+// borrarlos o cambiarlos todos juntos. Alan (18/12): "estoy haciendo un
+// control de stock, necesito una forma de después hacer un borrado o
+// modificación de forma masiva". El control no se pierde: sigue abierto
+// (o en el historial, si ya se terminó).
+function ceSeleccionarEnStock(ids) {
+  if (!Array.isArray(ids)) ids = ceFiltrar(ceLista(_ceStock()), _ceFiltro, _ceCtl).map(p => p.id);
+  if (!ids.length) { toast('No hay equipos con estos filtros', 'info'); return 0; }
+  if (typeof batchSeleccionar !== 'function') { toast('La selección del stock no está en esta pantalla', 'error'); return 0; }
+  ceCerrar();
+  document.getElementById('ce-fin')?.remove();
+  if (typeof switchSection === 'function') switchSection('stock');
+  const n = batchSeleccionar(ids, { soloElegidos: true, origen: 'control' });
+  toast(n ? `☑️ ${n} elegido${n === 1 ? '' : 's'}: tocá ✏️ o 🗑️ arriba`
+          : 'Esos equipos ya no están en el stock', n ? 'info' : 'error');
+  return n;
 }
 
 // Para el que prefiere papel: la lista de lo que estás viendo, con casilleros
