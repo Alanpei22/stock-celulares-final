@@ -105,7 +105,7 @@ ESCRITO.length = 0;
   ok(/<script defer src="control-equipos\.js"><\/script>/.test(html), 'se carga en la app');
   // Alan (25/11): "no me aparece lo del control" → a un toque en el menú del Stock
   const menuStock = app.slice(app.indexOf("openSheet('Stock', ["), app.indexOf("sheetGrupo(toggleHdrMenu, 'Página de equipos'"));
-  ok(/label: 'Control de stock', sub: 'Checklist de los equipos[\s\S]{0,120}ceAbrir\(\)/.test(menuStock), 'en Stock → ⋯, arriba de todo (no escondido en un grupo)');
+  ok(/label: 'Control de stock', sub: 'Checklist[^']*'[\s\S]{0,120}ceAbrir\(\)/.test(menuStock), 'en Stock → ⋯, arriba de todo (no escondido en un grupo)');
   ok(/action === 'control-equipos'[\s\S]{0,300}ceAbrir\(\)/.test(app) && /index\.html\?action=control-equipos/.test(leer('caja.html')) && /index\.html\?action=control-equipos/.test(leer('inventario.js')),
      'y desde la caja (menú de Inventario) lleva al control de equipos');
   ok(/abrirEscaner\(cod => ceCodigo\(cod\), \{ continuo: true/.test(leer('control-equipos.js')), 'con la cámara escanea uno atrás del otro');

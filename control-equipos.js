@@ -238,6 +238,7 @@ function ceAbrir() {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-secondary" onclick="ceImprimir()">🖨️ Imprimir lista</button>
         <button class="btn-secondary" id="ce-sel" onclick="ceSeleccionarEnStock()">☑️ Borrar o modificar estos</button>
+        <button class="btn-secondary" onclick="cvxAbrir()" title="Equipos que se vendieron en la caja y siguen en stock">🔎 Cruzar con las ventas</button>
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn-secondary" onclick="ceCerrar()">Seguir después</button>

@@ -498,7 +498,7 @@ function toggleHdrMenu() {
     { icon: '☑️', label: 'Seleccionar varios', sub: 'Editar varios equipos a la vez', onClick: enterBatchMode },
     // Alan (25/11): "no me aparece lo del control". Estaba adentro de Datos y
     // en un cuadrito de la barra: ahora a un toque (control-equipos.js).
-    { icon: '✅', label: 'Control de stock', sub: 'Checklist de los equipos, con filtros y escáner',
+    { icon: '✅', label: 'Control de stock', sub: 'Checklist con escáner · y 🔎 cruce con las ventas de la caja',
       onClick: () => (typeof ceAbrir === 'function') && ceAbrir() },
     // Página y estados juntos: el menú no pasa de diez renglones (tests/test-menus.js)
     sheetGrupo(toggleHdrMenu, 'Página de equipos', '🌐', 'Página de equipos', 'Publicar o sacar equipos, el link y los estados', [
