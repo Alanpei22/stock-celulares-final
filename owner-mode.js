@@ -40,6 +40,8 @@ function requireOwnerPin(onSuccess, mensaje) {
   }
   document.getElementById('owner-pin-overlay').classList.remove('hidden');
   document.getElementById('owner-pin-modal').classList.remove('hidden');
+  // 🙂 Face ID en el celu (dueno-llave.js)
+  if (typeof dlAlAbrir === 'function') dlAlAbrir('owner-pin-modal', _ownerPinOk);
 }
 
 function toggleOwnerLock() {
@@ -53,6 +55,13 @@ async function openOwnerPinModal() {
   _ownerPinBuf = '';
   _updateOwnerDots();
   document.getElementById('owner-pin-error').textContent = '';
+  // El cartel se muestra YA y el texto se ajusta después: antes se mostraba
+  // al volver de la base, y si Face ID entraba antes, el cartel reaparecía.
+  document.getElementById('owner-pin-overlay').classList.remove('hidden');
+  document.getElementById('owner-pin-modal').classList.remove('hidden');
+  // 🙂 Face ID: va ANTES de esperar a la base, todavía dentro del toque
+  // (si no, el iPhone no muestra la cara). Ver dueno-llave.js.
+  if (typeof dlAlAbrir === 'function') dlAlAbrir('owner-pin-modal', _ownerPinOk);
   // Detectar si es primer uso para mostrar mensaje apropiado
   try {
     const doc = await db.collection('config').doc('owner').get();
@@ -65,8 +74,6 @@ async function openOwnerPinModal() {
       sub.style.color = '';
     }
   } catch {}
-  document.getElementById('owner-pin-overlay').classList.remove('hidden');
-  document.getElementById('owner-pin-modal').classList.remove('hidden');
 }
 
 function closeOwnerPinModal() {
@@ -128,20 +135,13 @@ async function submitOwnerPin() {
       closeOwnerPinModal();
       unlockOwnerMode();
       toast('🔑 PIN de dueño configurado', 'success');
+      if (typeof dlOfrecer === 'function') dlOfrecer();
       return;
     }
     if (result.ok) {
-      // Se agarra ANTES de cerrar: closeOwnerPinModal() borra el callback (así
-      // cancelar con ✕ no deja nada pendiente), y cerrar primero hacía que el
-      // PIN correcto no hiciera nada ("Próximo N° de orden", backup…).
-      const cb = _ownerPinCallback;
-      _ownerPinCallback = null;
-      closeOwnerPinModal();
-      if (cb) {
-        cb();
-      } else {
-        unlockOwnerMode();
-      }
+      _ownerPinOk();
+      // En el celu: "¿Entrar con Face ID la próxima vez?"
+      if (typeof dlOfrecer === 'function') dlOfrecer();
     } else {
       document.getElementById('owner-pin-error').textContent = 'PIN incorrecto';
       _ownerPinBuf = '';
@@ -153,6 +153,18 @@ async function submitOwnerPin() {
     _ownerPinBuf = '';
     _updateOwnerDots();
   }
+}
+
+// PIN (o Face ID) correcto: la acción que lo pidió, o entrar al modo dueño.
+// El callback se agarra ANTES de cerrar: closeOwnerPinModal() lo borra (así
+// cancelar con ✕ no deja nada pendiente), y cerrar primero hacía que el PIN
+// correcto no hiciera nada ("Próximo N° de orden", backup…).
+function _ownerPinOk() {
+  const cb = _ownerPinCallback;
+  _ownerPinCallback = null;
+  closeOwnerPinModal();
+  if (cb) cb();
+  else unlockOwnerMode();
 }
 
 function unlockOwnerMode() {

@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-dueno-llave.js': '🔒 PIN de modo dueño: con el teclado en la compu (app y caja, también el numérico) y con Face ID / huella en el celu, que se ofrece después de un PIN bien puesto',
   'test-cruce-ventas.js': '🔎 Cruce de las ventas de equipos de la caja con el stock: por IMEI (seguro) y por modelo (posible), sin confundir canjes, señas ni reparaciones; "Marcar vendido" no toca la caja',
   'test-stock-masivo.js': '☑️ Stock de a muchos: ✏️ modificar (estado, dónde, precio, garantía, nota) y 🗑️ eliminar varios equipos juntos, y llevar ahí los que faltan del control de stock',
   'test-varios-equipos.js': '➕ Ingreso de 2 o más equipos del mismo cliente: el cliente se carga una vez y cada equipo sale con su orden y su boleta',

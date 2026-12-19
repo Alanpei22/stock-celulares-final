@@ -70,6 +70,8 @@ function openCajaOwnerPin() {
   if (sub) sub.textContent = 'Ingresá el PIN de dueño';
   document.getElementById('caja-owner-overlay').classList.remove('hidden');
   document.getElementById('caja-owner-modal').classList.remove('hidden');
+  // 🙂 Face ID en el celu (dueno-llave.js)
+  if (typeof dlAlAbrir === 'function') dlAlAbrir('caja-owner-modal', _cajaOwnerPinOk);
 }
 
 // Usar cuando se necesita PIN para una acción puntual (sin entrar en modo dueño)
@@ -83,6 +85,7 @@ function requireCajaOwnerPin(onSuccess, msg) {
   if (sub) { sub.textContent = msg || 'Ingresá el PIN de dueño para continuar'; }
   document.getElementById('caja-owner-overlay').classList.remove('hidden');
   document.getElementById('caja-owner-modal').classList.remove('hidden');
+  if (typeof dlAlAbrir === 'function') dlAlAbrir('caja-owner-modal', _cajaOwnerPinOk);
 }
 
 function closeCajaOwnerPin() {
@@ -116,6 +119,31 @@ function _updateCajaOwnerDots() {
   dots.forEach((dot, i) => dot.classList.toggle('filled', i < _cajaOwnerBuf.length));
 }
 
+// PIN (o Face ID) correcto: la acción puntual que lo pidió, o entrar al modo dueño
+function _cajaOwnerPinOk() {
+  // ¿Hay una acción puntual esperando PIN?
+  if (_cajaOwnerCallback) {
+    const cb = _cajaOwnerCallback;
+    _cajaOwnerCallback = null;
+    closeCajaOwnerPin();
+    cb();
+    return;
+  }
+  // Entrar a modo dueño normal
+  _cajaIsOwner = true;
+  document.body.classList.add('owner-mode');
+  const _ob1 = document.getElementById('caja-owner-btn'); if (_ob1) _ob1.textContent = '🔓';
+  _cajaOwnerRenovar();
+  closeCajaOwnerPin();
+  toast('Modo dueño activado', 'success');
+  // Si se pidió algo que necesitaba el PIN (ej. ?action=costos), sigue solo
+  if (typeof window !== 'undefined' && typeof window._tpTrasDueno === 'function') {
+    const f = window._tpTrasDueno; window._tpTrasDueno = null; setTimeout(f, 50);
+  }
+  // 🙈 En modo mostrador: ahora sí se ve la plata
+  if (typeof tpRepintar === 'function') tpRepintar();
+}
+
 async function submitCajaOwnerPin() {
   const pin = _cajaOwnerBuf;
   try {
@@ -123,27 +151,9 @@ async function submitCajaOwnerPin() {
     const result = await verifyOwnerPin(db, pin);
 
     if (result.ok) {
-      // ¿Hay una acción puntual esperando PIN?
-      if (_cajaOwnerCallback) {
-        const cb = _cajaOwnerCallback;
-        _cajaOwnerCallback = null;
-        closeCajaOwnerPin();
-        cb();
-        return;
-      }
-      // Entrar a modo dueño normal
-      _cajaIsOwner = true;
-      document.body.classList.add('owner-mode');
-      const _ob1 = document.getElementById('caja-owner-btn'); if (_ob1) _ob1.textContent = '🔓';
-      _cajaOwnerRenovar();
-      closeCajaOwnerPin();
-      toast('Modo dueño activado', 'success');
-      // Si se pidió algo que necesitaba el PIN (ej. ?action=costos), sigue solo
-      if (typeof window !== 'undefined' && typeof window._tpTrasDueno === 'function') {
-        const f = window._tpTrasDueno; window._tpTrasDueno = null; setTimeout(f, 50);
-      }
-      // 🙈 En modo mostrador: ahora sí se ve la plata
-      if (typeof tpRepintar === 'function') tpRepintar();
+      _cajaOwnerPinOk();
+      // En el celu: "¿Entrar con Face ID la próxima vez?" (dueno-llave.js)
+      if (typeof dlOfrecer === 'function') dlOfrecer();
     } else {
       document.getElementById('caja-owner-error').textContent = 'PIN incorrecto';
       _cajaOwnerBuf = '';
