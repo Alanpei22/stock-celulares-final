@@ -1525,6 +1525,16 @@ async function savePhone() {
   if (typeof catConfirmarPublicacion === 'function'
       && !catConfirmarPublicacion(precio, window._precioUSD !== null)) return;
   if (imei && !/^\d{15}$/.test(imei)) { toast('El IMEI debe tener 15 dígitos', 'error'); return; }
+  // 💵 En modo dueño (donde se ve el costo), un equipo sin costo se pregunta:
+  // sin él no se sabe cuánto se gana al venderlo (venta-control.js)
+  if (!(costo > 0) && typeof OWNER_MODE !== 'undefined' && OWNER_MODE
+      && typeof vcConfirmarSinCosto === 'function' && !vcConfirmarSinCosto()) {
+    // Arriba el precio en u$ ya se pasó a pesos: se vuelve a dejar en u$,
+    // si no, al guardar de nuevo se tomarían los pesos como dólares
+    if (window._precioUSD != null) document.getElementById('fi-precio').value = window._precioUSD;
+    document.getElementById('fi-costo')?.focus();
+    return;
+  }
 
   const saveBtn = document.getElementById('form-save');
   if (saveBtn) saveBtn.disabled = true;
@@ -1949,6 +1959,11 @@ function openSellModal(id) {
     if (el) el.value = '';
   });
   document.getElementById('sell-cli-hint')?.classList.add('hidden');
+  // 📒 "Registrar en caja" arranca SIEMPRE tildada. Antes quedaba como la
+  // dejó la venta anterior: si alguien la destildaba una vez, la siguiente
+  // también salía sin caja. Destildada pide el motivo (venta-control.js).
+  if (typeof vcSinCajaMontar === 'function') { vcSinCajaMontar('sell-caja-check'); vcSinCajaReset('sell-caja-check'); }
+  else { const cc = document.getElementById('sell-caja-check'); if (cc) cc.checked = true; }
   // 🔄 Plan canje (canje.js): lo que queda por pagar es el precio menos la
   // seña si estaba reservado, y se compara con el stock de esta pantalla
   if (typeof canjeEn === 'function') {
@@ -2022,6 +2037,12 @@ async function confirmSell() {
   }
   const metodoPrincipal = formaPago;
   if (pv) formaPago = pvTexto(pv.pagos);
+  // ⚠️ Sin pasar por la caja, con algo para cobrar: ¿por qué? (venta-control.js)
+  const sinCaja = (!regCaja && aPagar > 0 && typeof vcSinCajaLeer === 'function') ? vcSinCajaLeer('sell-caja-check') : null;
+  if (sinCaja && sinCaja.error) { toast(sinCaja.error, 'error'); return; }
+  // 💵 Sin costo y vende el dueño (modo dueño): se pide ahora; si no, la
+  // ganancia de esta venta no se puede saber (venta-control.js)
+  const costoNuevo = (typeof vcPedirCosto === 'function') ? vcPedirCosto(p, typeof OWNER_MODE !== 'undefined' && OWNER_MODE) : 0;
 
   const confirmBtn = document.getElementById('sell-confirm');
   if (confirmBtn) confirmBtn.disabled = true;
@@ -2047,6 +2068,8 @@ async function confirmSell() {
       fHasta.setMonth(fHasta.getMonth() + p.garantiaMeses);
       stockUpdate.garantiaHasta = fHasta.toISOString();
     }
+    if (costoNuevo > 0) { stockUpdate.costo = costoNuevo; if (p) p.costo = costoNuevo; }
+    if (sinCaja) stockUpdate.sinCajaMotivo = sinCaja.motivo;
     // Un equipo vendido ya no está reservado. Se apaga la bandera pero se
     // deja `reservaSena` y compañía: es el registro de que hubo seña.
     if (p?.reservado) stockUpdate.reservado = false;
@@ -2125,6 +2148,7 @@ async function confirmSell() {
 
     // BUG-FIX: await + propagación de error (no swallow silencioso)
     await batch.commit();
+    if (sinCaja && typeof vcSinCajaAvisar === 'function') vcSinCajaAvisar(`${p.marca || ''} ${p.modelo || ''}`.trim(), aPagar, sinCaja.motivo);
     if (typeof movStock === 'function') movStock({ tipo: 'equipo', id, doc: p, cant: -1, motivo: 'venta', movId: movRefId,
       detalle: [formaPago, cliNombre].filter(Boolean).join(' · ') });
 

@@ -2253,6 +2253,10 @@ function _veToggleMas() {
 // Abre el formulario. Con `id` lo precarga desde el stock; sin `id` queda en
 // blanco, para vender un equipo que no está cargado.
 function openVentaEqModal(id) {
+  // La lista del stock: para proponer el equipo si se escribe a mano
+  // (venta-control.js). Antes llegaba solo si se había abierto otro cartel.
+  // Si algo falla acá, el formulario se abre igual.
+  try { listenCajaStock(); } catch (e) { console.warn('stock (caja):', e && e.message); }
   const p = id ? (CAJA_STOCK || []).find(x => x.id === id) : null;
   // Un usado de canje: espera, IMEI consultado y bloqueado (canje.js)
   if (p && typeof canjeAntesDeVender === 'function' && !canjeAntesDeVender(p)) return;
@@ -2272,6 +2276,10 @@ function openVentaEqModal(id) {
   set('ve-vendedor', localStorage.getItem('cajaVendedor') || ARQUEO?.vendedor || '');
 
   const reg = document.getElementById('ve-reg-caja'); if (reg) reg.checked = true;
+  // ⚠️ Destildada, pide el motivo (venta-control.js); arranca siempre tildada
+  if (typeof vcSinCajaMontar === 'function') { vcSinCajaMontar('ve-reg-caja'); vcSinCajaReset('ve-reg-caja'); }
+  // 📱 Escrito a mano: propone los equipos del stock que coinciden (venta-control.js)
+  if (typeof vcVentaMontar === 'function') vcVentaMontar();
   // 🌐 ¿Local u online? (canal-venta.js), arriba de "Registrar en la caja"
   if (typeof cvMontar === 'function' && reg) cvMontar('ve', reg.closest('label') || reg);
   document.getElementById('ve-mas')?.classList.add('hidden');
@@ -2293,6 +2301,27 @@ function openVentaEqModal(id) {
 
   document.getElementById('ventaeq-overlay')?.classList.remove('hidden');
   document.getElementById('ventaeq-modal')?.classList.remove('hidden');
+}
+
+// "¿Es este?" (venta-control.js): la venta queda atada a ese equipo del
+// stock. Se completan los datos del equipo sin borrar lo que ya se cargó del
+// cliente, el pago o los artículos.
+function _veElegirStock(p) {
+  if (!p) return;
+  _veStockId = p.id;
+  const set = (k, v, siVacio) => {
+    const el = document.getElementById(k);
+    if (!el || v == null || v === '') return;
+    if (siVacio && String(el.value || '').trim()) return;
+    el.value = String(v);
+  };
+  set('ve-marca', p.marca); set('ve-modelo', p.modelo); set('ve-imei', p.imei);
+  set('ve-capacidad', p.almacenamiento); set('ve-color', p.color); set('ve-bateria', p.bateria);
+  set('ve-condicion', p.estado);
+  set('ve-precio', p.precio, true); set('ve-garantia', p.garantiaMeses, true);
+  const tit = document.getElementById('ventaeq-tit');
+  if (tit) tit.textContent = `🧾 Vender ${p.marca || ''} ${p.modelo || ''}`.trim();
+  if (typeof pvPintar === 'function') { try { pvPintar(false); } catch {} }
 }
 
 // Lo que entra a la caja con lo que hay cargado ahora en el formulario
@@ -2384,6 +2413,9 @@ async function confirmVentaEquipo() {
     if (!imeiConfirmar(d.imei, 'IMEI')) return;
     if (!imeiConfirmar(d.imei2, 'IMEI 2')) return;
   }
+  // 📱 Escrito a mano, pero está en el stock: hay que elegirlo (venta-control.js).
+  // Antes se vendía "en blanco" y el equipo seguía figurando a la venta.
+  if (typeof vcPuedeVender === 'function' && !vcPuedeVender()) return;
 
   // Lo que se lleva junto con el equipo.
   const arts     = (typeof vaItems === 'function') ? vaItems() : [];
@@ -2425,6 +2457,9 @@ async function confirmVentaEquipo() {
   const equipo  = `${d.marca || ''} ${d.modelo || ''}`.trim();
   const metodo  = _metodoDesdeTexto(d.forma_pago);
   const regCaja = document.getElementById('ve-reg-caja')?.checked !== false;
+  // ⚠️ Sin pasar por la caja: con motivo (venta-control.js)
+  const sinCaja = (!regCaja && cobrado > 0 && typeof vcSinCajaLeer === 'function') ? vcSinCajaLeer('ve-reg-caja') : null;
+  if (sinCaja && sinCaja.error) { toast(sinCaja.error, 'error'); return; }
   // 💳 Pagó con varias formas (pagos-varios.js): la principal se lleva lo que
   // falta. En el comprobante y en el stock queda el detalle de cada una.
   let pv = null;
@@ -2436,8 +2471,20 @@ async function confirmVentaEquipo() {
   }
   if (btn) btn.disabled = true;
 
+  // 💵 El costo: si vende el dueño (modo dueño) y el equipo no lo tiene, se
+  // pide ahora; si no, la ganancia de la venta queda "sin costo".
+  const _veEsDueno = typeof _cajaIsOwner !== 'undefined' && !!_cajaIsOwner;
+  const _veStock0 = _veStockId ? (CAJA_STOCK || []).find(x => x.id === _veStockId) : null;
+  const costoNuevo = (typeof vcPedirCosto === 'function')
+    ? vcPedirCosto(_veStock0 || { marca: d.marca, modelo: d.modelo, almacenamiento: d.almacenamiento }, _veEsDueno) : 0;
   try {
+    // 📱 No estaba en el stock: se carga y se vende en el mismo paso, así
+    // queda en el registro de vendidos (venta-control.js)
+    if (!_veStockId && typeof vcAltaEnVenta === 'function') {
+      _veStockId = await vcAltaEnVenta(d, { costo: costoNuevo });
+    }
     const stock = _veStockId ? (CAJA_STOCK || []).find(x => x.id === _veStockId) : null;
+    if (stock && costoNuevo > 0) stock.costo = costoNuevo;
 
     // ── Ingreso en la caja del día ──
     let movId = null;
@@ -2490,6 +2537,8 @@ async function confirmVentaEquipo() {
         forma_pago: d.forma_pago || metodo, vendedor: d.vendedor || null,
       };
       if (movId) upd.ventaMovId = movId;
+      if (costoNuevo > 0) upd.costo = costoNuevo;
+      if (sinCaja) upd.sinCajaMotivo = sinCaja.motivo;
       // Lo que salió en el comprobante (precio cobrado, accesorios, pruebas,
       // permuta, garantía…): para poder volver a sacarlo igual desde 🧾 Ventas
       // del día (reimprimirVentaA5 en print.js). Antes no quedaba en ningún lado.
@@ -2510,6 +2559,7 @@ async function confirmVentaEquipo() {
       }
       catch (e) { console.error('marcar vendido:', e); toast('Venta registrada, pero no pude marcar el equipo como vendido', 'error'); }
     }
+    if (sinCaja && typeof vcSinCajaAvisar === 'function') vcSinCajaAvisar(equipo, total, sinCaja.motivo);
 
     if (d.clienteTel && typeof upsertCliente === 'function') {
       upsertCliente({ tlf: d.clienteTel, nombre: d.clienteNombre || '', dni: d.clienteDni || '' }).catch(() => {});
@@ -2549,7 +2599,8 @@ async function confirmVentaEquipo() {
       tgNotify(`📱 <b>Equipo vendido — ${tgMonto(total)}</b>\n${esc(equipo)}${d.imei ? '\n🔑 ' + esc(d.imei) : ''}`
         + (arts.length ? `\n🛍️ ${esc(arts.map(a => `${a.nombre} x${a.qty}`).join(', '))} (${tgMonto(artTotal)})` : '')
         + (canje ? `\n🔄 Canje: ${esc(canjeNombre(canje))} tomado en ${tgMonto(canje.valor)} · pagó ${tgMonto(cobrado)}` : '')
-        + `\n💳 ${esc(pv ? pvTexto(pv.pagos) : metodo)}${d.clienteNombre ? ' · 👤 ' + esc(d.clienteNombre) : ''} · 🕐 ${tgHora()}`);
+        + `\n💳 ${esc(pv ? pvTexto(pv.pagos) : metodo)}${d.clienteNombre ? ' · 👤 ' + esc(d.clienteNombre) : ''} · 🕐 ${tgHora()}`
+        + (!(_veStockId && (CAJA_STOCK || []).some(x => x.id === _veStockId && Number(x.costo) > 0)) ? '\n💵 Sin costo cargado: la ganancia de esta venta no se sabe' : ''));
     }
 
     closeVentaEqModal();
@@ -3207,6 +3258,8 @@ function listenCajaStock() {
     CAJA_STOCK = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     _cajaStockEstado = 'ok';
     _comprobanteRepintar();
+    // Si la venta de equipo está abierta con algo escrito, ya puede proponer
+    if (typeof vcSugerir === 'function' && !document.getElementById('ventaeq-modal')?.classList.contains('hidden')) vcSugerir();
   }, err => { console.error('Stock (caja):', err); _cajaStockEstado = 'error'; _comprobanteRepintar(); });
 }
 
@@ -4403,6 +4456,21 @@ async function _saveMovInterno() {
       return;
     }
   }
+  // 📱 "Venta equipo" cargada a mano en el ➕: el equipo no se descontaba del
+  // stock (así se escapaban, ver el 🔎 cruce de ventas). Las ventas de
+  // equipos van por 🧾 Venta de equipo, que lo descuenta y saca el comprobante.
+  if (!editingMovId && categoria === 'Venta equipo'
+      && document.getElementById('mov-btn-ingreso')?.classList.contains('tipo-active')
+      && !(Array.isArray(_cart) && _cart.some(it => it && it.source === 'equipo'))) {
+    if (!confirm('📱 Las ventas de equipos van por "🧾 Venta de equipo": así se descuenta del stock y sale el comprobante.\n\n¿Pasar a 🧾 Venta de equipo con este precio?')) return;
+    const precio = monto, texto = String(descripcion || '').replace(/^venta( de)? equipo\s*[:·-]?\s*/i, '').trim();
+    closeMovForm();
+    openVentaEqModal();
+    const pr = document.getElementById('ve-precio'); if (pr && precio > 0) pr.value = String(Math.round(precio));
+    const mo = document.getElementById('ve-modelo'); if (mo && texto && texto !== categoria) mo.value = texto;
+    if (typeof vcSugerir === 'function') vcSugerir();
+    return;
+  }
 
   const tipo = document.getElementById('mov-btn-ingreso').classList.contains('tipo-active') ? 'ingreso' : 'egreso';
   // Sin texto propio, el movimiento se llama como su categoría
@@ -4632,11 +4700,21 @@ async function _saveMovInterno() {
         if (prevMov.metodoPago2 && !data.metodoPago2) { data.metodoPago2 = borrar(); data.monto2 = borrar(); }
         if (prevMov.montoUSD && data.metodoPago !== 'Dólares') { data.montoUSD = borrar(); data.vueltoPesos = borrar(); }
       }
+      // 📱 La venta de un equipo: el equipo también se corrige (precio cobrado,
+      // forma de pago, comprador), y la ganancia se corre lo mismo que el
+      // precio. Antes el equipo y su comprobante quedaban con lo viejo.
+      const eqSync = (typeof vcEdicionEquipo === 'function') ? vcEdicionEquipo(prevMov, data) : null;
+      if (eqSync) Object.assign(data, eqSync.movUpd);
       // 💳 recalcular la comisión (pudo cambiar el monto o el método)
       if (data.tipo === 'ingreso') { data.comisionTarjeta = 0; data.netoTarjeta = 0; }
       if (typeof tarjetaAplicar === 'function') tarjetaAplicar(data);
       await db.collection('caja_movimientos').doc(editingMovId).update(data);
-      toast('Movimiento actualizado', 'success');
+      let eqOk = false;
+      if (eqSync && Object.keys(eqSync.stockUpd).length) {
+        try { await db.collection('stock').doc(eqSync.id).update(eqSync.stockUpd); eqOk = true; }
+        catch (e) { console.warn('venta editada → equipo:', e && e.code); toast('El movimiento se guardó, pero no pude corregir el equipo en el stock', 'error'); }
+      }
+      toast(eqOk ? 'Movimiento actualizado · y el equipo vendido también' : 'Movimiento actualizado', 'success');
     } else {
       if (typeof tarjetaAplicar === 'function') tarjetaAplicar(data);   // 💳 lo que se queda Getnet
       const movRef = await db.collection('caja_movimientos').add({
