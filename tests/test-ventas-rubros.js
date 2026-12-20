@@ -46,13 +46,30 @@ ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 15000,
   === 'acces|Cargadores|Cargador 20W|1|15000|null ; protec|Hidrogel|Hidrogel|1|0|null', 'lo de regalo cuenta la unidad pero $0');
 ok(P({ tipo: 'ingreso', categoria: 'Seña', repairId: 'r3', esSena: true, monto: 10000 }).join() === 'repar|Software / cuenta|Software / cuenta|0|10000|null', 'una seña de reparación: suma plata pero no cuenta el arreglo (se cuenta al cobrar el resto)');
 ok(P({ tipo: 'ingreso', categoria: 'Seña', stockId: 's9', esSena: true, monto: 50000 }).join() === 'equipos|Señas y planes|Señas y planes de ahorro|0|50000|null', 'una seña de equipo: a "Señas y planes"');
-ok(P({ tipo: 'ingreso', categoria: 'Hidrogel / Accesorio', descripcion: 'Hidrogel mate', monto: 8000 }).join() === 'protec|Cargado a mano|Hidrogel mate|1|8000|null', 'cargado a mano en "Hidrogel / Accesorio"');
+ok(P({ tipo: 'ingreso', categoria: 'Hidrogel / Accesorio', descripcion: 'Hidrogel mate', monto: 8000 }).join() === 'protec|Hidrogel|Hidrogel mate|1|8000|null', 'cargado a mano en "Hidrogel / Accesorio"');
 ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 9000, items: [{ source: 'repuesto', id: 'rp', nombre: 'Pin de carga tipo C', qty: 3, precioUnit: 3000 }] }).join()
   === 'repuestos|Repuestos|Pin de carga tipo C|3|9000|null', 'repuestos vendidos sueltos');
 ok(P({ tipo: 'ingreso', categoria: 'Otro ingreso', descripcion: 'Alquiler de vidriera', monto: 20000 }).join() === 'otros|Otro ingreso|Alquiler de vidriera|1|20000|null', 'lo demás, a Otros');
 ok(P({ tipo: 'egreso', categoria: 'Compra repuesto', monto: 5000 }).length === 0, 'los gastos no son ventas');
 ok(P({ tipo: 'ingreso', categoria: 'Reparación', repairId: 'zz', monto: 30000 }).join().includes('Sin detalle'), 'una reparación que no se encuentra: "Sin detalle"');
 ok(ctx.vrbTrabajo('cambio de pin de carga') === 'Pin / placa de carga' && ctx.vrbTrabajo('Tapa trasera') === 'Tapa / vidrio trasero' && ctx.vrbTrabajo('limpieza por mojado') === 'Mojado / limpieza', 'los tipos de arreglo');
+
+console.log('\n1b) 🔎 Lo cargado a mano: el rubro sale del texto (Alan, 20/12: "¿no podés detectar los rubros?")');
+const D = t => { const r = ctx.vrbDetectar(t); return r ? r.rubro + '|' + r.grupo : 'nada'; };
+ok(D('Funda iPhone 13') === 'acces|Fundas', '"Funda iPhone 13" es una funda, no un equipo');
+ok(D('cargador 20w tipo c') === 'acces|Cargadores' && D('cable usb') === 'acces|Cables' && D('auriculares bluetooth') === 'acces|Auriculares y audio', 'cargador, cable, auriculares');
+ok(D('colocación de hidrogel') === 'protec|Hidrogel' && D('vidrio templado A54') === 'protec|Vidrios y protectores', 'hidrogel y vidrios (aunque diga "colocación")');
+ok(D('cambio de vidrio trasero') === 'repar|Tapa / vidrio trasero' && D('Cambio de módulo A12') === 'repar|Módulo / pantalla' && D('reparación pin de carga') === 'repar|Pin / placa de carga', 'los arreglos, con su tipo ("cambio de vidrio trasero" es un arreglo)');
+ok(D('Samsung A15 128gb') === 'equipos|Samsung' && D('iPhone 11 usado') === 'equipos|iPhone' && D('celular moto g54') === 'equipos|Motorola', 'los equipos, por marca');
+ok(D('Alquiler de vidriera') === 'nada' && D('') === 'nada', 'lo que no se reconoce queda donde estaba');
+ok(P({ tipo: 'ingreso', categoria: 'Otro ingreso', descripcion: 'funda antigolpe', monto: 12000 }).join() === 'acces|Fundas|funda antigolpe|1|12000|null', 'un "Otro ingreso" que dice funda: a Accesorios → Fundas');
+ok(P({ tipo: 'ingreso', categoria: 'Venta producto', descripcion: 'Cambio de batería J7', monto: 35000 }).join() === 'repar|Batería|Batería|1|35000|null', 'un arreglo cobrado como "Venta producto": a Reparaciones → Batería');
+ok(P({ tipo: 'ingreso', categoria: 'Reparación', descripcion: 'Reparación módulo A10', monto: 60000 }).join() === 'repar|Módulo / pantalla|Módulo / pantalla|1|60000|null', 'una reparación sin la ficha: el arreglo sale del texto del cobro');
+ok(P({ tipo: 'ingreso', categoria: 'Seña', descripcion: 'seña cambio de módulo', monto: 10000 }).join() === 'repar|Módulo / pantalla|Módulo / pantalla|0|10000|null', 'una seña a mano que dice "cambio de módulo": seña de reparación (no de equipo)');
+ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 9000, items: [{ source: 'libre', nombre: 'Cable tipo C 2m', qty: 1, precioUnit: 9000 }] }).join() === 'acces|Cables|Cable tipo C 2m|1|9000|null', 'un artículo suelto (sin categoría): la categoría sale del nombre');
+const rr = ctx.vrbResumen([{ tipo: 'ingreso', categoria: 'Otro ingreso', descripcion: 'funda', monto: 1 }, { tipo: 'ingreso', categoria: 'Reparación', repairId: 'r1', monto: 1 }], C);
+ok(rr.porTexto === 1, 'y cuenta cuántos se ubicaron por el texto (se avisa arriba)');
+ok(/_vrbTraerReparaciones\(act\.concat\(ant\), ctx\)/.test(leer('ventas-rubros.js')), 'las reparaciones de hace más de 3 meses se traen para saber qué arreglo fue');
 
 console.log('\n2) El período entero');
 const movs = [

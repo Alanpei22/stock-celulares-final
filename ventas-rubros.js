@@ -36,6 +36,45 @@ const VRB_RUBROS = [
 const VRB_RETIRO = 'Retiro dueño';
 const _VRB_PROTEC = /hidrogel|vidrio|templad|protector|l[aá]mina|film|9d|privacidad/i;
 
+// ── 🔎 Detectar el rubro por lo que dice el texto ──────────
+// Alan (20/12): "¿no podés detectar los rubros?". Lo cargado a mano (sin
+// elegir el producto, la reparación o el equipo) caía en "Otros" o en
+// "Cargado a mano", según la categoría que tocó el cajero. Ahora se lee el
+// texto: "funda", "cargador", "cambio de módulo", "iPhone 13"…
+// El orden importa: "colocación de hidrogel" es hidrogel (no un arreglo),
+// "cambio de vidrio trasero" es un arreglo (no un vidrio), y "funda iPhone
+// 13" es una funda (no un equipo).
+const VRB_ACCESORIOS = [
+  ['Fundas', /funda|case\b|estuche|flip|book ?cover|cover\b/i],
+  ['Cargadores', /cargador|fuente|cabezal|carga r[aá]pida|adaptador/i],
+  ['Cables', /cable/i],
+  ['Auriculares y audio', /auricular|airpods|buds|parlante|manos libres|headset/i],
+  ['Baterías externas', /power ?bank|bater[ií]a externa|bater[ií]a port[aá]til/i],
+  ['Memorias', /memoria|micro ?sd|pendrive|tarjeta sd/i],
+  ['Relojes', /reloj|smart ?watch|smart ?band/i],
+  ['Soportes y varios', /soporte|pop ?socket|anillo|holder|tr[ií]pode|selfie|lapiz|l[aá]piz|stylus|correa|llavero/i],
+];
+const _VRB_PROTEC_FUERTE = /hidrogel|templad|l[aá]mina|film\b|protector de pantalla|9d\b/i;
+const _VRB_ARREGLO = /repar|arreglo|service|m[oó]dulo|pin de carga|conector de carga|\bflex\b|software|desbloq|\bfrp\b|cuenta google|icloud|mojad|limpieza|\bplaca\b|micro ?sold|tapa trasera|diagn[oó]stic|revisi[oó]n|cambio de (bater|pantalla|vidrio|c[aá]mara|pin|conector|tapa|display|parlante|micr[oó]fono|bot[oó]n)/i;
+const _VRB_EQUIPO = /\bcelular\b|\bequipo\b|iphone ?\d|iphone (x|xr|xs|se)\b|samsung (galaxy )?[asmz] ?\d|galaxy [asmz] ?\d|moto(rola)? ?[eg] ?\d|moto edge|redmi|xiaomi|\bpoco\b|tecno spark|infinix|realme/i;
+// texto → { rubro, grupo } o null si no se sabe
+function vrbDetectar(texto) {
+  const t = String(texto || '');
+  if (!t.trim()) return null;
+  if (_VRB_PROTEC_FUERTE.test(t)) return { rubro: 'protec', grupo: /hidrogel/i.test(t) ? 'Hidrogel' : 'Vidrios y protectores' };
+  if (_VRB_ARREGLO.test(t)) return { rubro: 'repar', grupo: vrbTrabajo(t) };
+  if (/vidrio/i.test(t)) return { rubro: 'protec', grupo: 'Vidrios y protectores' };
+  const acc = VRB_ACCESORIOS.find(([, re]) => re.test(t));
+  if (acc) return { rubro: 'acces', grupo: acc[0] };
+  if (_VRB_EQUIPO.test(t)) return { rubro: 'equipos', grupo: _vrbMarcaGrupo(t) };
+  return null;
+}
+// La categoría de un accesorio que no la tiene cargada: por el nombre
+function _vrbCategoriaPorNombre(nombre) {
+  const acc = VRB_ACCESORIOS.find(([, re]) => re.test(String(nombre || '')));
+  return acc ? acc[0] : '';
+}
+
 // Tipo de arreglo, del texto de la reparación
 const VRB_TRABAJOS = [
   ['Módulo / pantalla', /m[oó]dulo|pantalla|display|lcd|oled|incell|t[aá]ctil|touch/i],
@@ -86,7 +125,9 @@ function vrbPartes(m, ctx) {
   // Lo que suman los productos a precio de venta (los de regalo, $0)
   const plataItem = i => i.regalo ? 0 : (Number(i.precioUnit) || 0) * Math.max(1, Number(i.qty) || 1);
   const sumaItems = items.reduce((s, i) => s + plataItem(i), 0);
-  const esRepar = !!(m.repairId || m.categoria === 'Reparación' || (m.categoria === 'Seña' && m.repairId));
+  // Una seña cargada a mano (sin la reparación ni el equipo): lo que diga el texto
+  const senaDeArreglo = m.categoria === 'Seña' && !m.repairId && !m.stockId && (vrbDetectar(m.descripcion) || {}).rubro === 'repar';
+  const esRepar = !!(m.repairId || m.categoria === 'Reparación' || senaDeArreglo);
   const esEquipo = !esRepar && !!(m.stockId || m.categoria === 'Venta equipo' || m.senaTipo === 'venta' || m.categoria === 'Plan ahorro'
     || (m.categoria === 'Seña' && !m.repairId));
   // La parte "principal" (reparación o equipo) es lo que queda después de los productos
@@ -99,9 +140,15 @@ function vrbPartes(m, ctx) {
 
   if (esRepar && principal > 0) {
     const rep = ctx.repairs && m.repairId ? ctx.repairs.get(m.repairId) : null;
-    const trabajo = vrbTrabajo(_vrbTextoReparacion(rep) || '');
+    // Sin la ficha (o sin el trabajo cargado), lo que diga el texto del cobro
+    let trabajo = vrbTrabajo(_vrbTextoReparacion(rep) || '');
+    if (trabajo === 'Sin detalle' || trabajo === 'Otros trabajos') {
+      const porTexto = vrbTrabajo(String(m.descripcion || '').replace(/^(reparaci[oó]n|seña)\s*/i, ''));
+      if (porTexto !== 'Sin detalle' && porTexto !== 'Otros trabajos') trabajo = porTexto;
+    }
     out.push({ rubro: 'repar', grupo: trabajo, nombre: trabajo, cant: m.esSena ? 0 : 1, plata: principal,
-      gan: (!items.length && typeof m.gananciaARS === 'number' && !m.sinCosto && !m.esSena) ? m.gananciaARS : null, sena: !!m.esSena });
+      gan: (!items.length && typeof m.gananciaARS === 'number' && !m.sinCosto && !m.esSena) ? m.gananciaARS : null, sena: !!(m.esSena || senaDeArreglo) });
+    if (m.esSena || senaDeArreglo) out[out.length - 1].cant = 0;
   }
   if (esEquipo && principal > 0) {
     const sena = !!(m.esSena || m.categoria === 'Seña' || m.categoria === 'Plan ahorro' || m.senaTipo === 'venta');
@@ -123,18 +170,24 @@ function vrbPartes(m, ctx) {
       return;
     }
     const p = ctx.productos && i.id ? ctx.productos.get(i.id) : null;
-    const cat = String((p && p.categoria) || '').trim();
     const nombre = String(i.nombre || (p && p.nombre) || 'Artículo').trim();
+    // Sin categoría en el inventario (o un artículo suelto): por el nombre
+    const cat = String((p && p.categoria) || '').trim() || _vrbCategoriaPorNombre(nombre);
     const protec = _VRB_PROTEC.test(cat) || _VRB_PROTEC.test(nombre);
-    out.push({ rubro: protec ? 'protec' : 'acces', grupo: cat || (protec ? 'Protectores' : 'Sin categoría'), nombre, cant: qty, plata, gan });
+    out.push({ rubro: protec ? 'protec' : 'acces', grupo: cat || (protec ? 'Protectores' : 'Otros accesorios'), nombre, cant: qty, plata, gan, auto: !(p && p.categoria) && !!cat });
   });
   // Sin productos ni reparación ni equipo: lo que dice la categoría elegida
   if (!out.length && monto > 0) {
     const desc = String(m.descripcion || m.categoria || 'Otro').trim();
-    if (m.categoria === 'Hidrogel / Accesorio' || m.categoria === 'Venta producto') {
-      const protec = _VRB_PROTEC.test(desc) || (m.categoria === 'Hidrogel / Accesorio' && /hidrogel/i.test(desc));
-      out.push({ rubro: protec ? 'protec' : 'acces', grupo: 'Cargado a mano', nombre: desc, cant: 1, plata: monto,
-        gan: typeof m.gananciaARS === 'number' && !m.sinCosto ? m.gananciaARS : null });
+    const gan = typeof m.gananciaARS === 'number' && !m.sinCosto ? m.gananciaARS : null;
+    const det = vrbDetectar(desc);
+    if (det) {
+      const esArreglo = det.rubro === 'repar';
+      out.push({ rubro: det.rubro, grupo: det.grupo, nombre: esArreglo ? det.grupo : desc, cant: 1, plata: monto, gan: esArreglo ? null : gan, auto: true });
+    } else if (m.categoria === 'Hidrogel / Accesorio') {
+      out.push({ rubro: 'protec', grupo: 'Hidrogel', nombre: desc, cant: 1, plata: monto, gan, auto: true });
+    } else if (m.categoria === 'Venta producto') {
+      out.push({ rubro: 'acces', grupo: 'Otros accesorios', nombre: desc, cant: 1, plata: monto, gan, auto: true });
     } else {
       out.push({ rubro: 'otros', grupo: m.categoria || 'Otro ingreso', nombre: desc, cant: 1, plata: monto, gan: null });
     }
@@ -144,13 +197,14 @@ function vrbPartes(m, ctx) {
 
 // ── Todo el período ────────────────────────────────────────
 function vrbResumen(movs, ctx) {
-  const r = { total: 0, ventas: 0, gan: 0, plataConCosto: 0, rubros: {} };
+  const r = { total: 0, ventas: 0, gan: 0, plataConCosto: 0, porTexto: 0, rubros: {} };
   VRB_RUBROS.forEach(([id]) => { r.rubros[id] = { plata: 0, cant: 0, gan: 0, plataConCosto: 0, grupos: {}, cosas: {} }; });
   (movs || []).forEach(m => {
     if (!m || m.tipo !== 'ingreso' || m.anulado) return;
     const partes = vrbPartes(m, ctx);
     if (!partes.length) return;
     r.ventas++;
+    if (partes.some(p => p.auto)) r.porTexto++;
     partes.forEach(p => {
       const x = r.rubros[p.rubro];
       x.plata += p.plata; x.cant += p.cant; r.total += p.plata;
@@ -269,6 +323,21 @@ function _vrbCtx() {
   return { productos, repairs: new Map(lista.map(r => [r.id, r])) };
 }
 
+// Las reparaciones de los cobros que la caja no tiene a mano (la caja
+// escucha solo las de los últimos 3 meses): se traen una vez cada una, para
+// saber qué arreglo fue. Sin esto salían "Sin detalle".
+const _vrbRepCache = new Map();
+async function _vrbTraerReparaciones(movs, ctx) {
+  const faltan = [...new Set((movs || []).map(m => m && m.repairId).filter(id => id && !ctx.repairs.has(id) && !_vrbRepCache.has(id)))].slice(0, 400);
+  for (let i = 0; i < faltan.length; i += 25) {
+    const tanda = faltan.slice(i, i + 25);
+    const docs = await Promise.all(tanda.map(id => db.collection('repairs').doc(id).get().catch(() => null)));
+    docs.forEach((d, k) => _vrbRepCache.set(tanda[k], d && d.exists ? Object.assign({ id: d.id }, d.data()) : null));
+  }
+  if (faltan.length && typeof cupoContar === 'function') cupoContar('repairs (qué se vende)', faltan.length);
+  _vrbRepCache.forEach((r, id) => { if (r && !ctx.repairs.has(id)) ctx.repairs.set(id, r); });
+}
+
 async function vrbElegir(tipo) {
   if (!_vrb) return;
   const mano = document.getElementById('vrb-mano');
@@ -289,6 +358,7 @@ async function vrbElegir(tipo) {
   try {
     const [act, ant] = await Promise.all([_vrbLeer(_vrb.per.desde, _vrb.per.hasta), _vrbLeer(_vrb.per.antDesde, _vrb.per.antHasta)]);
     const ctx = _vrbCtx();
+    try { await _vrbTraerReparaciones(act.concat(ant), ctx); } catch (e) { console.warn('qué se vende (reparaciones):', e && e.code); }
     _vrb.act = vrbResumen(act, ctx);
     _vrb.ant = vrbResumen(ant, ctx);
   } catch (e) {
@@ -337,6 +407,7 @@ function vrbPintar() {
       <div class="vrb-t"><small>Ticket promedio</small><b>${_vrbPlata(ticket)}</b>${_vrbFlecha(vrbDif(ticket, ticketAnt))}</div>
       <div class="vrb-t"><small>Ganancia</small><b>${_vrbPlata(act.gan)}</b><small class="vrb-nota">${cobertura < 100 ? `de lo que tiene costo (${cobertura}% de lo vendido)` : 'de todo lo vendido'}</small></div>
     </div>
+    ${act.porTexto ? `<p class="vrb-nota vrb-auto">🔎 ${act.porTexto} cobro${act.porTexto === 1 ? '' : 's'} cargado${act.porTexto === 1 ? '' : 's'} a mano se ubic${act.porTexto === 1 ? 'ó' : 'aron'} en su rubro por lo que dice el texto.</p>` : ''}
     <div class="vrb-rubros">
       ${rubros.map(r => {
         const pct = act.total ? Math.round(r.x.plata * 100 / act.total) : 0;
@@ -387,7 +458,7 @@ function _vrbDetalleHtml(id, x, y) {
     ${tituloGrupos && grupos.length > 1 ? `<h5>${tituloGrupos}</h5>${grupos.map(g => fila(g, gruposAnt)).join('')}` : ''}
     ${tituloCosas ? `<h5>${tituloCosas}${Object.keys(x.cosas).length > 25 ? ' (los 25 primeros)' : ''}</h5>${cosas.map(c => fila(c, y.cosas)).join('')}` : ''}
     ${id === 'repar' && grupos.length <= 1 ? grupos.map(g => fila(g, gruposAnt)).join('') : ''}
-    ${id === 'repar' && x.grupos['Sin detalle'] ? '<p class="vrb-nota">"Sin detalle": cobros de reparaciones de hace más de 3 meses o sin el trabajo cargado.</p>' : ''}
+    ${id === 'repar' && (x.grupos['Sin detalle'] || x.grupos['Otros trabajos']) ? '<p class="vrb-nota">"Sin detalle" u "Otros trabajos": la reparación no tiene el arreglo escrito, o dice algo que no se reconoce.</p>' : ''}
   </div>`;
 }
 
@@ -439,6 +510,7 @@ function _vrbEstilos() {
   .vrb-t small{color:var(--text3,#777);font-size:12px}
   .vrb-t b{font-size:19px}
   .vrb-nota{color:var(--text3,#777);font-size:11.5px}
+  .vrb-auto{margin:-4px 0 10px}
   .vrb-dif{font-size:12px;font-weight:700;color:var(--text3,#777);white-space:nowrap}
   .vrb-dif.sube{color:var(--grn,#16a34a)} .vrb-dif.baja{color:var(--red,#dc2626)}
   .vrb-rubros{display:flex;flex-direction:column;gap:8px}
