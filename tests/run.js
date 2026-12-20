@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-ventas-rubros.js': '📊 Qué se vende: cada cobro partido por rubro (equipos, arreglos por tipo, accesorios por categoría, hidrogel, repuestos), con unidades, ganancia y contra el período anterior',
   'test-venta-control.js': '📱 Venta de equipos: la caja no vende "a mano" uno que está en stock (lo propone o lo da de alta), sin caja pide motivo, editar la venta corrige el equipo y el costo se pide',
   'test-dueno-llave.js': '🔒 PIN de modo dueño: con el teclado en la compu (app y caja, también el numérico) y con Face ID / huella en el celu, que se ofrece después de un PIN bien puesto',
   'test-cruce-ventas.js': '🔎 Cruce de las ventas de equipos de la caja con el stock: por IMEI (seguro) y por modelo (posible), sin confundir canjes, señas ni reparaciones; "Marcar vendido" no toca la caja',

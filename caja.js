@@ -1215,7 +1215,10 @@ function toggleCajaMenu() {
         hide: !(typeof navTemporada === 'function' && navTemporada()), onClick: () => (typeof navToggle === 'function') && navToggle() },
     ]),
     { icon: '🔐', label: CIERRE ? 'Cierre registrado' : 'Cerrar caja del día', sub: CIERRE ? `Contado: $${(CIERRE.contado || 0).toLocaleString('es-AR')}` : null, hide: no('cierre'), onClick: openCierreModal },
-    sheetGrupo(toggleCajaMenu, 'Informes', '📊', 'Informes', 'Reporte del día, búsquedas y estadísticas', [
+    sheetGrupo(toggleCajaMenu, 'Informes', '📊', 'Informes', 'Qué se vende, reporte del día y estadísticas', [
+      // Alan (20/12): "no sé cuánto se vende de cada cosa" (ventas-rubros.js)
+      { icon: '📊', label: 'Qué se vende', sub: 'Por rubro y por producto: equipos, arreglos, accesorios… con unidades y ganancia', hide: !isOwner && !(typeof tpEsDueno === 'function' && tpEsDueno()),
+        onClick: () => (typeof vrbAbrir === 'function') && vrbAbrir() },
       { icon: '🔎', label: 'Buscar en ventas', sub: 'Producto o reparación en todas las fechas', hide: no('reporte'), onClick: openVentasSearch },
       { icon: '📋', label: 'Reporte del día', sub: 'Compartir por WhatsApp', hide: no('reporte'), onClick: openReporteModal },
       // Alan (27/11): quién vendió cada cosa, en el local y online, y la comisión
