@@ -382,6 +382,10 @@ async function cjCerrarTx(dbx, op) {
   const ids = usados.map(u => u.id);
   const nombres = usados.map(u => u.nombre).join(' + ');
   const eqRef = op.equipo.stockId ? dbx.collection('stock').doc(op.equipo.stockId) : null;
+  // 📱 Un equipo cargado "a mano" (no estaba en el stock): se da de alta YA
+  // vendido, así queda en el registro de vendidos. Antes la venta quedaba
+  // solo en el canje y en la caja (venta-control.js, Alan 20/12).
+  const altaRef = eqRef ? null : dbx.collection('stock').doc(_cjNuevoIdStock() + 'v');
   const dif = Number(op.montos.diferenciaArs) || 0;
   const movRef = (op.regCaja && dif !== 0) ? dbx.collection('caja_movimientos').doc() : null;
 
@@ -403,6 +407,18 @@ async function cjCerrarTx(dbx, op) {
       // Los mismos campos que confirmSell() (app.js), más canjeId. El precio
       // no se toca: lo que se cobró de distinto queda en el canje.
       tx.update(eqRef, { vendido: true, fecha_venta: op.ahora, vendedor: op.vendedor, forma_pago: op.formaPago, canjeId });
+    }
+    if (altaRef) {
+      const alta = {
+        id: altaRef.id, marca: '', modelo: op.equipo.descripcion || 'Equipo', estado: '',
+        precio: Math.round(op.montos.precioEquipoArs || 0), fecha: op.ahora,
+        vendido: true, fecha_venta: op.ahora, vendedor: op.vendedor || null, forma_pago: op.formaPago || '',
+        canjeId, origen: 'venta-canje',
+      };
+      if (op.cliente.nombre) alta.clienteNombre = op.cliente.nombre;
+      if (op.cliente.dni) alta.clienteDni = op.cliente.dni;
+      if (op.cliente.tel) alta.clienteTel = op.cliente.tel;
+      tx.set(altaRef, alta);
     }
     // Cada usado, con los campos de savePhone() + canjeId. Además lo que ya
     // usa canje.js: origen 'canje', costo = lo que se tomó por ESE usado (la
@@ -447,6 +463,7 @@ async function cjCerrarTx(dbx, op) {
         _sourceDevice: (typeof getDeviceId === 'function') ? getDeviceId() : null,
       };
       if (eqRef) mov.stockId = op.equipo.stockId;
+      else if (altaRef) mov.stockId = altaRef.id;
       // Ganancia del equipo vendido (igual que la venta del Stock): el usado
       // queda como mercadería con su costo
       const costoEq = eq && Number(eq.costo) > 0 ? Number(eq.costo) : 0;
@@ -467,7 +484,7 @@ async function cjCerrarTx(dbx, op) {
       usado: usados[0].datos,
       usados: usados.map(u => u.datos),
       tomaUsd: op.montos.tomaUsd, tomaArs: Math.round(op.montos.tomaArs || 0), ajusteUsd: Number(op.ajusteUsd) || 0,
-      equipo: op.equipo.datos,
+      equipo: altaRef ? Object.assign({}, op.equipo.datos, { stockId: altaRef.id, alta: true }) : op.equipo.datos,
       diferenciaUsd: op.montos.diferenciaUsd, diferenciaArs: dif,
       formaPago: op.formaPago,
       gananciaUsd: op.montos.gananciaUsd, costoEquipoUsd: op.montos.costoEquipoUsd, gastosUsd: op.montos.gastosUsd,
@@ -480,7 +497,7 @@ async function cjCerrarTx(dbx, op) {
     };
     tx.set(canjeRef, doc);
   });
-  return { canjeId, stockUsadoId: ids[0], stockUsadosIds: ids, movId: movRef ? movRef.id : null };
+  return { canjeId, stockUsadoId: ids[0], stockUsadosIds: ids, movId: movRef ? movRef.id : null, altaId: altaRef ? altaRef.id : null };
 }
 
 // Anular: devuelve el equipo al stock, borra el usado si no se vendió, hace
@@ -506,7 +523,10 @@ async function cjAnularTx(dbx, canjeId, op) {
       const e = new Error('Un usado de este canje ya se vendió: no se puede anular'); e.codigo = 'usado-vendido'; throw e;
     }
     if (eqSnap && eqSnap.exists) {
-      tx.update(eqRef, { vendido: false, fecha_venta: _cjDel(), vendedor: _cjDel(), forma_pago: _cjDel(), canjeId: _cjDel() });
+      // El que se dio de alta al cerrar (no estaba en el stock) se borra: si
+      // volviera "a la venta", aparecería un equipo que el local no tiene
+      if (eqSnap.data().origen === 'venta-canje') tx.delete(eqRef);
+      else tx.update(eqRef, { vendido: false, fecha_venta: _cjDel(), vendedor: _cjDel(), forma_pago: _cjDel(), canjeId: _cjDel() });
     }
     usSnaps.forEach((x, i) => { if (x.exists) tx.delete(usRefs[i]); });
     let contraId = null;
@@ -844,6 +864,30 @@ function cjOtroEquipo() {
   CJ.precioEquipo = '';
   cjPintarEquipo(); cjActualizar();
 }
+// 📱 Escrito a mano: ¿es un equipo del stock? (venta-control.js). Si lo es,
+// hay que elegirlo; si no, al cerrar se da de alta ya vendido.
+function cjEqCandidatos() {
+  if (!CJ.equipo || !CJ.equipo.manual || CJ.equipo.noEsDelStock || typeof vcCandidatos !== 'function') return [];
+  return vcCandidatos({ modelo: CJ.equipo.descripcion || '' }, CJ_STOCK).lista;
+}
+function cjEqSugerir(fuerte) {
+  const box = $cj('cj-eq-sug');
+  if (!box) return [];
+  const lista = cjEqCandidatos();
+  if (!lista.length) { box.innerHTML = ''; return lista; }
+  const dolar = cjDolar();
+  box.innerHTML = `<div class="vc-sug${fuerte ? ' vc-sug--fuerte' : ''}">
+    <b>📱 ${lista.length === 1 ? 'Hay uno así' : 'Hay ' + lista.length + ' así'} en el stock: ¿es ${lista.length === 1 ? 'este' : 'alguno de estos'}?</b>
+    ${lista.slice(0, 6).map(p => `<button type="button" class="vc-sug-eq" onclick="cjElegirEquipo('${esc(p.id)}')"><span>${esc(cjDescStock(p))}</span>
+      <small>${esc([p.estado, p.imei ? 'IMEI …' + String(p.imei).slice(-5) : '', cjArs(cjPrecioArsStock(p, dolar))].filter(Boolean).join(' · '))}</small></button>`).join('')}
+    <button type="button" class="vc-sug-otro" onclick="cjEqNoEsDelStock()">No es ninguno: es otro equipo (se carga como vendido)</button>
+  </div>`;
+  return lista;
+}
+function cjEqNoEsDelStock() {
+  if (CJ.equipo) CJ.equipo.noEsDelStock = true;
+  const box = $cj('cj-eq-sug'); if (box) box.innerHTML = '';
+}
 function cjSacarEquipo() {
   CJ.equipo = null; CJ.precioEquipo = '';
   cjPintarEquipo(); cjActualizar();
@@ -858,14 +902,16 @@ function cjPintarEquipo() {
   box.innerHTML = `
     <div class="cj-elegido">
       ${e.manual ? `<div class="fg"><label class="fl" for="cj-eq-nombre">Equipo</label>
-        <input id="cj-eq-nombre" class="fi" type="text" value="${esc(e.descripcion)}" placeholder="Ej: iPhone 15 Pro 128GB" autocomplete="off"></div>`
+        <input id="cj-eq-nombre" class="fi" type="text" value="${esc(e.descripcion)}" placeholder="Ej: iPhone 15 Pro 128GB" autocomplete="off"></div>
+        <div id="cj-eq-sug"></div>`
         : `<div class="cj-elegido-nombre">${esc(e.descripcion)}<small>En el stock: ${cjArs(e.precioArs)}</small></div>`}
       <div class="fg"><label class="fl" for="cj-eq-precio">${e.manual ? 'Precio' : 'Precio para esta operación (no cambia el stock)'}</label>
         <input id="cj-eq-precio" class="fi" type="text" inputmode="decimal" value="${esc(CJ.precioEquipo)}" placeholder="${e.manual ? 'USD o $' : esc(cjArs(e.precioArs))}" autocomplete="off">
         <div class="cj-conv" id="cj-eq-precio-conv"></div></div>
       <button type="button" class="btn-secondary cj-btn-chico" onclick="cjSacarEquipo()">Cambiar equipo</button>
     </div>`;
-  if (e.manual) $cj('cj-eq-nombre').addEventListener('input', ev => { CJ.equipo.descripcion = ev.target.value; cjActualizar(); });
+  if (e.manual) $cj('cj-eq-nombre').addEventListener('input', ev => { CJ.equipo.descripcion = ev.target.value; CJ.equipo.noEsDelStock = false; cjActualizar(); cjEqSugerir(); });
+  if (e.manual) cjEqSugerir();
   $cj('cj-eq-precio').addEventListener('input', ev => { CJ.precioEquipo = ev.target.value; cjActualizar(); });
 }
 
@@ -1115,6 +1161,13 @@ function cjUsadoParaStock(u, nombre) {
 
 async function cjCerrar() {
   if (_cjCerrando) return;                       // doble toque
+  // 📱 Escrito a mano pero está en el stock: hay que elegirlo
+  if (cjEqCandidatos().length) {
+    cjEqSugerir(true);
+    $cj('cj-eq-sug')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    toast('Ese equipo puede estar en el stock: elegilo, o tocá "No es ninguno"', 'error');
+    return;
+  }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     toast('Sin internet no se puede cerrar: el equipo podría venderse dos veces', 'error'); return;
   }
@@ -1197,6 +1250,11 @@ async function cjCerrar() {
     }).catch(() => {});
     if (typeof movStock === 'function') {
       if (equipo.stockId) movStock({ tipo: 'equipo', id: equipo.stockId, doc: { marca: '', modelo: equipo.descripcion }, cant: -1, motivo: 'venta', movId: res.movId, detalle: 'plan canje' });
+      // El que no estaba en el stock: entra y sale en el mismo momento
+      if (res.altaId) {
+        movStock({ tipo: 'equipo', id: res.altaId, doc: { marca: '', modelo: equipo.descripcion }, cant: 1, motivo: 'alta', detalle: 'se cargó al venderlo en un plan canje (no estaba en el stock)' });
+        movStock({ tipo: 'equipo', id: res.altaId, doc: { marca: '', modelo: equipo.descripcion }, cant: -1, motivo: 'venta', movId: res.movId, detalle: 'plan canje' });
+      }
       res.stockUsadosIds.forEach((id, i) => movStock({ tipo: 'equipo', id, doc: { marca: op.usados[i].doc.marca, modelo: op.usados[i].doc.modelo }, cant: 1, motivo: 'alta', detalle: 'plan canje' }));
     }
     toast(`✅ Canje cerrado: ${varios ? 'los usados entraron' : 'el usado entró'} al stock` + (res.movId ? ' y la diferencia a la caja' : ''), 'success');

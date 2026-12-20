@@ -324,6 +324,30 @@ const conEquipo = db => { db.B['stock/s1'] = { v: 1, data: { id: 's1', marca: 'i
     ok(err && err.codigo === 'usado-vendido' && JSON.stringify(db.B) === antes, 'con el usado ya vendido no se permite (y no cambia nada)', err && err.message);
   }
 
+  console.log('\n12b) Equipo cargado "a mano" (no estaba en el stock) — Alan, 20/12');
+  {
+    const db = crearDb();
+    ctx.DB = db;
+    ctx.OP = opBase({ equipo: { stockId: null, descripcion: 'Samsung S24 256GB', datos: { stockId: null, descripcion: 'Samsung S24 256GB', precioArs: 870000, precioUsd: 580 } } });
+    const res = await run('cjCerrarTx(DB, OP)');
+    const alta = res.altaId && db.B['stock/' + res.altaId] && db.B['stock/' + res.altaId].data;
+    const mov = db.B['caja_movimientos/' + res.movId].data, cj = db.B['canjes/' + res.canjeId].data;
+    ok(alta && alta.vendido === true && alta.origen === 'venta-canje' && alta.modelo === 'Samsung S24 256GB' && alta.precio === 870000
+       && alta.vendedor === 'Dani' && alta.clienteNombre === 'Juan Pérez' && alta.canjeId === res.canjeId,
+      'se da de alta YA vendido: queda en el registro de vendidos, con el comprador', alta);
+    ok(mov.stockId === res.altaId && cj.equipo.stockId === res.altaId && cj.equipo.alta === true, 'la caja y el canje quedan atados a ese equipo');
+    ctx.ID = res.canjeId; ctx.OPA = { ahora: '2026-12-21T12:00:00.000Z', fechaCaja: '2026-12-21', vendedor: '' };
+    await run('cjAnularTx(DB, ID, OPA)');
+    ok(!db.B['stock/' + res.altaId], 'al anular el canje ese equipo se borra (no aparece "a la venta" uno que el local no tiene)');
+  }
+  {
+    const cp = leer('canje-pagina.js');
+    ok(/async function cjCerrar\(\) \{\s*if \(_cjCerrando\) return;[^\n]*\n[^\n]*\n\s*if \(cjEqCandidatos\(\)\.length\)/.test(cp), 'cerrar frena si lo escrito a mano está en el stock');
+    ok(/vcCandidatos\(\{ modelo: CJ\.equipo\.descripcion \|\| '' \}, CJ_STOCK\)/.test(cp) && /onclick="cjElegirEquipo\('\$\{esc\(p\.id\)\}'\)"/.test(cp) && /cjEqNoEsDelStock\(\)/.test(cp),
+      'al escribirlo propone los del stock ("¿es alguno de estos?") o "No es ninguno"');
+    ok(/<script src="cruce-ventas\.js"><\/script>\s*<script src="venta-control\.js"><\/script>\s*<script src="canje-calc\.js">/.test(leer('canje.html')), 'canje.html carga lo necesario');
+  }
+
   console.log('\n13b) Dos usados por un equipo (Alan, 16/12: "que acepte 2 equipos y diferencia")');
   await probarDosUsados();
 

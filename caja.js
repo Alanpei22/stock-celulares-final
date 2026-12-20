@@ -4514,7 +4514,10 @@ async function _saveMovInterno() {
     vendedorActivo = CIERRES_PARCIALES[CIERRES_PARCIALES.length - 1].vendedor || '';
   }
   if (!vendedorActivo) vendedorActivo = localStorage.getItem('cajaVendedor') || ARQUEO?.vendedor || '';
-  if (vendedorActivo) data.vendedor = vendedorActivo;
+  // Al EDITAR no se toca: antes, corregir un precio a la noche pasaba la
+  // venta al que estaba en la caja en ese momento (y le cambiaba las
+  // ventas y la comisión a cada uno). Alan, 20/12.
+  if (vendedorActivo && !editingMovId) data.vendedor = vendedorActivo;
   // 🧑‍💼 Quién vendió y 🌐 dónde (las online llevan comisión)
   if (tipo === 'ingreso' && !editingMovId && typeof cvAplicar === 'function') cvAplicar(data, 'mov');
 
@@ -4907,6 +4910,13 @@ function deleteMov() {
         const itemsRevert = (Array.isArray(movData.items) && movData.items.length)
           ? movData.items
           : (movData.itemId ? [{ id: movData.itemId, source: movData.itemSource, qty: movData.itemQty }] : []);
+        // La venta hecha desde Stock lleva el equipo en `stockId` (no en items
+        // ni itemId): al borrarla el equipo quedaba vendido aunque la plata ya
+        // no estuviera en la caja. Las señas (el equipo sigue reservado) y el
+        // plan canje (se anula desde Plan canje) no entran acá.
+        if (!itemsRevert.length && movData.stockId && !movData.esSena && !movData.canjeId) {
+          itemsRevert.push({ id: movData.stockId, source: 'equipo', nombre: String(movData.descripcion || '').replace(/^Venta:\s*/, '') });
+        }
         for (const it of itemsRevert) {
           if (!it.id) continue;
           if (it.source === 'equipo') {

@@ -165,6 +165,11 @@ const escribir = (o) => Object.keys(o).forEach(k => { els[k].value = o[k]; });
   ok(/Sin costo cargado: la ganancia de esta venta no se sabe/.test(cj), 'y el aviso de Telegram dice cuando una venta salió sin costo');
   ok(/<script defer src="venta-control\.js"><\/script>/.test(leer('index.html')), 'index.html carga venta-control.js');
 
+  console.log('\n5) Las puntas sueltas (20/12)');
+  ok(/if \(!itemsRevert\.length && movData\.stockId && !movData\.esSena && !movData\.canjeId\) \{\s*itemsRevert\.push\(\{ id: movData\.stockId, source: 'equipo'/.test(cj),
+    'borrar en la caja una venta hecha desde Stock devuelve el equipo (no las señas ni el plan canje)');
+  ok(/if \(vendedorActivo && !editingMovId\) data\.vendedor = vendedorActivo;/.test(cj), 'editar un movimiento no cambia quién vendió');
+
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);
 })();
