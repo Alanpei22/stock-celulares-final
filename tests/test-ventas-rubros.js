@@ -71,6 +71,15 @@ const rr = ctx.vrbResumen([{ tipo: 'ingreso', categoria: 'Otro ingreso', descrip
 ok(rr.porTexto === 1, 'y cuenta cuántos se ubicaron por el texto (se avisa arriba)');
 ok(/_vrbTraerReparaciones\(act\.concat\(ant\), ctx\)/.test(leer('ventas-rubros.js')), 'las reparaciones de hace más de 3 meses se traen para saber qué arreglo fue');
 
+console.log('\n1c) Con la lista real (21/12)');
+ok(ctx.vrbSinRepetir('iPhone iPhone 16 Pro Max') === 'iPhone 16 Pro Max' && ctx.vrbSinRepetir('Apple iPhone 13') === 'Apple iPhone 13', '"iPhone iPhone 16 Pro Max" → "iPhone 16 Pro Max"');
+ok(P({ tipo: 'ingreso', categoria: 'Venta', stockId: 's1', descripcion: 'Venta: iPhone iPhone 13 128GB', monto: 580000 }).join().includes('|iPhone 13 128GB|'), 'el nombre del equipo vendido, sin la marca repetida');
+ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 370000, items: [{ source: 'libre', nombre: 'Z flip 5 seba', qty: 1, precioUnit: 370000 }] }).join() === 'equipos|Samsung|Z flip 5 seba|1|370000|null', '"Z flip 5" vendido como artículo suelto: es un celular (Equipos)');
+ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 9000, items: [{ source: 'libre', nombre: 'Funda iPhone 13', qty: 1, precioUnit: 9000 }] })[0].startsWith('acces|Fundas'), 'una funda de iPhone sigue siendo una funda');
+ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 340000, items: [{ source: 'libre', nombre: 'PARLANTE PULSO GRANDE', qty: 1, precioUnit: 340000 }] })[0].startsWith('acces|Auriculares y audio'), 'un parlante caro sigue siendo audio');
+ok(P({ tipo: 'ingreso', categoria: 'Otro ingreso', descripcion: 'repuesto', monto: 19000 }).join() === 'repuestos|Repuestos|repuesto|1|19000|null', '"repuesto" escrito a mano: a Repuestos (no a Otros)');
+ok(/c\.cant \? ': ' \+ c\.cant : ''/.test(leer('ventas-rubros.js')), 'las señas no dicen "0" unidades');
+
 console.log('\n2) El período entero');
 const movs = [
   { tipo: 'ingreso', categoria: 'Reparación', repairId: 'r1', monto: 80000 },

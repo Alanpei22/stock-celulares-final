@@ -45,7 +45,7 @@ const _VRB_PROTEC = /hidrogel|vidrio|templad|protector|l[aá]mina|film|9d|privac
 // "cambio de vidrio trasero" es un arreglo (no un vidrio), y "funda iPhone
 // 13" es una funda (no un equipo).
 const VRB_ACCESORIOS = [
-  ['Fundas', /funda|case\b|estuche|flip|book ?cover|cover\b/i],
+  ['Fundas', /funda|case\b|estuche|flip ?cover|book ?cover|cover\b/i],   // "flip" solo no: el Z Flip es un celular
   ['Cargadores', /cargador|fuente|cabezal|carga r[aá]pida|adaptador/i],
   ['Cables', /cable/i],
   ['Auriculares y audio', /auricular|airpods|buds|parlante|manos libres|headset/i],
@@ -56,7 +56,17 @@ const VRB_ACCESORIOS = [
 ];
 const _VRB_PROTEC_FUERTE = /hidrogel|templad|l[aá]mina|film\b|protector de pantalla|9d\b/i;
 const _VRB_ARREGLO = /repar|arreglo|service|m[oó]dulo|pin de carga|conector de carga|\bflex\b|software|desbloq|\bfrp\b|cuenta google|icloud|mojad|limpieza|\bplaca\b|micro ?sold|tapa trasera|diagn[oó]stic|revisi[oó]n|cambio de (bater|pantalla|vidrio|c[aá]mara|pin|conector|tapa|display|parlante|micr[oó]fono|bot[oó]n)/i;
-const _VRB_EQUIPO = /\bcelular\b|\bequipo\b|iphone ?\d|iphone (x|xr|xs|se)\b|samsung (galaxy )?[asmz] ?\d|galaxy [asmz] ?\d|moto(rola)? ?[eg] ?\d|moto edge|redmi|xiaomi|\bpoco\b|tecno spark|infinix|realme/i;
+// (con la lista real del 21/12: "Z flip 5 seba" era un celular vendido como
+// artículo suelto y caía en Accesorios)
+const _VRB_EQUIPO = /\bcelular\b|\bequipo\b|iphone ?\d|iphone (x|xr|xs|se)\b|samsung (galaxy )?[asmz] ?\d|galaxy [asmz] ?\d|\bz ?(flip|fold) ?\d|moto(rola)? ?[eg] ?\d|moto edge|moto razr|redmi|xiaomi|\bpoco\b|tecno spark|infinix|realme|pixel ?\d/i;
+// Un artículo suelto o sin categoría que es un celular (por el nombre y
+// porque vale como un celular: una "funda iPhone 13" no pasa este piso)
+const VRB_PISO_EQUIPO = 100000;
+function _vrbEsCelular(nombre, precio) {
+  const t = String(nombre || '');
+  if (!_VRB_EQUIPO.test(t) || Number(precio) < VRB_PISO_EQUIPO) return false;
+  return !VRB_ACCESORIOS.some(([, re]) => re.test(t)) && !_VRB_PROTEC.test(t) && !/m[oó]dulo|pantalla|bater|pin|flex|tapa|repuesto/i.test(t);
+}
 // texto → { rubro, grupo } o null si no se sabe
 function vrbDetectar(texto) {
   const t = String(texto || '');
@@ -66,6 +76,7 @@ function vrbDetectar(texto) {
   if (/vidrio/i.test(t)) return { rubro: 'protec', grupo: 'Vidrios y protectores' };
   const acc = VRB_ACCESORIOS.find(([, re]) => re.test(t));
   if (acc) return { rubro: 'acces', grupo: acc[0] };
+  if (/repuesto/i.test(t)) return { rubro: 'repuestos', grupo: 'Repuestos' };
   if (_VRB_EQUIPO.test(t)) return { rubro: 'equipos', grupo: _vrbMarcaGrupo(t) };
   return null;
 }
@@ -101,13 +112,19 @@ function _vrbTextoReparacion(r) {
 }
 // "Venta: Apple iPhone 13 128GB · IMEI 35… + Funda" → "Apple iPhone 13 128GB"
 function _vrbNombreEquipo(m) {
-  return String(m.itemNombre || m.descripcion || '').replace(/^(venta|plan canje)\s*:\s*/i, '')
-    .split(' · ')[0].split(' (saldo')[0].split(' + ')[0].replace(/\s+/g, ' ').trim() || 'Equipo';
+  return vrbSinRepetir(String(m.itemNombre || m.descripcion || '').replace(/^(venta|plan canje)\s*:\s*/i, '')
+    .split(' · ')[0].split(' (saldo')[0].split(' + ')[0]) || 'Equipo';
+}
+// "iPhone iPhone 16 Pro Max" (marca + modelo que ya la dice) → "iPhone 16 Pro Max";
+// "Apple iPhone 13" queda igual
+function vrbSinRepetir(t) {
+  const w = String(t || '').replace(/\s+/g, ' ').trim().split(' ');
+  return w.filter((x, i) => i === 0 || x.toLowerCase() !== w[i - 1].toLowerCase()).join(' ');
 }
 function _vrbMarcaGrupo(nombre) {
   const t = String(nombre || '').toLowerCase();
   if (/iphone|apple/.test(t)) return 'iPhone';
-  if (/samsung|galaxy/.test(t)) return 'Samsung';
+  if (/samsung|galaxy|\bz ?(flip|fold)/.test(t)) return 'Samsung';
   if (/motorola|moto /.test(t + ' ')) return 'Motorola';
   if (/xiaomi|redmi|poco/.test(t)) return 'Xiaomi';
   return 'Otras marcas';
@@ -162,7 +179,7 @@ function vrbPartes(m, ctx) {
     const costo = Number(i.costoARSUnit) || 0;
     const gan = (i.source === 'producto' || i.source === 'equipo') && costo > 0 && !i.sinCosto ? plata - costo * qty : null;
     if (i.source === 'equipo') {
-      out.push({ rubro: 'equipos', grupo: _vrbMarcaGrupo(i.nombre), nombre: String(i.nombre || 'Equipo'), cant: 1, plata, gan });
+      out.push({ rubro: 'equipos', grupo: _vrbMarcaGrupo(i.nombre), nombre: vrbSinRepetir(i.nombre || 'Equipo'), cant: 1, plata, gan });
       return;
     }
     if (i.source === 'repuesto') {
@@ -171,6 +188,11 @@ function vrbPartes(m, ctx) {
     }
     const p = ctx.productos && i.id ? ctx.productos.get(i.id) : null;
     const nombre = String(i.nombre || (p && p.nombre) || 'Artículo').trim();
+    const catInv = String((p && p.categoria) || '');
+    if (/celular|tel[eé]fono|equipos?\b/i.test(catInv) || (!catInv && _vrbEsCelular(nombre, plataItem(i) / qty))) {
+      out.push({ rubro: 'equipos', grupo: _vrbMarcaGrupo(nombre), nombre: vrbSinRepetir(nombre), cant: qty, plata, gan, auto: !catInv });
+      return;
+    }
     // Sin categoría en el inventario (o un artículo suelto): por el nombre
     const cat = String((p && p.categoria) || '').trim() || _vrbCategoriaPorNombre(nombre);
     const protec = _VRB_PROTEC.test(cat) || _VRB_PROTEC.test(nombre);
@@ -444,7 +466,7 @@ function _vrbDetalleHtml(id, x, y) {
   const cosas = Object.values(x.cosas).sort(ord).slice(0, 25);
   const fila = (c, ref) => {
     const antes = ref ? ref[String(c.nombre).toLowerCase()] || ref[c.nombre] : null;
-    const u = id === 'repar' ? `${c.cant} arr.` : `${c.cant} u.`;
+    const u = !c.cant ? 'señas' : id === 'repar' ? `${c.cant} arr.` : `${c.cant} u.`;
     return `<div class="vrb-fila"><span class="vrb-fn">${esc(c.nombre)}</span><span class="vrb-fc">${u}</span><span class="vrb-fp">${_vrbPlata(c.plata)}</span>${antes ? _vrbFlecha(vrbDif(c.plata, antes.plata)) : '<span class="vrb-dif"></span>'}</div>`;
   };
   const tituloGrupos = { equipos: 'Por marca', repar: 'Por tipo de arreglo', acces: 'Por categoría', protec: 'Por categoría', repuestos: '', otros: 'Por categoría de la caja' }[id];
@@ -473,7 +495,7 @@ function vrbTexto(act, ant, per) {
     if (!(x.plata > 0)) return;
     const pct = act.total ? Math.round(x.plata * 100 / act.total) : 0;
     l.push(`${ico} ${nombre}: ${_vrbPlata(x.plata)} (${pct}%) · ${x.cant} ${id === 'repar' ? 'arreglos' : 'u.'}`);
-    Object.values(x.cosas).sort((a, b) => b.plata - a.plata).slice(0, 3).forEach(c => l.push(`   · ${c.nombre}: ${c.cant} — ${_vrbPlata(c.plata)}`));
+    Object.values(x.cosas).sort((a, b) => b.plata - a.plata).slice(0, 3).forEach(c => l.push(`   · ${c.nombre}${c.cant ? ': ' + c.cant : ''} — ${_vrbPlata(c.plata)}`));
   });
   return l.join('\n');
 }
