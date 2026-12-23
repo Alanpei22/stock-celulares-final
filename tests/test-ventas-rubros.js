@@ -80,6 +80,48 @@ ok(P({ tipo: 'ingreso', categoria: 'Venta producto', monto: 340000, items: [{ so
 ok(P({ tipo: 'ingreso', categoria: 'Otro ingreso', descripcion: 'repuesto', monto: 19000 }).join() === 'repuestos|Repuestos|repuesto|1|19000|null', '"repuesto" escrito a mano: a Repuestos (no a Otros)');
 ok(/c\.cant \? ': ' \+ c\.cant : ''/.test(leer('ventas-rubros.js')), 'las señas no dicen "0" unidades');
 
+console.log('\n1d) Las unidades de equipos, cruzadas con el registro de vendidos (Alan, 23/12)');
+{
+  const movs = [
+    // Vendido desde la caja, atado al equipo
+    { id: 'c1', tipo: 'ingreso', categoria: 'Venta equipo', itemSource: 'equipo', itemId: 'e1', itemNombre: 'Samsung A54', monto: 500000 },
+    // Lo pagó en dos cobros atados al mismo equipo: UN equipo
+    { id: 'c2', tipo: 'ingreso', categoria: 'Venta', stockId: 'e2', descripcion: 'Venta: iPhone 13', monto: 400000 },
+    { id: 'c3', tipo: 'ingreso', categoria: 'Venta', stockId: 'e2', descripcion: 'Venta: iPhone 13', monto: 500000 },
+    // Cobrado a mano, sin equipo del stock
+    { id: 'c4', tipo: 'ingreso', categoria: 'Venta equipo', descripcion: 'Venta: Moto G54', monto: 300000 },
+    // Cobrado a mano y después atado con "💰 Marcar vendido" del cruce
+    { id: 'c5', tipo: 'ingreso', categoria: 'Venta equipo', descripcion: 'Venta: Redmi 13', monto: 250000 },
+    // Una seña (no es unidad)
+    { id: 'c6', tipo: 'ingreso', categoria: 'Seña', stockId: 'e9', esSena: true, monto: 50000 },
+  ];
+  const vendidos = [
+    { id: 'e1', vendido: true, marca: 'Samsung', modelo: 'A54', fecha_venta: '2026-12-10T15:00:00Z' },
+    { id: 'e2', vendido: true, marca: 'iPhone', modelo: 'iPhone 13', fecha_venta: '2026-12-11T15:00:00Z' },
+    // Reservado con seña en noviembre, retirado este mes sin pagar más: sin cobro en diciembre
+    { id: 'e3', vendido: true, marca: 'Samsung', modelo: 'A15', precio: 280000, fecha_venta: '2026-12-12T15:00:00Z' },
+    // Plan canje que cubrió todo (sin ingreso en la caja)
+    { id: 'e4', vendido: true, marca: 'Motorola', modelo: 'G84', precio: 420000, fecha_venta: '2026-12-13T15:00:00Z' },
+    { id: 'e5', vendido: true, marca: 'Xiaomi', modelo: 'Redmi 13', fecha_venta: '2026-12-14T15:00:00Z', ventaCruceMov: 'c5' },
+  ];
+  const sinReg = JSON.parse(JSON.stringify(ctx.vrbResumen(movs, C))).rubros.equipos;
+  ok(sinReg.cant === 4, 'sin el registro: solo lo cobrado en la caja (y el que pagó en dos veces, una vez)', sinReg.cant);
+  const eq = JSON.parse(JSON.stringify(ctx.vrbResumen(movs, C, vendidos))).rubros.equipos;
+  ok(eq.cant === 6, 'con el registro: 6 equipos (los 5 del registro + el Moto cobrado a mano)', eq);
+  ok(eq.registro === 5 && eq.aMano === 1, 'de dónde sale: 5 del registro + 1 cobrado a mano', { registro: eq.registro, aMano: eq.aMano });
+  ok(eq.sinCaja.map(v => v.nombre).join() === 'Samsung A15,Motorola G84', 'los que no tuvieron cobro en la caja en estas fechas (seña de antes, canje)', eq.sinCaja);
+  ok(eq.plata === 2000000, 'la plata sigue siendo la de la caja (la seña incluida)', eq.plata);
+  ok(eq.cosas['iphone 13'].cant === 1 && eq.cosas['iphone 13'].plata === 900000, 'el iPhone pagado en dos cobros: 1 equipo, $900.000');
+  ok(eq.grupos['Motorola'].cant === 2, 'por marca también cuenta los del registro');
+  const vd = JSON.parse(JSON.stringify(ctx.vrbVendidosDe([
+    { id: 'a', vendido: true, fecha_venta: '2026-12-01T02:30:00Z' },   // 30/11 23:30 en Argentina
+    { id: 'b', vendido: true, fecha_venta: '2026-12-01T03:30:00Z' },
+    { id: 'c', vendido: false, fecha_venta: '2026-12-05T15:00:00Z' },  // volvió al stock
+  ], '2026-12-01', '2026-12-31'))).map(v => v.id).join();
+  ok(vd === 'b', 'el día de venta en hora de Argentina, y los que volvieron al stock no cuentan', vd);
+  ok(/_vrbVendidos\(/.test(leer('ventas-rubros.js')) && /where\('fecha_venta', '>=', desde \+ 'T03:00:00\.000Z'\)/.test(leer('ventas-rubros.js')), 'trae solo los vendidos desde el período (no todo el stock)');
+}
+
 console.log('\n2) El período entero');
 const movs = [
   { tipo: 'ingreso', categoria: 'Reparación', repairId: 'r1', monto: 80000 },

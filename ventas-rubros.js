@@ -171,7 +171,8 @@ function vrbPartes(m, ctx) {
     const sena = !!(m.esSena || m.categoria === 'Seña' || m.categoria === 'Plan ahorro' || m.senaTipo === 'venta');
     const nombre = sena ? 'Señas y planes de ahorro' : _vrbNombreEquipo(m);
     out.push({ rubro: 'equipos', grupo: sena ? 'Señas y planes' : _vrbMarcaGrupo(nombre), nombre, cant: sena ? 0 : 1, plata: principal,
-      gan: (!items.length && typeof m.gananciaARS === 'number' && !m.sinCosto && !sena) ? m.gananciaARS : null, sena });
+      gan: (!items.length && typeof m.gananciaARS === 'number' && !m.sinCosto && !sena) ? m.gananciaARS : null, sena,
+      id: m.stockId || (m.itemSource === 'equipo' && m.itemId) || null, movId: m.id || null });
   }
   items.forEach(i => {
     const qty = Math.max(1, Number(i.qty) || 1);
@@ -179,7 +180,7 @@ function vrbPartes(m, ctx) {
     const costo = Number(i.costoARSUnit) || 0;
     const gan = (i.source === 'producto' || i.source === 'equipo') && costo > 0 && !i.sinCosto ? plata - costo * qty : null;
     if (i.source === 'equipo') {
-      out.push({ rubro: 'equipos', grupo: _vrbMarcaGrupo(i.nombre), nombre: vrbSinRepetir(i.nombre || 'Equipo'), cant: 1, plata, gan });
+      out.push({ rubro: 'equipos', grupo: _vrbMarcaGrupo(i.nombre), nombre: vrbSinRepetir(i.nombre || 'Equipo'), cant: 1, plata, gan, id: i.id || null });
       return;
     }
     if (i.source === 'repuesto') {
@@ -218,9 +219,13 @@ function vrbPartes(m, ctx) {
 }
 
 // ── Todo el período ────────────────────────────────────────
-function vrbResumen(movs, ctx) {
+// vendidos (opcional): los equipos del stock que quedaron vendidos en el
+// período (registro de 📒 Equipos vendidos). Ver abajo por qué.
+function vrbResumen(movs, ctx, vendidos) {
   const r = { total: 0, ventas: 0, gan: 0, plataConCosto: 0, porTexto: 0, rubros: {} };
   VRB_RUBROS.forEach(([id]) => { r.rubros[id] = { plata: 0, cant: 0, gan: 0, plataConCosto: 0, grupos: {}, cosas: {} }; });
+  const eqContados = new Set();   // cada equipo del stock, una sola vez
+  const movsAMano = new Set();    // cobros de un equipo sin el equipo atado (por si el 🔎 cruce lo ató después)
   (movs || []).forEach(m => {
     if (!m || m.tipo !== 'ingreso' || m.anulado) return;
     const partes = vrbPartes(m, ctx);
@@ -228,6 +233,12 @@ function vrbResumen(movs, ctx) {
     r.ventas++;
     if (partes.some(p => p.auto)) r.porTexto++;
     partes.forEach(p => {
+      // Dos cobros atados al mismo equipo (lo pagó en dos veces): la plata
+      // suma las dos, pero es UN equipo. Antes contaba dos.
+      if (p.rubro === 'equipos' && p.id && p.cant > 0) {
+        if (eqContados.has(p.id)) p.cant = 0; else eqContados.add(p.id);
+      }
+      if (p.rubro === 'equipos' && !p.id && p.cant > 0 && p.movId) movsAMano.add(p.movId);
       const x = r.rubros[p.rubro];
       x.plata += p.plata; x.cant += p.cant; r.total += p.plata;
       if (p.gan !== null && p.gan !== undefined) { x.gan += p.gan; x.plataConCosto += p.plata; r.gan += p.gan; r.plataConCosto += p.plata; }
@@ -238,7 +249,52 @@ function vrbResumen(movs, ctx) {
       c.plata += p.plata; c.cant += p.cant;
     });
   });
+  // 📱 Las UNIDADES de equipos, cruzadas con el registro de vendidos.
+  // Alan (23/12): "tengo un problema con la cantidad de equipos vendidos,
+  // creo que no se está contabilizando bien". Contando solo los cobros de la
+  // caja se perdían los que no dejan un cobro en esas fechas: el que se
+  // reservó con seña el mes anterior y se retiró sin pagar más, el plan
+  // canje donde el usado cubre todo, la venta desde Stock sin "Registrar en
+  // caja". Ahora: los vendidos del registro en el período + lo cobrado en la
+  // caja que no es de un equipo del stock (cargado a mano). La PLATA sigue
+  // siendo la de la caja.
+  if (Array.isArray(vendidos)) {
+    const x = r.rubros.equipos;
+    const vendIds = new Set(vendidos.map(v => v && v.id).filter(Boolean));
+    x.cantCaja = x.cant;
+    // De los cobrados en la caja, los que son de un equipo del registro;
+    // el resto se cobró sin equipo del stock (cargado a mano)
+    x.aMano = x.cantCaja - [...eqContados].filter(id => vendIds.has(id)).length;
+    x.registro = vendIds.size;
+    x.sinCaja = [];
+    vendidos.forEach(v => {
+      if (!v || !v.id || eqContados.has(v.id)) return;
+      eqContados.add(v.id);
+      // Marcado "💰 Vendido" desde el 🔎 cruce: su cobro ya está contado
+      // (fue a mano); es el mismo equipo, no otro
+      if (v.ventaCruceMov && movsAMano.has(v.ventaCruceMov)) { movsAMano.delete(v.ventaCruceMov); x.aMano -= 1; return; }
+      const nombre = vrbSinRepetir([v.marca, v.modelo, v.almacenamiento].filter(Boolean).join(' ')) || 'Equipo';
+      x.sinCaja.push({ id: v.id, nombre, precio: Number((v.ventaComprobante && v.ventaComprobante.precio) || v.precio) || 0, fecha: v.fecha_venta || '' });
+      x.cant += 1;
+      const g = x.grupos[_vrbMarcaGrupo(nombre)] = x.grupos[_vrbMarcaGrupo(nombre)] || { nombre: _vrbMarcaGrupo(nombre), plata: 0, cant: 0 };
+      g.cant += 1;
+      const k = nombre.toLowerCase();
+      const c = x.cosas[k] = x.cosas[k] || { nombre, plata: 0, cant: 0 };
+      c.cant += 1;
+    });
+  }
   return r;
+}
+
+// Los vendidos del registro cuyo día de venta (hora de Argentina) cae en el período
+function vrbVendidosDe(stock, desde, hasta) {
+  return (stock || []).filter(p => {
+    if (!p || !p.vendido || !p.fecha_venta) return false;
+    const t = Date.parse(p.fecha_venta);
+    if (!t) return false;
+    const dia = new Date(t - 3 * 3600e3).toISOString().slice(0, 10);
+    return dia >= desde && dia <= hasta;
+  });
 }
 
 // Diferencia en %: null si antes no había nada
@@ -360,6 +416,20 @@ async function _vrbTraerReparaciones(movs, ctx) {
   _vrbRepCache.forEach((r, id) => { if (r && !ctx.repairs.has(id)) ctx.repairs.set(id, r); });
 }
 
+// Los equipos vendidos desde una fecha (registro del stock). Una consulta
+// por `fecha_venta`, como "Equipos vendidos por mes": no trae todo el stock.
+async function _vrbVendidos(desde) {
+  const k = 'vend|' + desde;
+  const c = _vrbCache.get(k);
+  if (c && Date.now() - c.t < VRB_CACHE_MS) return c.movs;
+  // Medianoche de Argentina = 03:00 UTC
+  const snap = await db.collection('stock').where('fecha_venta', '>=', desde + 'T03:00:00.000Z').get();
+  if (typeof cupoContar === 'function') cupoContar('stock vendidos (qué se vende)', snap.size);
+  const lista = snap.docs.map(d => { const { fotos, foto, ...x } = d.data(); return Object.assign({ id: d.id }, x); });
+  _vrbCache.set(k, { t: Date.now(), movs: lista });
+  return lista;
+}
+
 async function vrbElegir(tipo) {
   if (!_vrb) return;
   const mano = document.getElementById('vrb-mano');
@@ -381,8 +451,12 @@ async function vrbElegir(tipo) {
     const [act, ant] = await Promise.all([_vrbLeer(_vrb.per.desde, _vrb.per.hasta), _vrbLeer(_vrb.per.antDesde, _vrb.per.antHasta)]);
     const ctx = _vrbCtx();
     try { await _vrbTraerReparaciones(act.concat(ant), ctx); } catch (e) { console.warn('qué se vende (reparaciones):', e && e.code); }
-    _vrb.act = vrbResumen(act, ctx);
-    _vrb.ant = vrbResumen(ant, ctx);
+    // Los equipos vendidos (registro del stock), para contar bien las unidades.
+    // Si no se pueden traer, quedan las de la caja (como antes).
+    let vend = null;
+    try { vend = await _vrbVendidos(_vrb.per.antDesde < _vrb.per.desde ? _vrb.per.antDesde : _vrb.per.desde); } catch (e) { console.warn('qué se vende (vendidos):', e && e.code); }
+    _vrb.act = vrbResumen(act, ctx, vend ? vrbVendidosDe(vend, _vrb.per.desde, _vrb.per.hasta) : undefined);
+    _vrb.ant = vrbResumen(ant, ctx, vend ? vrbVendidosDe(vend, _vrb.per.antDesde, _vrb.per.antHasta) : undefined);
   } catch (e) {
     console.error('qué se vende:', e && e.code);
     const c = String((e && (e.code || e.message)) || '');
@@ -472,7 +546,16 @@ function _vrbDetalleHtml(id, x, y) {
   const tituloGrupos = { equipos: 'Por marca', repar: 'Por tipo de arreglo', acces: 'Por categoría', protec: 'Por categoría', repuestos: '', otros: 'Por categoría de la caja' }[id];
   const tituloCosas = { equipos: 'Por modelo', repar: '', acces: 'Lo que más se vendió', protec: 'Lo que más se vendió', repuestos: 'Lo que más se vendió', otros: 'Qué fue' }[id];
   const gruposAnt = {}; Object.values(y.grupos).forEach(g => { gruposAnt[g.nombre] = g; });
+  const cuenta = (id === 'equipos' && x.registro !== undefined) ? `<div class="vrb-cuenta">
+      <b>📒 ${x.cant} equipo${x.cant === 1 ? '' : 's'} vendido${x.cant === 1 ? '' : 's'}</b>
+      <span>${x.registro} en el registro de vendidos${x.aMano > 0 ? ` + ${x.aMano} cobrado${x.aMano === 1 ? '' : 's'} en la caja sin equipo del stock (cargado${x.aMano === 1 ? '' : 's'} a mano)` : ''}</span>
+      ${x.sinCaja.length ? `<details><summary>${x.sinCaja.length} sin cobro en la caja en estas fechas</summary>
+        <small>Se reservaron con seña antes, entraron por un canje que cubrió todo o se vendieron sin "Registrar en caja". Cuentan como unidad; su plata no está en el total.</small>
+        ${x.sinCaja.map(v => `<div class="vrb-fila"><span class="vrb-fn">${esc(v.nombre)}</span><span class="vrb-fc">${esc(String(v.fecha).slice(8, 10) + '/' + String(v.fecha).slice(5, 7))}</span><span class="vrb-fp">${_vrbPlata(v.precio)}</span><span class="vrb-dif"></span></div>`).join('')}
+      </details>` : ''}
+    </div>` : '';
   return `<div class="vrb-det">
+    ${cuenta}
     <div class="vrb-orden">Ordenar por:
       <button type="button" class="vrb-chip${orden === 'plata' ? ' on' : ''}" onclick="vrbOrden('plata')">💰 Plata</button>
       <button type="button" class="vrb-chip${orden === 'cant' ? ' on' : ''}" onclick="vrbOrden('cant')">🔢 Unidades</button>
@@ -546,6 +629,9 @@ function _vrbEstilos() {
   .vrb-rs{grid-column:1/-1;color:var(--text3,#777);font-size:12.5px}
   .vrb-det{padding:4px 12px 12px;border-top:1px dashed var(--border,rgba(128,128,128,.3))}
   .vrb-det h5{margin:10px 0 4px;font-size:13px;color:var(--text3,#777);text-transform:uppercase;letter-spacing:.5px}
+  .vrb-cuenta{background:var(--bg2,#f4f4f5);border-radius:12px;padding:10px 12px;margin-top:10px;display:flex;flex-direction:column;gap:3px;font-size:13.5px}
+  .vrb-cuenta span,.vrb-cuenta small{color:var(--text3,#777)}
+  .vrb-cuenta summary{cursor:pointer;font-weight:700;margin-top:4px}
   .vrb-orden{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--text3,#777);margin-top:8px}
   .vrb-fila{display:grid;grid-template-columns:1fr auto auto 56px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15));font-size:13.5px}
   .vrb-fn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
