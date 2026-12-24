@@ -1723,7 +1723,10 @@ function _renderPlanes() {
       .map(([k, t]) => `<button type="button" class="planes-chip${_planFiltro === k ? ' planes-chip--on' : ''}" onclick="setPlanFiltro('${k}')">${t}</button>`)
       .join('');
   }
-  const lista = PLANES.filter(p => _planFiltro === 'todos' || (p.estado || 'activo') === _planFiltro);
+  let lista = PLANES.filter(p => _planFiltro === 'todos' || (p.estado || 'activo') === _planFiltro);
+  // 🔍 El cliente viene con su hoja: se lo busca por N°, nombre, DNI o teléfono
+  const q = document.getElementById('planes-buscar')?.value || '';
+  if (q.trim() && typeof pcBuscar === 'function') lista = pcBuscar(PLANES, q);
   if (!lista.length) {
     cont.innerHTML = `<p class="planes-empty">No hay planes ${_planFiltro === 'todos' ? 'cargados' : 'en este estado'}.</p>`;
     return;
@@ -1869,7 +1872,8 @@ async function confirmPlan() {
     if (v('pf-cli-tel')) cliente.tlf = v('pf-cli-tel');
 
     const pagos = [];
-    if (pago1 > 0) pagos.push({ fecha: ahora, monto: pago1, metodo });
+    // 🔐 Cada entrega con su código del sistema (plan-entregas.js)
+    if (pago1 > 0) pagos.push({ fecha: ahora, monto: pago1, metodo, codigo: (typeof pcNuevoCodigo === 'function') ? pcNuevoCodigo([]) : '', por: vendedor || '' });
 
     const plan = {
       nro, cliente, equipo,
@@ -1907,7 +1911,7 @@ async function confirmPlan() {
       } catch (e) { console.error('reservar equipo del plan:', e); toast('Plan creado, pero no pude reservar el equipo', 'error'); }
     }
 
-    if (pago1 > 0 && regCaja) await _planMovCaja(plan, pago1, metodo, ahora);
+    if (pago1 > 0 && regCaja) await _planMovCaja(plan, pago1, metodo, ahora, pagos[0] && pagos[0].codigo);
     if (cliente.tlf && typeof upsertCliente === 'function') {
       upsertCliente({ tlf: cliente.tlf, nombre, dni: cliente.dni || '' }).catch(() => {});
     }
@@ -1917,6 +1921,8 @@ async function confirmPlan() {
     closePlanForm();
     _renderPlanes();
     toast(`✅ Plan N°${nro} creado`, 'success');
+    // La hoja del plan nuevo se imprime siempre (el cliente se la lleva con la
+    // primera entrega ya anotada, con su código)
     if (pago1 > 0) setTimeout(() => _planImprimir(plan, pago1, metodo), 250);
   } catch (e) {
     console.error('confirmPlan:', e);
@@ -1953,12 +1959,13 @@ function openPlanDetalle(id) {
     </div>
     ${pagos.length ? `<div class="pd-pagos">${pagos.map((x, i) => `
       <div class="pd-pago"><span>${i + 1}. ${esc(String(x.fecha || '').slice(0, 10))}</span>
-      <span>${esc(x.metodo || '')}</span><b>${fmt(x.monto)}</b></div>`).join('')}</div>` : '<p class="planes-empty">Todavía no dejó ninguna entrega.</p>'}
+      <span>${esc(x.metodo || '')}</span><b>${fmt(x.monto)}</b><code class="pd-cod" title="Código de la entrega">${esc(x.codigo || '—')}</code></div>`).join('')}</div>` : '<p class="planes-empty">Todavía no dejó ninguna entrega.</p>'}
     ${p.estado === 'cancelado' ? `<div class="pd-nota">Plan cancelado. Crédito a favor del cliente: <b>${fmt(p.creditoRestante || 0)}</b> para otra compra en el local.</div>` : ''}
     ${p.estado === 'entregado' ? `<div class="pd-nota">Equipo entregado el ${esc(String(p.entregadoEn || '').slice(0, 10))}.</div>` : ''}
   `;
   document.getElementById('pd-acciones').innerHTML = activo ? `
     <button class="btn-primary" onclick="openPlanPago()">💵 Registrar entrega</button>
+    <button class="btn-secondary" onclick="_planVerificarSel()">🔎 Verificar la hoja</button>
     <button class="btn-secondary" onclick="_planImprimirSel()">🖨 Comprobante</button>
     ${_planCompleto(p) ? `<button class="btn-primary" onclick="entregarPlan()">📦 Entregar el equipo</button>` : ''}
     <button class="btn-secondary" onclick="cancelarPlan()">✕ Cancelar plan</button>
@@ -1972,6 +1979,11 @@ function closePlanDetalle() {
   document.getElementById('plandet-overlay')?.classList.add('hidden');
   document.getElementById('plandet-modal')?.classList.add('hidden');
   _planSel = null;
+}
+
+function _planVerificarSel() {
+  const p = PLANES.find(x => x.id === _planSel);
+  if (p && typeof pcVerificarAbrir === 'function') pcVerificarAbrir(p);
 }
 
 function _planImprimirSel() {
@@ -2006,7 +2018,7 @@ function closePlanPago() {
 // `cuando` es la MISMA marca de tiempo que se guarda en el pago del plan: es
 // lo que permite después borrar el movimiento y sacarle al plan ese pago
 // exacto y no otro del mismo importe.
-async function _planMovCaja(plan, monto, metodo, cuando) {
+async function _planMovCaja(plan, monto, metodo, cuando, codigo) {
   const eq = `${plan.equipo?.marca || ''} ${plan.equipo?.modelo || ''}`.trim();
   const movPlan = {
     tipo: 'ingreso',
@@ -2018,6 +2030,9 @@ async function _planMovCaja(plan, monto, metodo, cuando) {
     createdAt: cuando || new Date().toISOString(),
     planId: plan.id,
     esPlan: true,
+    // 🔐 El código de la entrega: si se borra el movimiento y se deshace, el
+    // pago vuelve con el mismo código (el que el cliente tiene anotado)
+    ...(codigo ? { planCodigo: codigo } : {}),
     clienteNombre: plan.cliente?.nombre || null,
     clienteTel: plan.cliente?.tlf || null,
     vendedor: plan.vendedor || null,
@@ -2053,8 +2068,8 @@ async function _planRevertirPago(planId, monto, createdAt) {
 }
 
 // Vuelve a aplicar una entrega (el "deshacer" del borrado).
-async function _planAplicarPago(planId, monto, metodo, createdAt) {
-  const pago = { fecha: createdAt || new Date().toISOString(), monto, metodo: metodo || 'Efectivo' };
+async function _planAplicarPago(planId, monto, metodo, createdAt, codigo) {
+  const pago = { fecha: createdAt || new Date().toISOString(), monto, metodo: metodo || 'Efectivo', ...(codigo ? { codigo } : {}) };
   await db.collection('planes').doc(planId).update({
     pagado: firebase.firestore.FieldValue.increment(monto),
     pagos:  firebase.firestore.FieldValue.arrayUnion(pago),
@@ -2083,14 +2098,18 @@ async function confirmPlanPago() {
   if (btn) btn.disabled = true;
   try {
     const ahora = new Date().toISOString();
-    const pago  = { fecha: ahora, monto, metodo };
+    // 🔐 El código de esta entrega: lo genera el sistema ahora y se anota en
+    // la hoja del cliente (plan-entregas.js). Sin él, el renglón no vale.
+    const codigo = (typeof pcNuevoCodigo === 'function') ? pcNuevoCodigo(typeof pcCodigosDe === 'function' ? pcCodigosDe(p) : []) : '';
+    const quien = localStorage.getItem('cajaVendedor') || ARQUEO?.vendedor || '';
+    const pago  = { fecha: ahora, monto, metodo, ...(codigo ? { codigo } : {}), ...(quien ? { por: quien } : {}) };
     // increment atómico: dos dispositivos cobrando a la vez no se pisan.
     await db.collection('planes').doc(p.id).update({
       pagado: firebase.firestore.FieldValue.increment(monto),
       pagos:  firebase.firestore.FieldValue.arrayUnion(pago),
       ultimoPago: ahora,
     });
-    if (regCaja) await _planMovCaja(p, monto, metodo, ahora);
+    if (regCaja) await _planMovCaja(p, monto, metodo, ahora, codigo);
 
     // Copia local al día, sin releer la colección (cupo).
     p.pagado = _planPagado(p) + monto;
@@ -2109,7 +2128,11 @@ async function confirmPlanPago() {
     openPlanDetalle(p.id);
     _renderPlanes();
     toast(_planCompleto(p) ? '🎉 Plan completo — ya se puede entregar' : `✅ Entrega registrada — ${fmt(monto)}`, 'success');
-    setTimeout(() => _planImprimir(p, monto, metodo), 250);
+    // Alan (24/12): "mis empleados no entienden qué hacer cuando vienen a
+    // hacer una entrega". La pantalla dice qué escribir en la hoja (con el
+    // código); imprimir una hoja nueva queda como opción.
+    if (typeof pcAnotar === 'function') setTimeout(() => pcAnotar(p, p.pagos.length, () => _planImprimir(p, monto, metodo)), 200);
+    else setTimeout(() => _planImprimir(p, monto, metodo), 250);
   } catch (e) {
     console.error('confirmPlanPago:', e);
     toast('Error al registrar la entrega', 'error');
@@ -5056,7 +5079,7 @@ function deleteMov() {
               });
             }
             if (planReverted > 0) {
-              await _planAplicarPago(movData.planId, planReverted, movData.metodoPago, movData.createdAt);
+              await _planAplicarPago(movData.planId, planReverted, movData.metodoPago, movData.createdAt, movData.planCodigo);
             }
             toast('↩️ Movimiento restaurado', 'success');
           } catch (undoErr) {

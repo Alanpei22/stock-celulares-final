@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-plan-codigos.js': '🐷 Plan ahorro: código del sistema en cada entrega, la hoja con renglones y columna Código, "anotá en la hoja" y verificar la hoja del cliente',
   'test-comprobante-equipo.js': '🧾 Venta de un equipo en la caja: elegir comprobante A5 (con garantía y copia) o ticket de 58mm (con el equipo, el canje y la garantía), o por WhatsApp',
   'test-ventas-rubros.js': '📊 Qué se vende: cada cobro partido por rubro (equipos, arreglos por tipo, accesorios por categoría, hidrogel, repuestos), con unidades, ganancia y contra el período anterior',
   'test-venta-control.js': '📱 Venta de equipos: la caja no vende "a mano" uno que está en stock (lo propone o lo da de alta), sin caja pide motivo, editar la venta corrige el equipo y el costo se pide',

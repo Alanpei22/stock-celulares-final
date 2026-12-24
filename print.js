@@ -1433,7 +1433,11 @@ const _CSS_SENA = `
 .sreng tr.sis td{height:4.6mm;font-weight:700}
 .sreng tr.bl td{color:#555}
 .sreng td.sist{font-size:6px;font-weight:400;text-align:center;font-style:italic}
-.sreng th:last-child,.sreng td:last-child{width:26%}
+.sreng th:last-child,.sreng td:last-child{width:22%}
+/* 🔐 El código de la entrega (plan-entregas.js): grande y con espacio para escribirlo a mano */
+.sreng td.cod{width:17%;font-family:Consolas,Menlo,monospace;font-size:9.5px;font-weight:800;letter-spacing:1.5px;text-align:center}
+.sreng tr.bl td.cod{border-width:1.2px}
+.spagos td.cod{font-family:Consolas,Menlo,monospace;font-weight:800;letter-spacing:1px}
 .sreng-p{font-size:6.6px;margin-bottom:5px;text-align:center}
 .slim{border:1.3px solid #000;padding:3px 7px;margin-bottom:5px;font-size:8.4px}`;
 
@@ -1584,22 +1588,22 @@ function _planRenglonesHtml(p) {
   if (ocultos) {
     const antes = pagos.slice(0, ocultos).reduce((s, x) => s + (Number(x.monto) || 0), 0);
     lleva += antes;
-    filas.push(`<tr class="sis"><td>1–${ocultos}</td><td>—</td><td class="n">${_prMoney(antes)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="sist">en sistema</td></tr>`);
+    filas.push(`<tr class="sis"><td>1–${ocultos}</td><td>—</td><td class="n">${_prMoney(antes)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="cod">—</td><td class="sist">en sistema</td></tr>`);
   }
   pagos.slice(ocultos).forEach((x, i) => {
     lleva += Number(x.monto) || 0;
-    filas.push(`<tr class="sis"><td>${ocultos + i + 1}</td><td>${_prDate(String(x.fecha || '').slice(0, 10))}</td><td class="n">${_prMoney(x.monto)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="sist">en sistema</td></tr>`);
+    filas.push(`<tr class="sis"><td>${ocultos + i + 1}</td><td>${_prDate(String(x.fecha || '').slice(0, 10))}</td><td class="n">${_prMoney(x.monto)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="cod">${_pr(x.codigo || '—')}</td><td class="sist">en sistema</td></tr>`);
   });
   const blancos = Math.max(PLAN_EN_BLANCO_MIN, PLAN_RENGLONES - filas.length);
   const desde = pagos.length + 1;
   for (let i = 0; i < blancos; i++) {
-    filas.push(`<tr class="bl"><td>${desde + i}</td><td>____/____/______</td><td class="n">$</td><td class="n">$</td><td class="n">$</td><td></td></tr>`);
+    filas.push(`<tr class="bl"><td>${desde + i}</td><td>____/____/______</td><td class="n">$</td><td class="n">$</td><td class="n">$</td><td class="cod"></td><td></td></tr>`);
   }
   return `<table class="sreng">
-    <tr><th>N°</th><th>Fecha</th><th class="n">Entrega</th><th class="n">Lleva</th><th class="n">Falta</th><th>Firma del local</th></tr>
+    <tr><th>N°</th><th>Fecha</th><th class="n">Entrega</th><th class="n">Lleva</th><th class="n">Falta</th><th>Código</th><th>Firma del local</th></tr>
     ${filas.join('')}
   </table>
-  <div class="sreng-p">Cada entrega se anota acá y queda registrada en el sistema del local.</div>`;
+  <div class="sreng-p"><b>Cada entrega lleva el CÓDIGO que da el sistema del local en el momento del pago.</b> Un renglón sin código, o con un código que no es del sistema, no es válido.</div>`;
 }
 
 function _planBody(d, label, copia) {
@@ -1640,12 +1644,13 @@ function _planBody(d, label, copia) {
   ${esCliente ? _planRenglonesHtml(p) : ''}
   ${!esCliente && ultimos.length ? `
   <table class="spagos">
-    <tr><th>Pago</th><th>Fecha</th><th>Forma</th><th class="n">Importe</th></tr>
-    ${ocultos > 0 ? `<tr><td colspan="4" style="font-size:7px">… ${ocultos} pago${ocultos === 1 ? '' : 's'} anterior${ocultos === 1 ? '' : 'es'} por ${_prMoney(acum - ultimos.reduce((s, x) => s + (Number(x.monto) || 0), 0))}</td></tr>` : ''}
+    <tr><th>Pago</th><th>Fecha</th><th>Forma</th><th>Código</th><th class="n">Importe</th></tr>
+    ${ocultos > 0 ? `<tr><td colspan="5" style="font-size:7px">… ${ocultos} pago${ocultos === 1 ? '' : 's'} anterior${ocultos === 1 ? '' : 'es'} por ${_prMoney(acum - ultimos.reduce((s, x) => s + (Number(x.monto) || 0), 0))}</td></tr>` : ''}
     ${ultimos.map((x, i) => `<tr class="${i === ultimos.length - 1 ? 'hoy' : ''}">
       <td>${ocultos + i + 1}</td>
       <td>${_prDate(String(x.fecha || '').slice(0, 10))}</td>
       <td>${_pr(x.metodo)}</td>
+      <td class="cod">${_pr(x.codigo || '—')}</td>
       <td class="n">${_prMoney(x.monto)}</td>
     </tr>`).join('')}
   </table>` : ''}
@@ -1658,7 +1663,7 @@ function _planBody(d, label, copia) {
   <div class="vcond">
     <div class="vbox-t">Condiciones del plan</div>
     <div class="vcond-c">
-      <p><b>1. Qué es este plan.</b> El cliente entrega importes a cuenta del equipo detallado. Cada entrega se registra en este comprobante y se acumula hasta cubrir el precio pactado.</p>
+      <p><b>1. Qué es este plan.</b> El cliente entrega importes a cuenta del equipo detallado. Cada entrega se registra en el sistema del local y en este comprobante, con el código que el sistema genera en ese momento, y se acumula hasta cubrir el precio pactado. Vale lo registrado en el sistema: una entrega anotada sin su código no se reconoce.</p>
       <p><b>2. Precio congelado.</b> El precio indicado se mantiene sin variación hasta la fecha límite, cualquiera sea la variación de precios en ese lapso. Completado el total dentro del plazo, el equipo se entrega a ese precio.</p>
       <p><b>3. Si se pasa el plazo.</b> Vencida la fecha límite sin haber completado el total, lo entregado conserva su valor en pesos y se aplica al precio vigente del equipo al momento de la entrega.</p>
       <p><b>4. Si el cliente desiste.</b> Los importes entregados no se devuelven en efectivo: quedan acreditados a su favor para aplicarlos a otra compra o servicio en el local, presentando este comprobante.</p>

@@ -289,7 +289,7 @@ ok(/class="sreng"/.test(libCli) && !/class="sreng"/.test(libNeg), 'el original d
 ok((libCli.match(/<tr class="sis">/g) || []).length === 2 && (libCli.match(/<tr class="bl">/g) || []).length === 10, 'los 2 pagos del sistema ya escritos y 10 renglones en blanco (12 en total)');
 ok(/<td>3<\/td><td>____\/____\/______<\/td>/.test(libCli), 'el primer renglón en blanco sigue la numeración (N° 3)');
 ok(/\$425\.000<\/td><td class="n">\$295\.000/.test(libCli), 'en cada pago del sistema: cuánto lleva y cuánto falta');
-ok(/Firma del local/.test(libCli) && /queda registrada en el sistema/.test(libCli), 'columna para la firma del local y la aclaración');
+ok(/Firma del local/.test(libCli) && /CÓDIGO que da el sistema del local/.test(libCli), 'columna para la firma del local y la aclaración (desde el 24/12, con el código de cada entrega)');
 ctx.__PLAN.pagos = Array.from({ length: 15 }, (_, i) => ({ fecha: '2026-05-05', monto: 20000 }));
 run('printPlanAhorro(__PLAN, 0, "", "original")');
 ok((ctx.__HTML.match(/class="tk"/g) || []).length === 1, 'se puede imprimir solo el original');

@@ -1724,6 +1724,10 @@ body.dark .comprobante-item-imei { color:#eee; }
 .pd-pagos { display:flex; flex-direction:column; gap:3px; margin-bottom:6px; }
 .pd-pago { display:flex; justify-content:space-between; gap:8px; font-size:.78rem;
            padding:5px 2px; border-bottom:1px dashed var(--border,#e3e1de); }
+/* 🔐 El código de cada entrega del plan (plan-entregas.js) */
+.pd-cod { font-family:ui-monospace,Menlo,Consolas,monospace; letter-spacing:1.5px; font-weight:800; font-size:.78rem; }
+.pp-pasos { margin:4px 0 10px; padding-left:20px; font-size:.85rem; line-height:1.45; color:var(--t2, inherit); }
+.pp-pasos li { margin:2px 0; }
 .pd-nota { font-size:.8rem; padding:9px 11px; border-radius:11px; background:var(--bg1,#f1f0ee); margin-top:8px; }
 .pd-acciones { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
 .pd-acciones button { width:100%; }

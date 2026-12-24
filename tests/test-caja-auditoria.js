@@ -182,8 +182,8 @@ ok(up2 && !up2[2].pagos.some(p => p.fecha === '2026-09-01T16:00:00.000Z'),
 console.log('\n8) La entrega del plan y su movimiento comparten la marca de tiempo');
 // Es lo que hace posible el punto 7. Si se separan, borrar un movimiento
 // saca "alguno" del mismo importe.
-ok(/_planMovCaja\(plan, pago1, metodo, ahora\)/.test(src), 'al abrir el plan');
-ok(/_planMovCaja\(p, monto, metodo, ahora\)/.test(src), 'y en cada entrega');
+ok(/_planMovCaja\(plan, pago1, metodo, ahora[,)]/.test(src), 'al abrir el plan');
+ok(/_planMovCaja\(p, monto, metodo, ahora[,)]/.test(src), 'y en cada entrega');
 ok(/createdAt: cuando \|\| new Date\(\)\.toISOString\(\)/.test(src), 'el movimiento usa esa marca');
 
 console.log('\n9) La fecha límite del plan se calcula con el día de acá, no en UTC');

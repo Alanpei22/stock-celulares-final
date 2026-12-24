@@ -1222,6 +1222,8 @@
 <script src="venta-control.js"></script>
 <!-- 📊 Qué se vende: por rubro y por producto (Informes) -->
 <script src="ventas-rubros.js"></script>
+<!-- 🐷 Plan ahorro: el código de cada entrega y verificar la hoja del cliente -->
+<script src="plan-entregas.js"></script>
 <!-- 🔒 PIN de dueño con el teclado (compu) y con Face ID (celu) -->
 <script src="dueno-llave.js"></script>
 <!-- 🏦📱💳 Transferencias, MP y tarjetas del día → Billetera, solo desde las 20:00 (cuenta del dueño) -->
@@ -1479,6 +1481,8 @@ function switchCajaTab(tab) {
     <button onclick="closePlanesModal()">✕</button>
   </div>
   <p class="arqueo-sub">El cliente va dejando plata y al completar se lleva el equipo.</p>
+  <!-- 🔍 Viene a dejar una entrega: buscalo por el N° de su hoja o su nombre -->
+  <input id="planes-buscar" class="precio-input" type="search" placeholder="🔍 N° de plan (está en su hoja), nombre, DNI o teléfono" autocomplete="off" oninput="_renderPlanes()" style="margin-bottom:8px">
   <div class="planes-chips" id="planes-chips"></div>
   <div class="planes-lista" id="planes-lista"></div>
   <div style="display:flex;gap:8px;margin-top:12px">
@@ -1575,6 +1579,12 @@ function switchCajaTab(tab) {
     <button onclick="closePlanPago()">✕</button>
   </div>
   <p class="arqueo-sub" id="pp-info"></p>
+  <!-- Alan (24/12): los empleados no sabían qué hacer con la entrega -->
+  <ol class="pp-pasos">
+    <li>Pedile <b>la hoja del plan</b> (la que se llevó el primer día).</li>
+    <li>Cargá <b>cuánto deja</b> y cómo paga.</li>
+    <li>Al registrar te sale un <b>código</b>: anotalo en el renglón que sigue de su hoja, con la fecha y el monto, y firmá.</li>
+  </ol>
   <div class="ventaeq-g2">
     <div class="precio-fg"><label>¿Cuánto deja?</label>
       <input id="pp-monto" class="precio-input" type="number" inputmode="numeric" placeholder="60000"></div>
@@ -1590,7 +1600,7 @@ function switchCajaTab(tab) {
   </label>
   <div style="display:flex;gap:8px;margin-top:12px">
     <button class="btn-secondary" onclick="closePlanPago()" style="flex:1">Cancelar</button>
-    <button class="btn-primary" id="pp-confirm" onclick="confirmPlanPago()" style="flex:2">💵 Registrar e imprimir</button>
+    <button class="btn-primary" id="pp-confirm" onclick="confirmPlanPago()" style="flex:2">💵 Registrar la entrega</button>
   </div>
 </div>
 
