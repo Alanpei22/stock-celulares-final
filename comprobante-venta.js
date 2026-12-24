@@ -35,6 +35,20 @@ function _cvRenglones(mov) {
     // 🏷️ con promo el precio por unidad puede traer centavos: el renglón se redondea
     return { nombre: (it.nombre || 'Artículo') + (it.regalo ? ' (sin cargo)' : '') + (it.promo ? ' (promo ' + it.promo + ')' : ''), qty, unit, total: it.promo ? Math.round(qty * unit) : qty * unit };
   });
+  // 📱 Venta de equipo (🧾 Venta de equipo de la caja) con funda o con canje:
+  // el equipo no está en `items` (ahí van solo los artículos) y el ticket
+  // salía sin el renglón del equipo. Va primero, con lo que valía; el usado
+  // que entregó resta. Así el TOTAL da lo que pagó.
+  const montoEq = Number(mov.montoEquipo) || 0;
+  if (montoEq > 0 && !items.some(it => it && it.source === 'equipo')) {
+    const nomEq = String(mov.itemNombre || mov.descripcion || 'Equipo').replace(/^venta:\s*/i, '').split(' + ')[0].split(' · canje')[0].trim();
+    r.unshift({ nombre: nomEq || 'Equipo', qty: 1, unit: montoEq, total: montoEq });
+    const canje = Number(mov.montoCanje) || 0;
+    if (canje > 0) {
+      const usado = (mov.canje && mov.canje.equipo) ? ' (' + mov.canje.equipo + ')' : '';
+      r.push({ nombre: 'Entregó en parte de pago' + usado, qty: 1, unit: -canje, total: -canje });
+    }
+  }
   // Venta mixta: la parte de la reparación también va escrita.
   const rep = Number(mov.montoReparacion) || 0;
   if (rep > 0) r.unshift({ nombre: 'Reparación' + (mov.repairNOrden ? ' N°' + mov.repairNOrden : ''), qty: 1, unit: rep, total: rep });
@@ -101,6 +115,7 @@ body{font-family:Arial,sans-serif;color:#000;background:#fff;width:58mm;padding:
   ${pagos.map(([m, v]) => `<div class="r sm"><span>${_cvEsc(m)}${pagos.length === 1 ? usd : ''}</span><span>${_cvPlata(v)}</span></div>`).join('')}
   ${mov.clienteNombre || mov.clienteTel ? `<div class="sep"></div><div class="sm">Cliente: ${_cvEsc([mov.clienteNombre, mov.clienteTel].filter(Boolean).join(' · '))}</div>` : ''}
   ${mov.vendedor ? `<div class="sm">Atendió: ${_cvEsc(mov.vendedor)}</div>` : ''}
+  ${Number(mov.garantiaMeses) > 0 ? `<div class="sep"></div><div class="c sm"><b>Garantía: ${Number(mov.garantiaMeses)} mes${Number(mov.garantiaMeses) === 1 ? '' : 'es'}</b>${_cvGarantiaHasta(mov) ? '<br>hasta el ' + _cvEsc(_cvGarantiaHasta(mov)) : ''}</div>` : ''}
   ${bd.extra ? `<div class="sep"></div><div class="c sm">${_cvEsc(bd.extra)}</div>` : ''}
   <div class="sep"></div>
   <div class="c sm">¡Gracias por tu compra!</div>
@@ -112,6 +127,61 @@ body{font-family:Arial,sans-serif;color:#000;background:#fff;width:58mm;padding:
 var s=document.createElement('style');s.textContent='@page{size:58mm '+h+'mm;margin:0}';document.head.appendChild(s);})();
 </script>
 </body></html>`;
+}
+
+// Hasta cuándo corre la garantía de un equipo (desde el día de la venta)
+function _cvGarantiaHasta(mov) {
+  const meses = Number(mov && mov.garantiaMeses) || 0;
+  const d = new Date((mov && mov.createdAt) || Date.now());
+  if (!meses || isNaN(d)) return '';
+  d.setMonth(d.getMonth() + meses);
+  return d.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+// ── 📱 Venta de un equipo: ¿A5 o ticket? ─────────────────────
+// Alan (24/12): "en la caja, los equipos que se venden, den la opción de
+// imprimir comprobante ticket o comprobante A5". Antes la venta de equipo
+// abría siempre el A5 (la hoja con la garantía y la copia que firma) y el
+// ticket de 58mm solo salía en las ventas del ➕.
+//   o.stockId / o.datos → el A5 (printVentaTicket, print.js)
+//   o.movId / o.mov     → el ticket y WhatsApp (sin cobro en la caja no hay
+//                         número de comprobante: solo el A5)
+// La última elección queda primera la próxima vez (en esta compu).
+const CV_EQ_LS = 'cvEquipoComprobante';
+function ofrecerComprobanteEquipo(o) {
+  _cvOcultarBarra();
+  o = o || {};
+  const hayTicket = !!(o.movId && o.mov);
+  let ultimo = '';
+  try { ultimo = localStorage.getItem(CV_EQ_LS) || ''; } catch (e) {}
+  const recordar = k => { try { localStorage.setItem(CV_EQ_LS, k); } catch (e) {} };
+  const b = document.createElement('div');
+  b.id = 'cv-barra';
+  b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:950;' +
+    'display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;padding:10px 12px;border-radius:14px;' +
+    'background:var(--card,#fff);border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,.18);max-width:560px;margin:0 auto';
+  const bA5 = `<button class="${ultimo !== 'ticket' ? 'btn-primary' : 'btn-secondary'}" style="flex:1 1 40%" id="cv-a5">📄 Hoja A5<br><small style="font-weight:500">con garantía y copia</small></button>`;
+  const bTk = hayTicket ? `<button class="${ultimo === 'ticket' ? 'btn-primary' : 'btn-secondary'}" style="flex:1 1 40%" id="cv-imp">🎫 Ticket<br><small style="font-weight:500">rollo de 58mm</small></button>` : '';
+  // Los dos del mismo alto aunque uno tenga más texto
+  b.innerHTML = `<b style="flex:1 1 100%;font-size:15px">🧾 ¿Qué comprobante le das?</b>
+    ${ultimo === 'ticket' ? bTk + bA5 : bA5 + bTk}
+    ${hayTicket ? `<button class="btn-secondary" style="flex:1" id="cv-wa">🟢 WhatsApp</button>` : ''}
+    <button class="btn-secondary" id="cv-no">No</button>`;
+  document.body.appendChild(b);
+  b.querySelector('#cv-a5').onclick = () => {
+    recordar('a5'); _cvOcultarBarra();
+    // Abre "¿qué imprimo?" (original / copia / las dos): el toque es este
+    if (typeof printVentaTicket === 'function') printVentaTicket(o.stockId || null, o.datos || {}, 'A5');
+    else toast('No se pudo abrir el comprobante', 'error');
+  };
+  if (hayTicket) {
+    b.querySelector('#cv-imp').onclick = () => { recordar('ticket'); imprimirComprobanteVenta(o.movId, o.mov); };
+    b.querySelector('#cv-wa').onclick = () => whatsappComprobanteVenta(o.movId, o.mov);
+  }
+  b.querySelector('#cv-no').onclick = _cvOcultarBarra;
+  // Un equipo se lleva comprobante casi siempre: más tiempo que la de las
+  // ventas chicas, pero igual se va sola para no tapar la próxima venta.
+  b._timer = setTimeout(_cvOcultarBarra, 60000);
 }
 
 // El texto para WhatsApp: lo mismo que el ticket, en renglones.

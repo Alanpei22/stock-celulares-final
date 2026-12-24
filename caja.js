@@ -2490,7 +2490,7 @@ async function confirmVentaEquipo() {
     if (stock && costoNuevo > 0) stock.costo = costoNuevo;
 
     // ── Ingreso en la caja del día ──
-    let movId = null;
+    let movId = null, movDatos = null;
     if (regCaja) {
       const data = {
         tipo: 'ingreso', categoria: 'Venta equipo',
@@ -2528,9 +2528,12 @@ async function confirmVentaEquipo() {
       if (typeof cvAplicar === 'function') cvAplicar(data, 've');      // 🌐 local u online
       if (pv && typeof pvAplicar === 'function') pvAplicar(data, pv.pagos);   // 💳 varias formas de pago
       if (typeof tarjetaAplicar === 'function') tarjetaAplicar(data);   // 💳 lo que se queda Getnet (solo la parte con tarjeta)
+      // 🎫 Para el ticket de 58mm (comprobante-venta.js): la garantía del equipo
+      if (d.garantiaMeses > 0) data.garantiaMeses = d.garantiaMeses;
       const movRef = await db.collection('caja_movimientos').add(
         { ...data, ...(typeof tpFirma === 'function' ? tpFirma() : {}) });   // quién lo cargó
       movId = movRef.id;
+      movDatos = { ...data, id: movId };
     }
 
     // ── Marcar el equipo del stock como vendido ──
@@ -2608,8 +2611,11 @@ async function confirmVentaEquipo() {
 
     closeVentaEqModal();
     // El comprobante va último: si la impresión falla, la venta ya quedó hecha.
+    // ¿A5 (con garantía y copia) o ticket de 58mm? (comprobante-venta.js)
+    const _stockIdComp = _veStockId;
     setTimeout(() => {
-      if (typeof printVentaTicket === 'function') printVentaTicket(_veStockId, d, 'A5');
+      if (typeof ofrecerComprobanteEquipo === 'function') ofrecerComprobanteEquipo({ stockId: _stockIdComp, datos: d, movId, mov: movDatos });
+      else if (typeof printVentaTicket === 'function') printVentaTicket(_stockIdComp, d, 'A5');
       else toast('No se pudo abrir el comprobante', 'error');
     }, 250);
   } catch (e) {
@@ -4856,7 +4862,19 @@ async function _saveMovInterno() {
       // "¿Comprobante?" (imprimir / WhatsApp / no, comprobante-venta.js).
       if (data.tipo === 'ingreso') {
         const movIns = { ...data, id: movRef.id, createdAt: new Date().toISOString() };
-        if (typeof ofrecerDespuesDeCobrar === 'function') ofrecerDespuesDeCobrar(movRef.id, movIns);
+        // 📱 Un equipo en el carrito: ¿A5 o ticket? (si no lleva factura, que
+        // tiene su propio cartel). Antes solo ofrecía el ticket.
+        const eqIt = Array.isArray(data.items) ? data.items.find(it => it && it.source === 'equipo' && it.id) : null;
+        const facturable = typeof ventaFacturable === 'function' && ventaFacturable(movIns);
+        if (eqIt && !facturable && typeof ofrecerComprobanteEquipo === 'function') {
+          const eq = (CAJA_STOCK || []).find(x => x.id === eqIt.id) || {};
+          ofrecerComprobanteEquipo({ stockId: eqIt.id, movId: movRef.id, mov: movIns, datos: {
+            ...eq, vendido: true, fecha_venta: movIns.createdAt, precio: Number(eqIt.precioUnit) || eq.precio || 0,
+            forma_pago: data.metodoPago || '', vendedor: data.vendedor || '',
+            clienteNombre: data.clienteNombre || '', clienteTel: data.clienteTel || '',
+          } });
+        }
+        else if (typeof ofrecerDespuesDeCobrar === 'function') ofrecerDespuesDeCobrar(movRef.id, movIns);
         else if (typeof ofrecerComprobanteVenta === 'function') ofrecerComprobanteVenta(movRef.id, movIns);
       }
     }
