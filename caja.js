@@ -1675,13 +1675,19 @@ let PLANES = [];
 let _planesLeidos = false;
 let _planSel      = null;   // id del plan abierto en el detalle
 let _planStockId  = null;   // equipo del stock elegido en el alta
+let _planModo     = 'ahorro'; // 'ahorro' | 'llevaYa' (🤝 se lo lleva hoy y paga en cuotas)
 
 const _planPagado  = p => Number(p?.pagado) || 0;
 const _planPrecio  = p => Number(p?.precioPactado) || 0;
 const _planFalta   = p => Math.max(0, _planPrecio(p) - _planPagado(p));
 const _planPct     = p => (_planPrecio(p) > 0 ? Math.min(100, Math.round(_planPagado(p) * 100 / _planPrecio(p))) : 0);
 const _planCompleto = p => _planPrecio(p) > 0 && _planPagado(p) >= _planPrecio(p);
-const _planVencido = p => !!p?.fechaLimite && p.estado === 'activo' && p.fechaLimite < (typeof _todayAR === 'function' ? _todayAR() : '');
+// En el plan en cuotas la fecha límite es la última cuota: el atraso se mira
+// cuota por cuota (pqEstado), no con "plazo vencido"
+const _planVencido = p => !!p?.fechaLimite && p.estado === 'activo' && !_planYa(p) && p.fechaLimite < _planHoy();
+const _planYa  = p => typeof pqEsLlevaYa === 'function' && pqEsLlevaYa(p);
+const _planHoy = () => (typeof _todayAR === 'function' ? _todayAR() : new Date().toISOString().slice(0, 10));
+const _planCuotas = p => (_planYa(p) && typeof pqEstado === 'function') ? pqEstado(p, _planHoy()) : null;
 
 async function _cargarPlanes(forzar) {
   if (_planesLeidos && !forzar) return;
@@ -1719,11 +1725,12 @@ function _renderPlanes() {
   if (!cont) return;
   const chips = document.getElementById('planes-chips');
   if (chips) {
-    chips.innerHTML = [['activo', 'Activos'], ['entregado', 'Entregados'], ['cancelado', 'Cancelados'], ['todos', 'Todos']]
+    chips.innerHTML = [['activo', 'Activos'], ['cuotas', '🤝 Deben'], ['entregado', 'Entregados'], ['cancelado', 'Cancelados'], ['todos', 'Todos']]
       .map(([k, t]) => `<button type="button" class="planes-chip${_planFiltro === k ? ' planes-chip--on' : ''}" onclick="setPlanFiltro('${k}')">${t}</button>`)
       .join('');
   }
-  let lista = PLANES.filter(p => _planFiltro === 'todos' || (p.estado || 'activo') === _planFiltro);
+  let lista = PLANES.filter(p => _planFiltro === 'todos'
+    || (_planFiltro === 'cuotas' ? (_planYa(p) && (p.estado || 'activo') === 'activo') : (p.estado || 'activo') === _planFiltro));
   // 🔍 El cliente viene con su hoja: se lo busca por N°, nombre, DNI o teléfono
   const q = document.getElementById('planes-buscar')?.value || '';
   if (q.trim() && typeof pcBuscar === 'function') lista = pcBuscar(PLANES, q);
@@ -1734,6 +1741,7 @@ function _renderPlanes() {
   cont.innerHTML = lista.map(p => {
     const eq = `${p.equipo?.marca || ''} ${p.equipo?.modelo || ''}`.trim() || 'Equipo a definir';
     const pct = _planPct(p);
+    const cq = p.estado === 'activo' ? _planCuotas(p) : null;
     return `<button type="button" class="plan-row" onclick="openPlanDetalle('${esc(p.id)}')">
       <div class="plan-row-top">
         <span class="plan-row-cli">N°${esc(String(p.nro || '?'))} · ${esc(p.cliente?.nombre || 'Sin nombre')}</span>
@@ -1742,10 +1750,12 @@ function _renderPlanes() {
       <span class="plan-row-eq">📱 ${esc(eq)}</span>
       <div class="plan-bar"><div class="plan-bar-f" style="width:${pct}%"></div></div>
       <div class="plan-row-bot">
-        <span>${pct}% · falta ${fmt(_planFalta(p))}</span>
-        ${_planCompleto(p) && p.estado === 'activo' ? '<span class="plan-tag plan-tag--ok">✅ Completo</span>' : ''}
+        <span>${pct}% · ${_planYa(p) ? 'debe' : 'falta'} ${fmt(_planFalta(p))}</span>
+        ${_planYa(p) && p.estado === 'activo' ? '<span class="plan-tag">🤝 Ya se lo llevó</span>' : ''}
+        ${cq && cq.atrasadas ? `<span class="plan-tag plan-tag--warn">⚠️ ${cq.atrasadas === 1 ? 'Cuota atrasada' : cq.atrasadas + ' cuotas atrasadas'}</span>` : ''}
+        ${_planCompleto(p) && p.estado === 'activo' && !_planYa(p) ? '<span class="plan-tag plan-tag--ok">✅ Completo</span>' : ''}
         ${_planVencido(p) ? '<span class="plan-tag plan-tag--warn">⚠️ Plazo vencido</span>' : ''}
-        ${p.estado === 'entregado' ? '<span class="plan-tag">📦 Entregado</span>' : ''}
+        ${p.estado === 'entregado' ? `<span class="plan-tag${_planYa(p) ? ' plan-tag--ok' : ''}">${_planYa(p) ? '✅ Pagado' : '📦 Entregado'}</span>` : ''}
         ${p.estado === 'cancelado' ? `<span class="plan-tag plan-tag--warn">Crédito ${fmt(p.creditoRestante || 0)}</span>` : ''}
       </div>
     </button>`;
@@ -1759,11 +1769,46 @@ function openPlanForm() {
   ['pf-cli-nombre', 'pf-cli-dni', 'pf-cli-tel', 'pf-marca', 'pf-modelo', 'pf-capacidad',
    'pf-color', 'pf-desc', 'pf-precio', 'pf-cuota', 'pf-pago1', 'pf-buscar'].forEach(k => set(k, ''));
   set('pf-plazo', 90);
+  set('pf-ncuotas', 3); set('pf-cada', 30);
+  set('pf-primera', (typeof pqSumarDias === 'function') ? pqSumarDias(_planHoy(), 30) : '');
+  planModalidad('ahorro');
   set('pf-vendedor', localStorage.getItem('cajaVendedor') || ARQUEO?.vendedor || '');
   const reg = document.getElementById('pf-reg-caja'); if (reg) reg.checked = true;
   const res = document.getElementById('pf-stock-res'); if (res) res.innerHTML = '';
   document.getElementById('planform-overlay')?.classList.remove('hidden');
   document.getElementById('planform-modal')?.classList.remove('hidden');
+}
+
+// 🐷 Ahorra y después se lo lleva  /  🤝 Se lo lleva hoy y paga en cuotas
+function planModalidad(m) {
+  _planModo = m === 'llevaYa' ? 'llevaYa' : 'ahorro';
+  const ya = _planModo === 'llevaYa';
+  document.getElementById('pf-modo-ahorro')?.classList.toggle('pf-modo-b--on', !ya);
+  document.getElementById('pf-modo-ya')?.classList.toggle('pf-modo-b--on', ya);
+  document.querySelectorAll('#planform-modal .pf-solo-ahorro').forEach(el => el.classList.toggle('hidden', ya));
+  document.querySelectorAll('#planform-modal .pf-solo-ya').forEach(el => el.classList.toggle('hidden', !ya));
+  const txt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  txt('pf-titulo', ya ? '🤝 Se lo lleva hoy y paga en cuotas' : '🐷 Nuevo plan de ahorro');
+  txt('pf-precio-lbl', ya ? 'Precio final * (ya con lo que le sumes)' : 'Precio pactado *');
+  txt('pf-pago1-sec', ya ? 'Lo que deja hoy (anticipo)' : 'Primera entrega (opcional)');
+  txt('pf-pago1-lbl', ya ? 'Deja hoy' : 'Monto');
+  txt('pf-buscar-lbl', ya ? 'Buscar en el stock * (sale vendido hoy)' : 'Buscar en el stock (opcional)');
+  const btn = document.getElementById('pf-confirm');
+  if (btn) btn.textContent = ya ? '🤝 Entregar en cuotas' : '🐷 Crear el plan';
+  _planElegidoCartel();   // el cartel del equipo elegido cambia ("reservado" / "vendido")
+  planCuotasPreview();
+}
+
+// Cómo quedan las cuotas mientras se cargan los números
+function planCuotasPreview() {
+  const cont = document.getElementById('pf-cuotas-prev');
+  if (!cont) return;
+  if (_planModo !== 'llevaYa' || typeof pqArmar !== 'function') { cont.innerHTML = ''; return; }
+  const n = k => { const x = parseInt(String(document.getElementById(k)?.value || '').replace(/[^\d]/g, ''), 10); return isNaN(x) ? 0 : x; };
+  const saldo = n('pf-precio') - n('pf-pago1');
+  if (saldo <= 0) { cont.innerHTML = '<p class="planes-empty">Cargá el precio final y lo que deja hoy: el resto se divide en cuotas.</p>'; return; }
+  const cuotas = pqArmar(saldo, n('pf-ncuotas') || 1, n('pf-cada') || 30, document.getElementById('pf-primera')?.value || pqSumarDias(_planHoy(), 30));
+  cont.innerHTML = `<p class="pf-saldo">Queda debiendo <b>${fmt(saldo)}</b>:</p>${pqCuotasHtml(cuotas)}`;
 }
 
 function closePlanForm() {
@@ -1799,8 +1844,16 @@ function _planElegirStock(id) {
   set('pf-capacidad', p.almacenamiento); set('pf-color', p.color);
   if (p.precio) set('pf-precio', p.precio);
   set('pf-buscar', '');
+  _planElegidoCartel();
+  planCuotasPreview();
+}
+
+// "✅ Samsung A25 — queda reservado / sale vendido hoy" (cambia con el tipo de plan)
+function _planElegidoCartel() {
+  const p = (CAJA_STOCK || []).find(x => x.id === _planStockId);
   const cont = document.getElementById('pf-stock-res');
-  if (cont) cont.innerHTML = `<p class="pf-elegido">✅ ${esc(p.marca)} ${esc(p.modelo)} — queda reservado al crear el plan
+  if (!p || !cont) return;
+  cont.innerHTML = `<p class="pf-elegido">✅ ${esc(p.marca)} ${esc(p.modelo)} — ${_planModo === 'llevaYa' ? 'sale vendido hoy, se lo lleva' : 'queda reservado al crear el plan'}
     <button type="button" onclick="_planSoltarStock()">quitar</button></p>`;
 }
 
@@ -1832,7 +1885,7 @@ function _planFechaLimite(dias) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-async function confirmPlan() {
+async function confirmPlan(duenoOk) {
   const btn = document.getElementById('pf-confirm');
   const v = k => (document.getElementById(k)?.value || '').trim();
   const n = k => { const x = parseInt(String(v(k)).replace(/[^\d]/g, ''), 10); return isNaN(x) ? 0 : x; };
@@ -1842,7 +1895,27 @@ async function confirmPlan() {
   const marca  = v('pf-marca'), modelo = v('pf-modelo');
   if (!nombre)  { toast('Cargá el nombre del cliente', 'error'); return; }
   if (!precio)  { toast('Cargá el precio pactado', 'error'); return; }
-  if (!marca && !modelo && !v('pf-desc')) { toast('Cargá el equipo (o describilo)', 'error'); return; }
+  // (en cuotas el equipo sale del stock: ese aviso va más abajo)
+  if (_planModo !== 'llevaYa' && !marca && !modelo && !v('pf-desc')) { toast('Cargá el equipo (o describilo)', 'error'); return; }
+
+  // 🤝 Se lo lleva hoy y queda debiendo: equipo del stock, DNI, teléfono,
+  // cuotas y el PIN del dueño (Alan, 24/12: "solo el dueño")
+  const llevaYa = _planModo === 'llevaYa';
+  let cuotas = [];
+  if (llevaYa) {
+    if (!_planStockId) { toast('Elegí el equipo del stock: sale vendido hoy', 'error'); return; }
+    if (!v('pf-cli-dni') || !v('pf-cli-tel')) { toast('Para dejarlo debiendo: DNI y teléfono del cliente', 'error'); return; }
+    const saldo = precio - n('pf-pago1');
+    if (saldo <= 0) { toast('Si paga todo hoy no es en cuotas: vendelo normal', 'error'); return; }
+    cuotas = pqArmar(saldo, n('pf-ncuotas') || 1, n('pf-cada') || 30, v('pf-primera') || pqSumarDias(_planHoy(), 30));
+    if (!cuotas.length) { toast('Revisá las cuotas', 'error'); return; }
+    const esDueno = typeof _cajaIsOwner !== 'undefined' && _cajaIsOwner;
+    if (!esDueno && duenoOk !== true) {
+      if (typeof requireCajaOwnerPin === 'function') requireCajaOwnerPin(() => confirmPlan(true), '🤝 Se lleva el equipo debiendo plata: PIN de dueño');
+      else toast('Esto lo hace solo el dueño', 'error');
+      return;
+    }
+  }
 
   if (btn) btn.disabled = true;
   try {
@@ -1880,8 +1953,8 @@ async function confirmPlan() {
       precioPactado: precio,
       plazoDias: plazo,
       fechaInicio: ahora,
-      fechaLimite: _planFechaLimite(plazo),
-      cuotaSugerida: n('pf-cuota') || null,
+      fechaLimite: llevaYa ? cuotas[cuotas.length - 1].vence : _planFechaLimite(plazo),
+      cuotaSugerida: llevaYa ? cuotas[0].monto : (n('pf-cuota') || null),
       pagado: pago1,
       pagos,
       estado: 'activo',
@@ -1889,6 +1962,7 @@ async function confirmPlan() {
       createdAt: ahora,
       _sourceDevice: (typeof getDeviceId === 'function') ? getDeviceId() : null,
     };
+    if (llevaYa) Object.assign(plan, { modalidad: 'llevaYa', anticipo: pago1, cuotas, entregadoEn: ahora, plazoDias: null });
 
     const ref = await db.collection('planes').add(plan);
     plan.id = ref.id;
@@ -1896,7 +1970,23 @@ async function confirmPlan() {
     // El equipo del stock queda reservado. Se reusan los campos `reserva*`
     // que ya existían, así el detalle de Stock lo muestra como RESERVADO sin
     // tocar nada de app.js.
-    if (_planStockId) {
+    if (_planStockId && llevaYa) {
+      // 🤝 Sale vendido HOY (el registro de vendidos y el informe lo cuentan hoy)
+      try {
+        await db.collection('stock').doc(_planStockId).update({
+          vendido: true,
+          fecha_venta: ahora,
+          forma_pago: 'Plan en cuotas',
+          vendedor: vendedor || null,
+          clienteNombre: nombre,
+          clienteDni: cliente.dni || null,
+          clienteTel: cliente.tlf || null,
+          planId: ref.id,
+          planDebe: precio - pago1,
+        });
+        if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: _planStockId, cant: -1, motivo: 'venta', detalle: 'plan en cuotas N°' + (plan.nro || '') + ' · ' + nombre });
+      } catch (e) { console.error('vender equipo del plan en cuotas:', e); toast('Plan creado, pero no pude marcar el equipo como vendido', 'error'); }
+    } else if (_planStockId) {
       try {
         await db.collection('stock').doc(_planStockId).update({
           reservado: true,
@@ -1915,15 +2005,21 @@ async function confirmPlan() {
     if (cliente.tlf && typeof upsertCliente === 'function') {
       upsertCliente({ tlf: cliente.tlf, nombre, dni: cliente.dni || '' }).catch(() => {});
     }
-    _planLog(plan, `Plan ahorro N°${nro} abierto — ${nombre}${pago1 > 0 ? ' · ' + fmt(pago1) : ''}`);
+    _planLog(plan, llevaYa
+      ? `Plan en cuotas N°${nro} — ${nombre} se llevó el equipo · dejó ${fmt(pago1)} · debe ${fmt(precio - pago1)} en ${cuotas.length} cuota${cuotas.length === 1 ? '' : 's'}`
+      : `Plan ahorro N°${nro} abierto — ${nombre}${pago1 > 0 ? ' · ' + fmt(pago1) : ''}`);
+    if (llevaYa && typeof tgNotify === 'function') {
+      tgNotify(`🤝 <b>Se llevó el equipo debiendo — Plan N°${nro}</b>\n${esc(nombre)} · ${esc(`${marca} ${modelo}`.trim())}\nDejó ${tgMonto(pago1)} · debe ${tgMonto(precio - pago1)} en ${cuotas.length} cuota${cuotas.length === 1 ? '' : 's'} · 🕐 ${tgHora()}`);
+    }
 
     PLANES.unshift(plan);
     closePlanForm();
     _renderPlanes();
-    toast(`✅ Plan N°${nro} creado`, 'success');
+    toast(llevaYa ? `🤝 Plan en cuotas N°${nro}: el equipo sale vendido` : `✅ Plan N°${nro} creado`, 'success');
     // La hoja del plan nuevo se imprime siempre (el cliente se la lleva con la
-    // primera entrega ya anotada, con su código)
-    if (pago1 > 0) setTimeout(() => _planImprimir(plan, pago1, metodo), 250);
+    // primera entrega ya anotada, con su código). En cuotas, aunque no deje
+    // nada hoy: el cliente firma el cronograma y lo que debe.
+    if (pago1 > 0 || llevaYa) setTimeout(() => _planImprimir(plan, pago1, metodo), 250);
   } catch (e) {
     console.error('confirmPlan:', e);
     toast(e?.code === 'resource-exhausted'
@@ -1942,28 +2038,37 @@ function openPlanDetalle(id) {
   const eq = `${p.equipo?.marca || ''} ${p.equipo?.modelo || ''}`.trim() || (p.equipo?.descripcion || 'Equipo a definir');
   const pagos = Array.isArray(p.pagos) ? p.pagos : [];
   const activo = (p.estado || 'activo') === 'activo';
+  const ya = _planYa(p);
+  const cq = _planCuotas(p);
 
-  document.getElementById('pd-tit').textContent = `🐷 Plan N°${p.nro || '?'}`;
+  document.getElementById('pd-tit').textContent = `${ya ? '🤝 Plan en cuotas' : '🐷 Plan'} N°${p.nro || '?'}`;
   document.getElementById('pd-body').innerHTML = `
     <div class="pd-cli">${esc(p.cliente?.nombre || 'Sin nombre')}${p.cliente?.tlf ? ` · ${esc(p.cliente.tlf)}` : ''}</div>
-    <div class="pd-eq">📱 ${esc(eq)}${p.equipo?.stockId ? ' · del stock (reservado)' : ' · a pedido'}</div>
+    <div class="pd-eq">📱 ${esc(eq)}${ya ? ` · se lo llevó el ${esc(String(p.entregadoEn || p.createdAt || '').slice(0, 10).split('-').reverse().join('/'))}` : p.equipo?.stockId ? ' · del stock (reservado)' : ' · a pedido'}</div>
     <div class="plan-bar plan-bar--big"><div class="plan-bar-f" style="width:${_planPct(p)}%"></div></div>
     <div class="pd-cifras">
-      <div><span>Pactado</span><b>${fmt(_planPrecio(p))}</b></div>
-      <div><span>Entregado</span><b>${fmt(_planPagado(p))}</b></div>
-      <div class="pd-falta"><span>Falta</span><b>${fmt(_planFalta(p))}</b></div>
+      <div><span>${ya ? 'Precio final' : 'Pactado'}</span><b>${fmt(_planPrecio(p))}</b></div>
+      <div><span>${ya ? 'Pagó' : 'Entregado'}</span><b>${fmt(_planPagado(p))}</b></div>
+      <div class="pd-falta"><span>${ya ? 'Debe' : 'Falta'}</span><b>${fmt(_planFalta(p))}</b></div>
     </div>
-    <div class="pd-meta">
+    ${ya ? `${cq && cq.atrasadas && activo ? `<div class="pd-nota pd-nota--warn">⚠️ ${cq.atrasadas === 1 ? 'Tiene una cuota atrasada' : `Tiene ${cq.atrasadas} cuotas atrasadas`}: ${fmt(cq.montoAtrasado)} (hace ${cq.diasAtraso} día${cq.diasAtraso === 1 ? '' : 's'}).</div>` : ''}
+    <div class="pd-meta">Anticipo ${fmt(p.anticipo || 0)} · ${(p.cuotas || []).length} cuota${(p.cuotas || []).length === 1 ? '' : 's'}</div>
+    ${cq ? pqCuotasHtml(cq.cuotas) : ''}` : `<div class="pd-meta">
       Precio congelado hasta <b>${esc(p.fechaLimite || '—')}</b>${_planVencido(p) ? ' <span class="plan-tag plan-tag--warn">plazo vencido</span>' : ''}
       ${p.cuotaSugerida ? ` · cuota sugerida ${fmt(p.cuotaSugerida)}` : ''}
-    </div>
+    </div>`}
     ${pagos.length ? `<div class="pd-pagos">${pagos.map((x, i) => `
       <div class="pd-pago"><span>${i + 1}. ${esc(String(x.fecha || '').slice(0, 10))}</span>
       <span>${esc(x.metodo || '')}</span><b>${fmt(x.monto)}</b><code class="pd-cod" title="Código de la entrega">${esc(x.codigo || '—')}</code></div>`).join('')}</div>` : '<p class="planes-empty">Todavía no dejó ninguna entrega.</p>'}
     ${p.estado === 'cancelado' ? `<div class="pd-nota">Plan cancelado. Crédito a favor del cliente: <b>${fmt(p.creditoRestante || 0)}</b> para otra compra en el local.</div>` : ''}
-    ${p.estado === 'entregado' ? `<div class="pd-nota">Equipo entregado el ${esc(String(p.entregadoEn || '').slice(0, 10))}.</div>` : ''}
+    ${p.estado === 'entregado' ? `<div class="pd-nota">${ya ? `✅ Terminó de pagar el ${esc(String(p.pagadoEn || p.ultimoPago || '').slice(0, 10))}.` : `Equipo entregado el ${esc(String(p.entregadoEn || '').slice(0, 10))}.`}</div>` : ''}
   `;
-  document.getElementById('pd-acciones').innerHTML = activo ? `
+  document.getElementById('pd-acciones').innerHTML = ya ? `
+    ${activo ? `<button class="btn-primary" onclick="openPlanPago()">💵 Registrar pago de cuota</button>
+    <button class="btn-secondary" onclick="_planVerificarSel()">🔎 Verificar la hoja</button>` : ''}
+    <button class="btn-secondary" onclick="_planImprimirSel()">🖨 Hoja de cuotas</button>
+    <button class="btn-secondary" onclick="_planComprobanteVenta()">🧾 Comprobante de venta</button>
+  ` : activo ? `
     <button class="btn-primary" onclick="openPlanPago()">💵 Registrar entrega</button>
     <button class="btn-secondary" onclick="_planVerificarSel()">🔎 Verificar la hoja</button>
     <button class="btn-secondary" onclick="_planImprimirSel()">🖨 Comprobante</button>
@@ -1991,6 +2096,28 @@ function _planImprimirSel() {
   if (p) _planImprimir(p, 0, '');
 }
 
+// 🤝 El comprobante de venta A5 (garantía, estado del equipo) del plan en
+// cuotas: el equipo ya se entregó, lo abonado es lo que lleva pagado.
+function _planComprobanteVenta() {
+  const p = PLANES.find(x => x.id === _planSel);
+  if (!p) return;
+  if (typeof printVentaTicket !== 'function') { toast('No se pudo abrir el comprobante', 'error'); return; }
+  const debe = _planFalta(p);
+  const cuotasTxt = (p.cuotas || []).map(c => `${c.n}) ${String(c.vence || '').split('-').reverse().join('/')} ${fmt(c.monto)}`).join(' · ');
+  printVentaTicket(p.equipo?.stockId || null, {
+    ...(p.equipo || {}),
+    precio: _planPrecio(p),
+    forma_pago: 'Plan en cuotas',
+    saldoAbonado: _planPagado(p),
+    vendedor: p.vendedor || '',
+    clienteNombre: p.cliente?.nombre || '',
+    clienteDni: p.cliente?.dni || '',
+    clienteTel: p.cliente?.tlf || '',
+    notas: `Plan en cuotas N°${p.nro}${debe > 0 ? ` — saldo ${fmt(debe)} en cuotas: ${cuotasTxt}` : ' — cancelado en su totalidad'}`,
+    fecha_venta: p.entregadoEn || p.createdAt || new Date().toISOString(),
+  }, 'A5');
+}
+
 function _planImprimir(plan, monto, metodo) {
   if (typeof printPlanAhorro === 'function') printPlanAhorro(plan, monto, metodo);
   else toast('No se pudo abrir el comprobante', 'error');
@@ -2000,11 +2127,14 @@ function openPlanPago() {
   const p = PLANES.find(x => x.id === _planSel);
   if (!p) return;
   const set = (k, v) => { const el = document.getElementById(k); if (el) el.value = v == null ? '' : String(v); };
-  set('pp-monto', p.cuotaSugerida || '');
+  const cq = _planCuotas(p);
+  // 🤝 En cuotas se propone lo que falta de la cuota que corresponde
+  set('pp-monto', cq && cq.proxima ? cq.proxima.falta : (p.cuotaSugerida || ''));
   set('pp-metodo', 'Efectivo');
   const reg = document.getElementById('pp-reg-caja'); if (reg) reg.checked = true;
-  document.getElementById('pp-info').textContent =
-    `N°${p.nro} · ${p.cliente?.nombre || ''} — falta ${fmt(_planFalta(p))}`;
+  document.getElementById('pp-info').textContent = cq
+    ? `N°${p.nro} · ${p.cliente?.nombre || ''} — debe ${fmt(_planFalta(p))}${cq.proxima ? ` · cuota ${cq.proxima.n} (vence ${pqFecha(cq.proxima.vence)})${cq.atrasadas ? ' ⚠️ atrasada' : ''}` : ''}`
+    : `N°${p.nro} · ${p.cliente?.nombre || ''} — falta ${fmt(_planFalta(p))}`;
   document.getElementById('planpago-overlay')?.classList.remove('hidden');
   document.getElementById('planpago-modal')?.classList.remove('hidden');
 }
@@ -2030,6 +2160,7 @@ async function _planMovCaja(plan, monto, metodo, cuando, codigo) {
     createdAt: cuando || new Date().toISOString(),
     planId: plan.id,
     esPlan: true,
+    ...(_planYa(plan) ? { planLlevaYa: true } : {}),
     // 🔐 El código de la entrega: si se borra el movimiento y se deshace, el
     // pago vuelve con el mismo código (el que el cliente tiene anotado)
     ...(codigo ? { planCodigo: codigo } : {}),
@@ -2059,10 +2190,15 @@ async function _planRevertirPago(planId, monto, createdAt) {
   const pagado = Math.max(0, (Number(d.pagado) || 0) - monto);
   await ref.update({ pagado, pagos: nuevos });
 
+  // 🤝 Plan en cuotas que ya estaba pagado: si se borra un pago, vuelve a deber
+  const reabrir = d.modalidad === 'llevaYa' && d.estado === 'entregado' && pagado < (Number(d.precioPactado) || 0);
+  if (reabrir) await ref.update({ estado: 'activo', pagadoEn: firebase.firestore.FieldValue.delete() });
   const local = PLANES.find(x => x.id === planId);
-  if (local) { local.pagado = pagado; local.pagos = nuevos; }
+  if (local) { local.pagado = pagado; local.pagos = nuevos; if (reabrir) { local.estado = 'activo'; delete local.pagadoEn; } }
   if (d.equipo?.stockId) {
-    db.collection('stock').doc(d.equipo.stockId).update({ reservaSena: pagado }).catch(() => {});
+    // El equipo del plan en cuotas ya está vendido: no tiene "seña de reserva"
+    const upd = d.modalidad === 'llevaYa' ? { planDebe: Math.max(0, (Number(d.precioPactado) || 0) - pagado) } : { reservaSena: pagado };
+    db.collection('stock').doc(d.equipo.stockId).update(upd).catch(() => {});
   }
   _renderPlanes();
 }
@@ -2116,10 +2252,20 @@ async function confirmPlanPago() {
     p.pagos  = [...(p.pagos || []), pago];
     p.ultimoPago = ahora;
     // La seña del equipo reservado acompaña al acumulado
-    if (p.equipo?.stockId) {
+    if (p.equipo?.stockId && !_planYa(p)) {
       db.collection('stock').doc(p.equipo.stockId).update({ reservaSena: p.pagado }).catch(() => {});
     }
-    _planLog(p, `Plan N°${p.nro} — entrega de ${fmt(monto)} (lleva ${fmt(p.pagado)} de ${fmt(_planPrecio(p))})`);
+    // 🤝 Plan en cuotas: con el último pago queda cerrado (el equipo ya lo tiene)
+    if (_planYa(p) && _planCompleto(p) && p.estado === 'activo') {
+      try {
+        await db.collection('planes').doc(p.id).update({ estado: 'entregado', pagadoEn: ahora });
+        p.estado = 'entregado'; p.pagadoEn = ahora;
+        if (p.equipo?.stockId) db.collection('stock').doc(p.equipo.stockId).update({ planDebe: 0 }).catch(() => {});
+      } catch (e) { console.error('cerrar plan en cuotas:', e); }
+    } else if (_planYa(p) && p.equipo?.stockId) {
+      db.collection('stock').doc(p.equipo.stockId).update({ planDebe: _planFalta(p) }).catch(() => {});
+    }
+    _planLog(p, `Plan N°${p.nro} — ${_planYa(p) ? 'pago de cuota' : 'entrega'} de ${fmt(monto)} (lleva ${fmt(p.pagado)} de ${fmt(_planPrecio(p))})`);
     if (typeof tgNotify === 'function') {
       tgNotify(`🐷 <b>Plan ahorro N°${p.nro} — ${tgMonto(monto)}</b>\n${esc(p.cliente?.nombre || '')}\nLleva ${tgMonto(p.pagado)} de ${tgMonto(_planPrecio(p))} · 🕐 ${tgHora()}`);
     }
@@ -2127,7 +2273,7 @@ async function confirmPlanPago() {
     closePlanPago();
     openPlanDetalle(p.id);
     _renderPlanes();
-    toast(_planCompleto(p) ? '🎉 Plan completo — ya se puede entregar' : `✅ Entrega registrada — ${fmt(monto)}`, 'success');
+    toast(_planCompleto(p) ? (_planYa(p) ? '🎉 Terminó de pagar: no debe nada' : '🎉 Plan completo — ya se puede entregar') : `✅ ${_planYa(p) ? 'Pago' : 'Entrega'} registrada — ${fmt(monto)}`, 'success');
     // Alan (24/12): "mis empleados no entienden qué hacer cuando vienen a
     // hacer una entrega". La pantalla dice qué escribir en la hoja (con el
     // código); imprimir una hoja nueva queda como opción.

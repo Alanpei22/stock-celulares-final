@@ -1224,6 +1224,7 @@
 <script src="ventas-rubros.js"></script>
 <!-- 🐷 Plan ahorro: el código de cada entrega y verificar la hoja del cliente -->
 <script src="plan-entregas.js"></script>
+<script src="plan-cuotas.js"></script>
 <!-- 🔒 PIN de dueño con el teclado (compu) y con Face ID (celu) -->
 <script src="dueno-llave.js"></script>
 <!-- 🏦📱💳 Transferencias, MP y tarjetas del día → Billetera, solo desde las 20:00 (cuenta del dueño) -->
@@ -1494,8 +1495,14 @@ function switchCajaTab(tab) {
 <div id="planform-overlay" class="nota-overlay hidden" onclick="closePlanForm()"></div>
 <div id="planform-modal" class="arqueo-modal hidden" style="max-width:460px">
   <div class="nota-modal-hdr">
-    <span>🐷 Nuevo plan de ahorro</span>
+    <span id="pf-titulo">🐷 Nuevo plan de ahorro</span>
     <button onclick="closePlanForm()">✕</button>
+  </div>
+  <!-- 🤝 Alan (24/12): "que yo entrego ya el celu y me quedan debiendo".
+       Las dos modalidades usan la misma hoja con códigos (plan-cuotas.js). -->
+  <div class="pf-modo" role="group" aria-label="Tipo de plan">
+    <button type="button" id="pf-modo-ahorro" class="pf-modo-b pf-modo-b--on" onclick="planModalidad('ahorro')"><b>🐷 Ahorra y después se lo lleva</b><small>Va dejando plata; el equipo queda reservado</small></button>
+    <button type="button" id="pf-modo-ya" class="pf-modo-b" onclick="planModalidad('llevaYa')"><b>🤝 Se lo lleva hoy y paga en cuotas</b><small>Queda debiendo · solo el dueño</small></button>
   </div>
   <div class="ventaeq-body">
     <div class="ventaeq-sec">Cliente</div>
@@ -1509,7 +1516,7 @@ function switchCajaTab(tab) {
     </div>
 
     <div class="ventaeq-sec">Equipo</div>
-    <div class="precio-fg"><label>Buscar en el stock (opcional)</label>
+    <div class="precio-fg"><label id="pf-buscar-lbl">Buscar en el stock (opcional)</label>
       <input id="pf-buscar" class="precio-input" type="search" placeholder="Marca, modelo o IMEI…" autocomplete="off" oninput="_planBuscarStock()">
       <div id="pf-stock-res" class="pf-stock-res"></div></div>
     <div class="ventaeq-g2">
@@ -1529,22 +1536,22 @@ function switchCajaTab(tab) {
 
     <div class="ventaeq-sec">Condiciones</div>
     <div class="ventaeq-g2">
-      <div class="precio-fg"><label>Precio pactado *</label>
-        <input id="pf-precio" class="precio-input" type="number" inputmode="numeric" placeholder="720000"></div>
-      <div class="precio-fg"><label>Congelado por (días)</label>
+      <div class="precio-fg"><label id="pf-precio-lbl">Precio pactado *</label>
+        <input id="pf-precio" class="precio-input" type="number" inputmode="numeric" placeholder="720000" oninput="planCuotasPreview()"></div>
+      <div class="precio-fg pf-solo-ahorro"><label>Congelado por (días)</label>
         <input id="pf-plazo" class="precio-input" type="number" inputmode="numeric" value="90"></div>
     </div>
     <div class="ventaeq-g2">
-      <div class="precio-fg"><label>Cuota sugerida</label>
+      <div class="precio-fg pf-solo-ahorro"><label>Cuota sugerida</label>
         <input id="pf-cuota" class="precio-input" type="number" inputmode="numeric" placeholder="60000"></div>
       <div class="precio-fg"><label>Vendedor</label>
         <input id="pf-vendedor" class="precio-input" type="text" autocomplete="off"></div>
     </div>
 
-    <div class="ventaeq-sec">Primera entrega (opcional)</div>
+    <div class="ventaeq-sec" id="pf-pago1-sec">Primera entrega (opcional)</div>
     <div class="ventaeq-g2">
-      <div class="precio-fg"><label>Monto</label>
-        <input id="pf-pago1" class="precio-input" type="number" inputmode="numeric" placeholder="0"></div>
+      <div class="precio-fg"><label id="pf-pago1-lbl">Monto</label>
+        <input id="pf-pago1" class="precio-input" type="number" inputmode="numeric" placeholder="0" oninput="planCuotasPreview()"></div>
       <div class="precio-fg"><label>Forma de pago</label>
         <select id="pf-pago1-metodo" class="precio-input">
           <option>Efectivo</option><option>Transferencia</option><option>MercadoPago</option>
@@ -1555,6 +1562,21 @@ function switchCajaTab(tab) {
       <input type="checkbox" id="pf-reg-caja" checked>
       <span>Registrar la entrega en la caja de hoy</span>
     </label>
+
+    <!-- 🤝 Solo "se lo lleva hoy": el resto en cuotas con fecha -->
+    <div class="pf-solo-ya hidden">
+      <div class="ventaeq-sec">El resto, en cuotas</div>
+      <div class="ventaeq-g2">
+        <div class="precio-fg"><label>¿Cuántas cuotas?</label>
+          <input id="pf-ncuotas" class="precio-input" type="number" inputmode="numeric" value="3" min="1" max="48" oninput="planCuotasPreview()"></div>
+        <div class="precio-fg"><label>Cada cuántos días</label>
+          <input id="pf-cada" class="precio-input" type="number" inputmode="numeric" value="30" oninput="planCuotasPreview()"></div>
+      </div>
+      <div class="precio-fg"><label>Vence la primera</label>
+        <input id="pf-primera" class="precio-input" type="date" oninput="planCuotasPreview()"></div>
+      <div id="pf-cuotas-prev"></div>
+      <p class="pf-aviso">📦 El equipo sale <b>vendido</b> hoy. DNI y teléfono son obligatorios. Al crear te pide el PIN de dueño.</p>
+    </div>
   </div>
   <div style="display:flex;gap:8px;margin-top:10px">
     <button class="btn-secondary" onclick="closePlanForm()" style="flex:1">Cancelar</button>

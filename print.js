@@ -1431,6 +1431,10 @@ const _CSS_SENA = `
 .sreng td{font-size:8px;border:.6px solid #000;padding:0 4px;height:6.4mm;vertical-align:middle}
 .sreng .n{text-align:right;white-space:nowrap}
 .sreng tr.sis td{height:4.6mm;font-weight:700}
+.scron{width:100%;border-collapse:collapse;margin:0 0 4px}
+.scron th,.scron td{font-size:7.4px;border:.6px solid #000;padding:1.5px 4px;text-align:left}
+.scron th{font-size:6.4px;text-transform:uppercase;letter-spacing:.08em}
+.scron .n{text-align:right;white-space:nowrap}
 .sreng tr.bl td{color:#555}
 .sreng td.sist{font-size:6px;font-weight:400;text-align:center;font-style:italic}
 .sreng th:last-child,.sreng td:last-child{width:22%}
@@ -1493,12 +1497,12 @@ function _senaEquipo(e) {
 }
 
 // Las tres cifras que importan, grandes: precio, entregado y saldo.
-function _senaCifras(precio, entregado, etiquetaEntregado) {
+function _senaCifras(precio, entregado, etiquetaEntregado, etPrecio, etFalta) {
   const saldo = Math.max(0, (Number(precio) || 0) - (Number(entregado) || 0));
   return `<div class="sgrid">
-    <div class="scaja"><div class="scaja-l">Precio pactado</div><div class="scaja-v">${_prMoney(precio)}</div></div>
+    <div class="scaja"><div class="scaja-l">${etPrecio || 'Precio pactado'}</div><div class="scaja-v">${_prMoney(precio)}</div></div>
     <div class="scaja"><div class="scaja-l">${etiquetaEntregado}</div><div class="scaja-v">${_prMoney(entregado)}</div></div>
-    <div class="scaja scaja--hl"><div class="scaja-l">Falta pagar</div><div class="scaja-v">${_prMoney(saldo)}</div></div>
+    <div class="scaja scaja--hl"><div class="scaja-l">${etFalta || 'Falta pagar'}</div><div class="scaja-v">${_prMoney(saldo)}</div></div>
   </div>`;
 }
 
@@ -1578,6 +1582,7 @@ const PLAN_RENGLONES = 12, PLAN_EN_BLANCO_MIN = 4;
 
 function _planRenglonesHtml(p) {
   const pagos = Array.isArray(p.pagos) ? p.pagos : [];
+  const ya = p.modalidad === 'llevaYa';   // 🤝 plan en cuotas: va el cronograma arriba, entra menos
   const total = Number(p.precioPactado) || 0;
   // Con un plan largo no entran todos: los de antes van en un renglón
   // ("pagos 1 a 6"), y se muestran los últimos.
@@ -1594,21 +1599,39 @@ function _planRenglonesHtml(p) {
     lleva += Number(x.monto) || 0;
     filas.push(`<tr class="sis"><td>${ocultos + i + 1}</td><td>${_prDate(String(x.fecha || '').slice(0, 10))}</td><td class="n">${_prMoney(x.monto)}</td><td class="n">${_prMoney(lleva)}</td><td class="n">${_prMoney(Math.max(0, total - lleva))}</td><td class="cod">${_pr(x.codigo || '—')}</td><td class="sist">en sistema</td></tr>`);
   });
-  const blancos = Math.max(PLAN_EN_BLANCO_MIN, PLAN_RENGLONES - filas.length);
+  const cuotasN = Array.isArray(p.cuotas) ? p.cuotas.length : 0;
+  const blancos = ya ? Math.max(PLAN_EN_BLANCO_MIN, Math.min(PLAN_RENGLONES - 3, cuotasN + 2) - filas.length)
+                     : Math.max(PLAN_EN_BLANCO_MIN, PLAN_RENGLONES - filas.length);
   const desde = pagos.length + 1;
   for (let i = 0; i < blancos; i++) {
     filas.push(`<tr class="bl"><td>${desde + i}</td><td>____/____/______</td><td class="n">$</td><td class="n">$</td><td class="n">$</td><td class="cod"></td><td></td></tr>`);
   }
   return `<table class="sreng">
-    <tr><th>N°</th><th>Fecha</th><th class="n">Entrega</th><th class="n">Lleva</th><th class="n">Falta</th><th>Código</th><th>Firma del local</th></tr>
+    <tr><th>N°</th><th>Fecha</th><th class="n">${ya ? 'Pagó' : 'Entrega'}</th><th class="n">Lleva</th><th class="n">${ya ? 'Debe' : 'Falta'}</th><th>Código</th><th>Firma del local</th></tr>
     ${filas.join('')}
   </table>
   <div class="sreng-p"><b>Cada entrega lleva el CÓDIGO que da el sistema del local en el momento del pago.</b> Un renglón sin código, o con un código que no es del sistema, no es válido.</div>`;
 }
 
+// 🤝 Plan en cuotas (plan-cuotas.js): el cronograma de cuotas con su vencimiento
+function _planCronogramaHtml(p) {
+  const cuotas = Array.isArray(p.cuotas) ? p.cuotas : [];
+  if (!cuotas.length) return '';
+  const f = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/');
+  return `<table class="scron">
+    <tr><th>Cuota</th><th>Vence</th><th class="n">Importe</th><th>Cuota</th><th>Vence</th><th class="n">Importe</th></tr>
+    ${Array.from({ length: Math.ceil(cuotas.length / 2) }, (_, i) => {
+      const a = cuotas[i * 2], b = cuotas[i * 2 + 1];
+      const td = c => c ? `<td>${c.n}</td><td>${f(c.vence)}</td><td class="n">${_prMoney(c.monto)}</td>` : '<td></td><td></td><td></td>';
+      return `<tr>${td(a)}${td(b)}</tr>`;
+    }).join('')}
+  </table>`;
+}
+
 function _planBody(d, label, copia) {
   const esCliente = copia === 'cliente';
   const p = d.p;
+  if (p.modalidad === 'llevaYa') return _planCuotasBody(d, label, copia);
   const pagos = Array.isArray(p.pagos) ? p.pagos : [];
   const total = Number(p.precioPactado) || 0;
   const acum  = Number(p.pagado) || 0;
@@ -1678,14 +1701,83 @@ function _planBody(d, label, copia) {
 </div>`;
 }
 
+// 🤝 La hoja del plan en cuotas: el equipo ya se lo llevó, queda debiendo.
+// Misma libreta con códigos que el plan ahorro, más el cronograma y unas
+// condiciones de reconocimiento de deuda (las firma el cliente).
+function _planCuotasBody(d, label, copia) {
+  const esCliente = copia === 'cliente';
+  const p = d.p;
+  const pagos = Array.isArray(p.pagos) ? p.pagos : [];
+  const total = Number(p.precioPactado) || 0;
+  const acum  = Number(p.pagado) || 0;
+  const pct   = total > 0 ? Math.min(100, Math.round(acum * 100 / total)) : 0;
+  const ultimos = pagos.slice(-8);
+  const entregado = p.entregadoEn ? _prDate(String(p.entregadoEn).slice(0, 10)) : d.fecha;
+  return `
+<div class="tk">
+  ${_senaHd(d, 'PLAN EN CUOTAS', 'Venta de equipos · servicio técnico', p.nro, label)}
+
+  <div class="vmeta">
+    <span><b>Fecha:</b> ${d.fecha}</span>
+    <span><b>Equipo entregado:</b> ${entregado}</span>
+    ${p.vendedor ? `<span><b>Atendió:</b> ${_pr(p.vendedor)}</span>` : ''}
+  </div>
+
+  ${_senaCliente(p.cliente || {})}
+  ${_senaEquipo(p.equipo || {})}
+
+  ${d.pagoHoy > 0 ? `<div class="slim"><b>PAGO DE HOY: ${_prMoney(d.pagoHoy)}</b>${d.metodoHoy ? ` · ${_pr(d.metodoHoy)}` : ''}</div>` : ''}
+
+  ${_senaCifras(total, acum, 'Pagado', 'Precio final', 'Saldo adeudado')}
+
+  <div class="sbar">
+    <div class="sbar-f" style="width:${pct}%"></div>
+    <div class="sbar-t">${pct}% pagado</div>
+  </div>
+
+  <div class="vbox-t" style="margin:2px 0">Cuotas (anticipo ${_prMoney(p.anticipo || 0)})</div>
+  ${_planCronogramaHtml(p)}
+
+  ${esCliente ? _planRenglonesHtml(p) : ultimos.length ? `
+  <table class="spagos">
+    <tr><th>Pago</th><th>Fecha</th><th>Forma</th><th>Código</th><th class="n">Importe</th></tr>
+    ${ultimos.map((x, i) => `<tr class="${i === ultimos.length - 1 ? 'hoy' : ''}">
+      <td>${pagos.length - ultimos.length + i + 1}</td>
+      <td>${_prDate(String(x.fecha || '').slice(0, 10))}</td>
+      <td>${_pr(x.metodo)}</td>
+      <td class="cod">${_pr(x.codigo || '—')}</td>
+      <td class="n">${_prMoney(x.monto)}</td>
+    </tr>`).join('')}
+  </table>` : ''}
+
+  <div class="vcond">
+    <div class="vbox-t">Condiciones</div>
+    <div class="vcond-c">
+      <p><b>1. Entrega y saldo.</b> En la fecha indicada el cliente recibe el equipo detallado. Del precio final abonó el anticipo y reconoce adeudar el saldo indicado arriba, que se compromete a pagar en las cuotas y fechas de este cronograma.</p>
+      <p><b>2. Pagos.</b> Cada pago se registra en el sistema del local y en este comprobante, con el código que el sistema genera en ese momento. Vale lo registrado en el sistema: un pago anotado sin su código no se reconoce. Se pueden adelantar cuotas.</p>
+      <p><b>3. Precio fijo.</b> El saldo no varía por cambios de precio posteriores, siempre que las cuotas se paguen en término.</p>
+      <p><b>4. Atrasos.</b> Si una cuota no se paga a su vencimiento, el local se comunicará con el cliente al teléfono informado para regularizarla.</p>
+      <p><b>5. Garantía.</b> Corre desde la entrega del equipo, según el comprobante de venta.</p>
+      <p><b>6. Conformidad.</b> La firma del presente implica la aceptación de estas condiciones y del saldo adeudado.</p>
+    </div>
+  </div>
+
+  ${_senaFirmas(d, (p.cliente || {}).nombre)}
+  <div class="vpie">${esCliente ? 'Traé este comprobante en cada pago para anotarlo' : 'Detalle de pagos según el sistema'} · ${d.businessName}</div>
+</div>`;
+}
+
 // plan: el documento del plan (con `pagos` ya incluyendo el de hoy)
 // pagoHoy / metodoHoy: lo que se acaba de entregar (0 = solo reimprimir)
 // cuales: 'original' | 'copia' | 'ambas'; si no se dice, pregunta (con
 // "No imprimir": si el cliente trae su libreta, se anota a mano y listo).
 function printPlanAhorro(plan, pagoHoy, metodoHoy, cuales) {
   if (!cuales) {
-    prElegirCopias('🧾 Plan ahorro: ¿qué imprimo?', c => printPlanAhorro(plan, pagoHoy, metodoHoy, c),
-      { original: 'Para el cliente, con renglones para anotar las entregas', copia: 'Para el negocio, con el detalle del sistema' });
+    // 🤝 En cuotas la copia del negocio es la que FIRMA el cliente (reconoce lo que debe)
+    const ya = plan && plan.modalidad === 'llevaYa';
+    prElegirCopias(ya ? '🤝 Plan en cuotas: ¿qué imprimo?' : '🧾 Plan ahorro: ¿qué imprimo?', c => printPlanAhorro(plan, pagoHoy, metodoHoy, c),
+      ya ? { original: 'Para el cliente: cronograma y renglones para anotar cada pago', copia: 'Para el negocio: la firma el cliente (reconoce el saldo)' }
+         : { original: 'Para el cliente, con renglones para anotar las entregas', copia: 'Para el negocio, con el detalle del sistema' });
     return;
   }
   const d = _senaDatos(plan);
@@ -1694,7 +1786,7 @@ function printPlanAhorro(plan, pagoHoy, metodoHoy, cuales) {
   d.metodoHoy = metodoHoy || '';
   d.fechaLimite = plan.fechaLimite ? _prDate(String(plan.fechaLimite).slice(0, 10)) : null;
   _openPrint(`<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><title>Plan ahorro — ${_pr((plan.equipo || {}).modelo)}</title>
+<html lang="es"><head><meta charset="UTF-8"><title>${plan.modalidad === 'llevaYa' ? 'Plan en cuotas' : 'Plan ahorro'} — ${_pr((plan.equipo || {}).modelo)}</title>
 <style>${_CSS_VENTA_A5}${_CSS_SENA}</style></head><body>
 ${cuales !== 'copia' ? _planBody(d, 'Original · cliente', 'cliente') : ''}
 ${cuales !== 'original' ? _planBody(d, 'Copia · negocio', 'negocio') : ''}

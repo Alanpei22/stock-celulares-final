@@ -179,8 +179,30 @@ export function terminadosSinPedir({ repuestos, productos, pedidos }) {
 }
 
 // Lo urgente, por tema. Pura (tests/test-parte-oficina.js).
-export function armarParteOficina({ ahora, repairs, equipos, cierreAyer, anotados, certVto, facturado }) {
-  const p = { arca: [], caja: [], taller: [], stock: [], ventas: [] };
+// 🤝 Planes en cuotas con alguna cuota vencida sin pagar. Copia corta de
+// pqEstado (plan-cuotas.js): lo pagado después del anticipo cubre las cuotas
+// en orden. Pura (tests/test-plan-cuotas.js).
+export function cuotasAtrasadas(planes, dia) {
+  const out = [];
+  for (const p of planes || []) {
+    if (!p || p.modalidad !== 'llevaYa' || (p.estado || 'activo') !== 'activo') continue;
+    let resto = Math.max(0, (Number(p.pagado) || 0) - (Number(p.anticipo) || 0));
+    let monto = 0, n = 0, desde = null;
+    for (const c of Array.isArray(p.cuotas) ? p.cuotas : []) {
+      const m = Number(c.monto) || 0, puesto = Math.min(m, resto);
+      resto -= puesto;
+      if (m - puesto > 0 && c.vence && c.vence < dia) { monto += m - puesto; n++; if (!desde) desde = c.vence; }
+    }
+    if (n) out.push({ nro: p.nro, nombre: (p.cliente && p.cliente.nombre) || '', monto, n, dias: Math.round((Date.parse(dia + 'T12:00:00Z') - Date.parse(desde + 'T12:00:00Z')) / DIA) });
+  }
+  return out.sort((a, b) => b.dias - a.dias);
+}
+
+export function armarParteOficina({ ahora, repairs, equipos, cierreAyer, anotados, certVto, facturado, planes, dia }) {
+  const p = { arca: [], caja: [], taller: [], cuotas: [], stock: [], ventas: [] };
+  // 🤝 Se llevaron el equipo y deben una cuota vencida: todos los días hasta que paguen
+  if (dia) cuotasAtrasadas(planes, dia).forEach(x => p.cuotas.push(
+    `Plan N°${x.nro} · ${x.nombre ? String(x.nombre).split(/[ ,]+/).filter(Boolean)[0] : 'cliente'}: debe ${fmt(x.monto)} (${x.n === 1 ? 'una cuota' : x.n + ' cuotas'}, hace ${x.dias} ${x.dias === 1 ? 'día' : 'días'})`));
   // El certificado de ARCA dura 2 años. Si vence, se corta la facturación de
   // un día para el otro (y la app es el único camino para facturar): se
   // avisa desde 30 días antes, todos los días.
@@ -207,7 +229,7 @@ export function armarParteOficina({ ahora, repairs, equipos, cierreAyer, anotado
   return p;
 }
 
-const TEMAS = { arca: '🧾 Facturación (ARCA)', caja: '💵 Caja', taller: '📱 Para retirar', stock: '📦 Stock', ventas: '🏷️ Equipos parados' };
+const TEMAS = { arca: '🧾 Facturación (ARCA)', caja: '💵 Caja', taller: '📱 Para retirar', cuotas: '🤝 Cuotas atrasadas', stock: '📦 Stock', ventas: '🏷️ Equipos parados' };
 
 // Lo urgente → mensaje de Telegram (HTML), o null si no hay nada que decir
 export function textoParteOficina(p, dia) {
@@ -231,13 +253,15 @@ async function parteOficina(db) {
   const dia = hoyAR();
   const ayer = new Date(Date.parse(dia + 'T12:00:00Z') - DIA).toISOString().slice(0, 10);
   // Una vez por día: unas cientos de lecturas, lejos del cupo de 50.000
-  const [lis, rpt, prod, ped, eq, cierre] = await Promise.all([
+  const [lis, rpt, prod, ped, eq, cierre, pla] = await Promise.all([
     db.collection('repairs').where('estado', '==', 'listo').get(),
     db.collection('repuestos').get(),
     db.collection('productos').get(),
     db.collection('pedidos').where('comprado', '==', false).get(),
     db.collection('stock').where('vendido', '==', false).get(),
     db.collection('caja_cierres').doc(ayer).get(),
+    // 🤝 Los planes abiertos (pocos): para avisar cuotas atrasadas
+    db.collection('planes').where('estado', '==', 'activo').get().catch(e => { console.warn('parte, planes:', e.message); return { docs: [] }; }),
   ]);
   const docs = s => s.docs.map(d => Object.assign({ id: d.id }, d.data()));
 
@@ -269,7 +293,7 @@ async function parteOficina(db) {
     facturado = { tope, anio: ultimos12(dia.slice(0, 7)).reduce((t, k) => t + (Number(meses[k]) || 0), 0) };
   } catch (e) { console.warn('parte, facturado:', e.message); }
   const p = armarParteOficina({
-    ahora, repairs: docs(lis), equipos: docs(eq), anotados, certVto, facturado,
+    ahora, repairs: docs(lis), equipos: docs(eq), anotados, certVto, facturado, planes: docs(pla), dia,
     // domingo cerrado: ayer sin cierre un lunes no es un problema
     cierreAyer: new Date(Date.parse(ayer + 'T12:00:00Z')).getUTCDay() === 0 ? null : cierre.exists,
   });

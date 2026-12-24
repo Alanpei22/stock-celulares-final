@@ -296,7 +296,7 @@ ok((ctx.__HTML.match(/class="tk"/g) || []).length === 1, 'se puede imprimir solo
 ok((ctx.__HTML.match(/<tr class="bl">/g) || []).length === 4 && /<td>1–7<\/td>/.test(ctx.__HTML), 'plan largo: los viejos en un renglón y siempre quedan 4 en blanco');
 run('printPlanAhorro(__PLAN, 0, "", "copia")');
 ok((ctx.__HTML.match(/class="tk"/g) || []).length === 1 && /Copia · negocio/.test(ctx.__HTML), 'o solo la copia');
-ok(/if \(!cuales\) \{\s*prElegirCopias\('🧾 Plan ahorro/.test(fs.readFileSync(DIR + 'print.js', 'utf8')), 'al registrar una entrega pregunta qué imprimir (o nada, si se anota a mano)');
+ok(/if \(!cuales\) \{[\s\S]{0,200}prElegirCopias\(ya \? '🤝 Plan en cuotas: ¿qué imprimo\?' : '🧾 Plan ahorro/.test(fs.readFileSync(DIR + 'print.js', 'utf8')), 'al registrar una entrega pregunta qué imprimir (o nada, si se anota a mano)');
 ctx.__PLAN.pagos = [{ fecha: '2026-06-05', monto: 80000, metodo: 'Efectivo' }, { fecha: '2026-08-20', monto: 345000, metodo: 'Transferencia' }];
 
 console.log('\n10) UNA hoja A5 por comprobante, nunca dos en la misma');

@@ -90,6 +90,7 @@ function pcAnotar(plan, n, alImprimir) {
   m.id = 'pc-modal';
   m.className = 'pc-overlay';
   const completo = (Number(plan.precioPactado) || 0) > 0 && r.falta <= 0;
+  const ya = plan.modalidad === 'llevaYa';   // 🤝 plan en cuotas (plan-cuotas.js)
   m.innerHTML = `<div class="pc-card" role="dialog" aria-label="Anotá la entrega">
     <div class="pc-hdr"><b>✍️ Anotá en la hoja del cliente</b></div>
     <p class="pc-sub">Plan N°${_pcEsc(plan.nro || '')} · ${_pcEsc((plan.cliente && plan.cliente.nombre) || '')}. En el <b>renglón ${r.n}</b> de la hoja escribí:</p>
@@ -98,11 +99,11 @@ function pcAnotar(plan, n, alImprimir) {
       <div><small>Fecha</small><b>${_pcEsc(r.fecha)}</b></div>
       <div><small>Entrega</small><b>${_pcPlata(r.monto)}</b></div>
       <div><small>Lleva</small><b>${_pcPlata(r.lleva)}</b></div>
-      <div><small>Falta</small><b>${_pcPlata(r.falta)}</b></div>
+      <div><small>${ya ? 'Debe' : 'Falta'}</small><b>${_pcPlata(r.falta)}</b></div>
     </div>
     <div class="pc-cod"><small>CÓDIGO DE ESTA ENTREGA</small><b>${_pcEsc(r.codigo || '—')}</b></div>
     <p class="pc-sub">…y firmá en "Firma del local". Sin este código, el renglón no vale.</p>
-    ${completo ? '<p class="pc-ok">🎉 ¡Completó el plan! Ya se puede entregar el equipo (📦 Entregar el equipo).</p>' : ''}
+    ${completo ? (ya ? '<p class="pc-ok">🎉 ¡Terminó de pagar! Ya no debe nada.</p>' : '<p class="pc-ok">🎉 ¡Completó el plan! Ya se puede entregar el equipo (📦 Entregar el equipo).</p>') : ''}
     <div class="pc-btns">
       <button type="button" class="btn-secondary" id="pc-imp">🖨 Imprimir hoja nueva</button>
       <button type="button" class="btn-primary" id="pc-listo">✅ Ya lo anoté</button>
