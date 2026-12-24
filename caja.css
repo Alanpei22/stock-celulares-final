@@ -1760,6 +1760,7 @@ body.dark .comprobante-item-imei { color:#eee; }
 .pq-pagada { color:var(--t3,#888); }
 .pq-pagada small { color:#047857; font-weight:700; }
 .pq-atrasada small { color:#b45309; font-weight:700; }
+.precio-input.pf-falta { border-color:#dc2626 !important; box-shadow:0 0 0 3px rgba(220,38,38,.25) !important; }
 .pd-nota--warn { background:rgba(217,119,6,.14); color:#92400e; font-weight:700; }
 
 /* Buscador de ventas: los chips van en dos filas (período y tipo) */

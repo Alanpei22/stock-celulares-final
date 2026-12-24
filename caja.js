@@ -1781,6 +1781,24 @@ function openPlanForm() {
   document.getElementById('planform-modal')?.classList.remove('hidden');
 }
 
+// Falta un dato en el alta: avisa CUÁL, lleva la pantalla hasta el campo y lo
+// marca en rojo hasta que se escribe algo
+function _planFaltaDato(ids, msg) {
+  toast('⚠️ ' + msg, 'error');
+  const lista = Array.isArray(ids) ? ids : [ids];
+  lista.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('pf-falta');
+    el.addEventListener('input', () => el.classList.remove('pf-falta'), { once: true });
+  });
+  const primero = document.getElementById(lista[0]);
+  if (primero) {
+    try { primero.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    setTimeout(() => { try { primero.focus({ preventScroll: true }); } catch (e) {} }, 350);
+  }
+}
+
 // 🐷 Ahorra y después se lo lleva  /  🤝 Se lo lleva hoy y paga en cuotas
 function planModalidad(m) {
   _planModo = m === 'llevaYa' ? 'llevaYa' : 'ahorro';
@@ -1903,18 +1921,25 @@ async function confirmPlan(duenoOk) {
   const nombre = v('pf-cli-nombre');
   const precio = n('pf-precio');
   const marca  = v('pf-marca'), modelo = v('pf-modelo');
-  if (!nombre)  { toast('Cargá el nombre del cliente', 'error'); return; }
-  if (!precio)  { toast('Cargá el precio pactado', 'error'); return; }
+  if (!nombre)  { _planFaltaDato('pf-cli-nombre', 'Falta el nombre del cliente (arriba de todo)'); return; }
+  if (!precio)  { _planFaltaDato('pf-precio', 'Falta el precio'); return; }
   // (en cuotas el equipo sale del stock: ese aviso va más abajo)
-  if (_planModo !== 'llevaYa' && !marca && !modelo && !v('pf-desc')) { toast('Cargá el equipo (o describilo)', 'error'); return; }
+  if (_planModo !== 'llevaYa' && !marca && !modelo && !v('pf-desc')) { _planFaltaDato('pf-buscar', 'Falta el equipo: elegilo del stock o describilo'); return; }
 
   // 🤝 Se lo lleva hoy y queda debiendo: equipo del stock, DNI, teléfono,
   // cuotas y el PIN del dueño (Alan, 24/12: "solo el dueño")
   const llevaYa = _planModo === 'llevaYa';
   let cuotas = [];
   if (llevaYa) {
-    if (!_planStockId) { toast('Elegí el equipo del stock: sale vendido hoy', 'error'); return; }
-    if (!v('pf-cli-dni') || !v('pf-cli-tel')) { toast('Para dejarlo debiendo: DNI y teléfono del cliente', 'error'); return; }
+    if (!_planStockId) { _planFaltaDato('pf-buscar', 'Falta elegir el equipo del stock (sale vendido hoy)'); return; }
+    // Alan (24/12, captura): el aviso salía abajo y el DNI y el teléfono están
+    // arriba de todo, fuera de la pantalla: no se sabía cuál faltaba ni dónde.
+    // Ahora dice cuál, lleva hasta el campo y lo marca en rojo.
+    const faltan = [!v('pf-cli-dni') && 'pf-cli-dni', !v('pf-cli-tel') && 'pf-cli-tel'].filter(Boolean);
+    if (faltan.length) {
+      _planFaltaDato(faltan, `Para dejarlo debiendo falta ${faltan.length === 2 ? 'el DNI y el teléfono' : faltan[0] === 'pf-cli-dni' ? 'el DNI' : 'el teléfono'} del cliente (arriba de todo)`);
+      return;
+    }
     const saldo = precio - n('pf-pago1');
     if (saldo <= 0) { toast('Si paga todo hoy no es en cuotas: vendelo normal', 'error'); return; }
     cuotas = pqArmar(saldo, n('pf-ncuotas') || 1, n('pf-cada') || 30, v('pf-primera') || pqSumarDias(_planHoy(), 30));
