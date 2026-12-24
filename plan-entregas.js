@@ -62,14 +62,17 @@ function pcRenglon(plan, n) {
 }
 
 // Buscar un plan por N°, nombre, DNI o teléfono
+// Sin tildes: el empleado escribe "perez" y el plan dice "Pérez" (antes no
+// lo encontraba).
+const _pcSinTilde = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function pcBuscar(planes, q) {
-  const t = String(q || '').trim().toLowerCase().replace(/^n°\s*|^#/, '');
+  const t = _pcSinTilde(String(q || '').trim()).replace(/^n°\s*|^#/, '');
   if (!t) return planes || [];
   const dig = t.replace(/\D/g, '');
   return (planes || []).filter(p => {
     if (dig && String(p.nro || '') === dig) return true;
     const hay = [p.cliente && p.cliente.nombre, p.cliente && p.cliente.dni, p.cliente && p.cliente.tlf,
-      p.equipo && p.equipo.marca, p.equipo && p.equipo.modelo].filter(Boolean).join(' ').toLowerCase();
+      p.equipo && p.equipo.marca, p.equipo && p.equipo.modelo].filter(Boolean).map(_pcSinTilde).join(' ');
     return t.split(/\s+/).every(w => hay.includes(w)) || (dig.length >= 4 && hay.replace(/\D/g, ' ').includes(dig));
   });
 }

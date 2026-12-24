@@ -76,7 +76,7 @@ console.log('\n5) Buscar el plan cuando viene el cliente');
 const planes = [plan, { nro: 7, cliente: { nombre: 'Ana Gómez', dni: '40999888' } }];
 const B = q => ctx.pcBuscar(planes, q).map(p => p.nro).join();
 ok(B('12') === '12' && B('N°12') === '12' && B('#7') === '7', 'por el N° de la hoja');
-ok(B('juan') === '12' && B('gomez ana') === '' && B('ana') === '7' && B('30111222') === '12' && B('55554444') === '12', 'por nombre, DNI o teléfono');
+ok(B('juan') === '12' && B('gomez ana') === '7' && B('GÓMEZ') === '7' && B('ana') === '7' && B('30111222') === '12' && B('55554444') === '12', 'por nombre (con o sin tildes), DNI o teléfono');
 
 console.log('\n6) La caja y la hoja impresa');
 const cj = leer('caja.js');
