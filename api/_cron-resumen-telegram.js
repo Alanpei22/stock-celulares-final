@@ -56,6 +56,8 @@ export function equiposDe(m) {
   }
   if (m.itemSource === 'equipo') return Number(m.itemQty) || 1;
   if (m.categoria === 'Venta equipo') return 1;
+  // 🤝 Se lo llevó en cuotas: el anticipo es la venta del equipo (plan-cuotas.js)
+  if (m.planEntregaEquipo) return 1;
   return 0;
 }
 

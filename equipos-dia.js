@@ -18,10 +18,20 @@ function eqDiaLista(movs) {
     if (!m || m.tipo !== 'ingreso') return;
     const base = {
       metodo: Array.isArray(m.pagos) && m.pagos.length ? m.pagos.map(p => p.metodo).join(' + ') : (m.metodoPago || ''), vendedor: m.vendedor || '', hora: _eqDiaHora(m.createdAt),
-      cliente: m.clienteNombre || '', ts: String(m.createdAt || ''),
+      cliente: m.clienteNombre || '', ts: String(m.createdAt || ''), movId: m.id || '',
       // Para volver a sacar el comprobante A5 (reimprimirVentaA5)
       stockId: m.stockId || (m.itemSource === 'equipo' ? m.itemId : '') || '',
     };
+    // 🤝 Se lo llevó en cuotas (plan-cuotas.js): el equipo se vendió hoy. En
+    // la plata cuenta lo que dejó (lo que entró a la caja); lo que debe va aparte.
+    if (m.planEntregaEquipo) {
+      const cobrado = Number(m.monto) || 0;
+      out.push(Object.assign(base, {
+        nombre: m.itemNombre || 'Equipo', precio: cobrado, cobrado, stockId: m.planStockId || '',
+        ganancia: null, saldo: false, plan: true, debe: Math.max(0, (Number(m.planPrecio) || 0) - cobrado),
+      }));
+      return;
+    }
     // Venta desde la caja (ventana de venta de equipo) o desde el Stock
     if (m.categoria === 'Venta equipo' || (m.categoria === 'Venta' && m.stockId)) {
       const precio = Number(m.montoEquipo) || Number(m.monto) || 0;
@@ -57,7 +67,7 @@ function eqDiaTotales(lista) {
     cant: lista.length,
     total: lista.reduce((s, e) => s + e.precio, 0),
     ganancia: conGan.reduce((s, e) => s + e.ganancia, 0),
-    sinCosto: lista.length - conGan.length,
+    sinCosto: lista.filter(e => e.ganancia === null && !e.plan).length,
   };
 }
 
@@ -107,7 +117,7 @@ function eqDiaVer(tab) {
 
 // Es una venta de equipo (la cuenta eqDiaLista)
 function _eqDiaEsEquipo(m) {
-  return m.categoria === 'Venta equipo' || (m.categoria === 'Venta' && m.stockId)
+  return m.categoria === 'Venta equipo' || (m.categoria === 'Venta' && m.stockId) || !!m.planEntregaEquipo
     || (Array.isArray(m.items) && m.items.some(it => it && it.source === 'equipo'));
 }
 // De qué rubro es el resto (si está canal-venta.js, la misma cuenta que el informe por vendedor)
@@ -183,12 +193,12 @@ function renderEquiposDia() {
     <div class="eqd-fila">
       <div class="eqd-main">
         <b>${eq ? '📱 ' : ''}${e(x.nombre)}</b>
-        <small>${[x.hora, x.metodo, x.vendedor && 'vendió ' + x.vendedor, x.cliente].filter(Boolean).map(e).join(' · ')}${x.saldo ? ' · <i>saldo de una seña</i>' : ''}${x.sena ? ' · <i>seña</i>' : ''}${x.canje ? ` · 🔄 canje ${f(x.canje)}` : ''}</small>
+        <small>${[x.hora, x.metodo, x.vendedor && 'vendió ' + x.vendedor, x.cliente].filter(Boolean).map(e).join(' · ')}${x.saldo ? ' · <i>saldo de una seña</i>' : ''}${x.plan ? ` · <i>🤝 en cuotas${x.debe ? ', debe ' + f(x.debe) : ''}</i>` : ''}${x.sena ? ' · <i>seña</i>' : ''}${x.canje ? ` · 🔄 canje ${f(x.canje)}` : ''}</small>
       </div>
-      ${eq && x.stockId ? `<button type="button" class="eqd-comp" title="Volver a sacar el comprobante de venta" onclick="event.stopPropagation();eqDiaComprobante('${e(x.stockId)}', ${Number(x.precio) || 0})">🧾 A5</button>` : ''}
+      ${eq && x.stockId ? `<button type="button" class="eqd-comp" title="Volver a sacar el comprobante de venta" onclick="event.stopPropagation();eqDiaComprobante('${e(x.stockId)}', ${x.plan ? 0 : Number(x.precio) || 0}, '${e(x.movId || '')}')">🧾 Comprobante</button>` : ''}
       <div class="eqd-plata">
         <b>${f(x.precio)}</b>
-        ${dueno && !x.sena ? (x.ganancia !== null ? `<small class="${x.ganancia >= 0 ? 'eqd-gan' : 'eqd-per'}">${x.ganancia >= 0 ? 'gana' : 'pierde'} ${f(Math.abs(x.ganancia))}</small>` : '<small class="eqd-sc">sin costo</small>') : ''}
+        ${dueno && !x.sena && !x.plan ? (x.ganancia !== null ? `<small class="${x.ganancia >= 0 ? 'eqd-gan' : 'eqd-per'}">${x.ganancia >= 0 ? 'gana' : 'pierde'} ${f(Math.abs(x.ganancia))}</small>` : '<small class="eqd-sc">sin costo</small>') : ''}
       </div>
     </div>`;
 
@@ -265,7 +275,14 @@ function _eqDiaEstilos() {
 // 🧾 El comprobante A5 de un equipo vendido hoy. Con el precio del
 // movimiento, por si es una venta de antes de que se guardara el comprobante
 // entero (el precio del equipo en el stock puede no ser el cobrado).
-function eqDiaComprobante(stockId, precio) {
+// Alan (24/12): que deje elegir A5 o ticket (con el movimiento, sale la barra
+// de comprobante-venta.js; sin él, el A5 como antes).
+function eqDiaComprobante(stockId, precio, movId) {
+  const mov = movId && typeof MOVIMIENTOS !== 'undefined' ? MOVIMIENTOS.find(m => m.id === movId) : null;
+  if (mov && typeof ofrecerComprobanteEquipo === 'function') {
+    ofrecerComprobanteEquipo({ stockId, movId, mov, reimprimir: precio > 0 ? { precio } : true });
+    return;
+  }
   if (typeof reimprimirVentaA5 !== 'function') { if (typeof toast === 'function') toast('No se pudo abrir el comprobante', 'error'); return; }
   reimprimirVentaA5(stockId, precio > 0 ? { precio } : null);
 }

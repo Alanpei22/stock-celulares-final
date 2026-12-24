@@ -170,6 +170,9 @@ function ofrecerComprobanteEquipo(o) {
   document.body.appendChild(b);
   b.querySelector('#cv-a5').onclick = () => {
     recordar('a5'); _cvOcultarBarra();
+    // Una venta de antes (desde la caja o Ventas del día): el A5 se arma con
+    // lo guardado en el equipo (reimprimirVentaA5). o.reimprimir: true o {precio}
+    if (o.reimprimir && typeof reimprimirVentaA5 === 'function') { reimprimirVentaA5(o.stockId, o.reimprimir === true ? null : o.reimprimir); return; }
     // Abre "¿qué imprimo?" (original / copia / las dos): el toque es este
     if (typeof printVentaTicket === 'function') printVentaTicket(o.stockId || null, o.datos || {}, 'A5');
     else toast('No se pudo abrir el comprobante', 'error');

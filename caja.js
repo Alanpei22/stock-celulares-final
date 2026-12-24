@@ -2018,6 +2018,12 @@ async function confirmPlan(duenoOk) {
           clienteTel: cliente.tlf || null,
           planId: ref.id,
           planDebe: precio - pago1,
+          // Para volver a sacar el comprobante A5 desde la caja (reimprimirVentaA5)
+          ventaComprobante: {
+            precio, forma_pago: 'Plan en cuotas', saldoAbonado: pago1, vendedor: vendedor || '',
+            clienteNombre: nombre, clienteDni: cliente.dni || '', clienteTel: cliente.tlf || '', fecha_venta: ahora,
+            notas: `Plan en cuotas N°${plan.nro} — saldo ${fmt(precio - pago1)} en cuotas: ${cuotas.map(c => `${c.n}) ${String(c.vence).split('-').reverse().join('/')} ${fmt(c.monto)}`).join(' · ')}`,
+          },
         });
         if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: _planStockId, cant: -1, motivo: 'venta', detalle: 'plan en cuotas N°' + (plan.nro || '') + ' · ' + nombre });
       } catch (e) { console.error('vender equipo del plan en cuotas:', e); toast('Plan creado, pero no pude marcar el equipo como vendido', 'error'); }
@@ -2036,7 +2042,18 @@ async function confirmPlan(duenoOk) {
       } catch (e) { console.error('reservar equipo del plan:', e); toast('Plan creado, pero no pude reservar el equipo', 'error'); }
     }
 
-    if (pago1 > 0 && regCaja) await _planMovCaja(plan, pago1, metodo, ahora, pagos[0] && pagos[0].codigo);
+    // 🤝 En cuotas el cobro del anticipo es además LA VENTA DEL EQUIPO: queda
+    // marcado (planEntregaEquipo) y cuenta en "📱 Equipos" de Ventas del día y
+    // en el resumen de Telegram (Alan, 24/12: "que también contabilicen como
+    // equipo vendido del día"). Sin anticipo se anota igual, en $0, para que
+    // el equipo cuente. No lleva `stockId`: borrar ese movimiento no tiene que
+    // "devolver" al stock un equipo que el cliente ya se llevó.
+    if (regCaja && (pago1 > 0 || llevaYa)) {
+      await _planMovCaja(plan, pago1, metodo, ahora, pagos[0] && pagos[0].codigo, llevaYa ? {
+        planEntregaEquipo: true, planStockId: _planStockId || null, planPrecio: precio,
+        itemNombre: [marca, modelo, plan.equipo.almacenamiento].filter(Boolean).join(' '),
+      } : null);
+    }
     if (cliente.tlf && typeof upsertCliente === 'function') {
       upsertCliente({ tlf: cliente.tlf, nombre, dni: cliente.dni || '' }).catch(() => {});
     }
@@ -2185,7 +2202,7 @@ function closePlanPago() {
 // `cuando` es la MISMA marca de tiempo que se guarda en el pago del plan: es
 // lo que permite después borrar el movimiento y sacarle al plan ese pago
 // exacto y no otro del mismo importe.
-async function _planMovCaja(plan, monto, metodo, cuando, codigo) {
+async function _planMovCaja(plan, monto, metodo, cuando, codigo, extra) {
   const eq = `${plan.equipo?.marca || ''} ${plan.equipo?.modelo || ''}`.trim();
   const movPlan = {
     tipo: 'ingreso',
@@ -2205,6 +2222,7 @@ async function _planMovCaja(plan, monto, metodo, cuando, codigo) {
     clienteTel: plan.cliente?.tlf || null,
     vendedor: plan.vendedor || null,
     _sourceDevice: (typeof getDeviceId === 'function') ? getDeviceId() : null,
+    ...(extra || {}),
   };
   if (typeof tarjetaAplicar === 'function') tarjetaAplicar(movPlan);   // 💳 lo que se queda Getnet
   await db.collection('caja_movimientos').add(movPlan);
@@ -2858,6 +2876,27 @@ function closeFabMenu() {
   if (actions)  actions.classList.add('hidden');
   if (backdrop) backdrop.classList.add('hidden');
   if (fab)      fab.classList.remove('fab-open');
+}
+
+// 🧾 "Comprobante de esta venta" desde el movimiento. Alan (24/12): "cuando
+// voy a la caja a la venta que hice de un equipo, que me deje imprimir el
+// comprobante A5 o el de ticket". Antes ofrecía solo el ticket.
+function _movStockEquipo(m) {
+  if (!m) return '';
+  if (m.planEntregaEquipo) return m.planStockId || '';
+  if (m.stockId && !m.esSena) return m.stockId;
+  if (m.itemSource === 'equipo' && m.itemId) return m.itemId;
+  const it = Array.isArray(m.items) ? m.items.find(x => x && x.source === 'equipo') : null;
+  return (it && it.id) || '';
+}
+function _movComprobante(id) {
+  const m = (MOVIMIENTOS || []).find(x => x.id === id);
+  closeMovForm();
+  const sid = _movStockEquipo(m);
+  if (sid && typeof ofrecerComprobanteEquipo === 'function') {
+    const precio = Number(m.planPrecio) || Number(m.montoEquipo) || 0;
+    ofrecerComprobanteEquipo({ stockId: sid, movId: id, mov: m, reimprimir: precio > 0 ? { precio } : true });
+  } else if (typeof ofrecerComprobanteVenta === 'function') ofrecerComprobanteVenta(id);
 }
 
 function openMovFormType(tipo) {

@@ -95,7 +95,7 @@ ctx._v = movs;
 const L = run('eqDiaLista(_v)');
 ok(L.map(x => x.stockId).join() === 's1,s2,s3', 'sabe de qué equipo es cada venta (desde la caja, el Stock o el carrito)', L.map(x => x.stockId));
 const src = leer('equipos-dia.js');
-ok(/eqDiaComprobante\('\$\{e\(x\.stockId\)\}'/.test(src) && /🧾 A5/.test(src), 'el botón 🧾 A5 en cada equipo vendido');
+ok(/eqDiaComprobante\('\$\{e\(x\.stockId\)\}'/.test(src) && /🧾 Comprobante<\/button>/.test(src), 'el botón 🧾 Comprobante en cada equipo vendido (A5 o ticket)');
 ok(/reimprimirVentaA5\(stockId, precio > 0 \? \{ precio \} : null\)/.test(src), 'y abre el comprobante con el precio de esa venta');
 
 console.log('\n5) La venta desde la caja guarda el comprobante');

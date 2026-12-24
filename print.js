@@ -81,6 +81,12 @@ function _openPrint(html, title) {
     _prBotonImprimir(html, title);
     return;
   }
+  _prLlenarVentana(w, html);
+}
+
+// Escribe la hoja en una ventana ya abierta, le pone la barra (Imprimir /
+// Cerrar) y abre el diálogo, llegue o no el "load" (iPhone).
+function _prLlenarVentana(w, html) {
   w.document.open();
   w.document.write(html);
   w.document.close();
@@ -1431,8 +1437,7 @@ function reimprimirVentaA5(stockId, extra, cuales) {
     const p = Object.assign({ id: snap.id }, d, extra || {}, d.ventaComprobante || {});
     printVentaTicket(null, p, 'A5', (tipo, html) => {
       if (!w) { _imprimirTocando(tipo, html); return; }
-      w.document.open(); w.document.write(html); w.document.close();
-      w.addEventListener('load', () => { w.focus(); setTimeout(() => w.print(), 350); });
+      _prLlenarVentana(w, html);
     }, cuales);
   }).catch(e => {
     console.error('reimprimir comprobante:', e);

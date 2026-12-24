@@ -163,12 +163,50 @@ ok(vta[2].clienteDni === '30111222' && !!vta[2].fecha_venta, 'con los datos del 
 const mov = W.adds.find(a => a[0] === 'caja_movimientos');
 ok(!!mov && mov[1].monto === 100000 && mov[1].categoria === 'Plan ahorro' && mov[1].planLlevaYa === true, 'el anticipo entra a la caja (una sola vez)', mov && mov[1]);
 ok(W.adds.filter(a => a[0] === 'caja_movimientos').length === 1, 'no entra a la caja el precio entero: solo lo que dejó');
+ok(mov[1].planEntregaEquipo === true && mov[1].planStockId === 's1' && mov[1].planPrecio === 520000 && /Galaxy A54/.test(mov[1].itemNombre) && !mov[1].stockId,
+  'ese cobro queda marcado como la venta del equipo (sin stockId: borrarlo no lo "devuelve" al stock)', mov[1]);
+ok(!!vta[2].ventaComprobante && vta[2].ventaComprobante.forma_pago === 'Plan en cuotas' && vta[2].ventaComprobante.saldoAbonado === 100000 && /saldo \$420\.000 en cuotas/.test(vta[2].ventaComprobante.notas),
+  'el equipo guarda los datos del comprobante A5 (para volver a sacarlo desde la caja)', vta[2].ventaComprobante);
+const MOV_ENTREGA = Object.assign({ id: 'm-entrega' }, mov[1]);
 ok(/Se llevó el equipo debiendo/.test(ctx.__TG || '') && /debe \$420000/.test(ctx.__TG), 'avisa por Telegram', ctx.__TG);
 await esperar(300);
 ok(/PLAN EN CUOTAS/.test(ctx.__HTML) && /Saldo adeudado/.test(ctx.__HTML), 'imprime la hoja del plan en cuotas');
 ok(/<table class="scron">/.test(ctx.__HTML) && /30\/11\/2026/.test(ctx.__HTML) && /140\.000/.test(ctx.__HTML), 'con el cronograma de cuotas y sus vencimientos');
 ok(/reconoce adeudar el saldo/.test(ctx.__HTML) && /<th class="n">Debe<\/th>/.test(ctx.__HTML), 'condiciones: reconoce lo que debe; renglones con columna "Debe"');
 ok(!/PRECIO CONGELADO/.test(ctx.__HTML) && !/no se devuelven en efectivo/.test(ctx.__HTML), 'sin las condiciones del plan ahorro (precio congelado, desistir)');
+
+console.log('\n3b) Cuenta como equipo vendido del día (Alan, 24/12)');
+vm.runInContext(fs.readFileSync(DIR + 'equipos-dia.js', 'utf8'), ctx, { filename: 'equipos-dia.js' });
+ctx.__MOVS = [MOV_ENTREGA, { id: 'm-cuota', tipo: 'ingreso', categoria: 'Plan ahorro', monto: 140000, planId: 'plan-nuevo', esPlan: true, planLlevaYa: true }];
+const eqd = run('eqDiaVentas(__MOVS)');
+ok(eqd.equipos.length === 1 && /Galaxy A54/.test(eqd.equipos[0].nombre) && eqd.equipos[0].precio === 100000 && eqd.equipos[0].debe === 420000 && eqd.equipos[0].stockId === 's1',
+  '"📱 Equipos" de Ventas del día: 1 equipo, con lo que dejó y lo que debe', eqd.equipos);
+ok(!eqd.otros.some(x => x.precio === 100000) && eqd.otros.length === 1, 'el anticipo no se cuenta dos veces; la cuota que paga después no es otro equipo', eqd.otros);
+ok(run('eqDiaTotales(eqDiaVentas(__MOVS).equipos).sinCosto') === 0, 'no lo marca como "sin costo"');
+// Sin anticipo: igual queda el movimiento en $0 para que el equipo cuente
+reset();
+run("openPlanForm(); planModalidad('llevaYa')");
+run("_planElegirStock('s1')");
+setV('pf-cli-nombre', 'Sosa, Luis'); setV('pf-cli-dni', '1'); setV('pf-cli-tel', '2'); setV('pf-precio', '300000'); setV('pf-pago1', '0'); setV('pf-ncuotas', '2'); setV('pf-primera', '2026-10-01');
+await get('confirmPlan(true)'); await tick(); await tick(); await tick();
+const m0 = W.adds.find(a => a[0] === 'caja_movimientos');
+ok(!!m0 && m0[1].monto === 0 && m0[1].planEntregaEquipo === true, 'si no deja nada hoy, igual se anota (en $0) y el equipo cuenta', W.adds.map(a => a[0]));
+await esperar(300);
+run('PLANES.shift()');   // ese plan de prueba no sigue (el de abajo es el de Ana)
+
+console.log('\n3c) Desde la caja: el comprobante de una venta de equipo (A5 o ticket)');
+run(`MOVIMIENTOS = [__MOVS[0], { id: 'v2', tipo: 'ingreso', categoria: 'Venta equipo', stockId: 's7', montoEquipo: 300000, monto: 300000 },
+  { id: 'v3', tipo: 'ingreso', categoria: 'Accesorios', monto: 5000 }];
+  closeMovForm = () => {}; ofrecerComprobanteEquipo = o => { __CE = o; }; ofrecerComprobanteVenta = id => { __CV = id; };`);
+run("_movComprobante('m-entrega')");
+ok(ctx.__CE && ctx.__CE.stockId === 's1' && ctx.__CE.movId === 'm-entrega' && ctx.__CE.reimprimir && ctx.__CE.reimprimir.precio === 520000, 'equipo en cuotas: ofrece A5 o ticket (A5 con el precio final)', ctx.__CE);
+run("_movComprobante('v2')");
+ok(ctx.__CE.stockId === 's7' && ctx.__CE.reimprimir.precio === 300000, 'venta de equipo común: también A5 o ticket');
+run("_movComprobante('v3')");
+ok(ctx.__CV === 'v3', 'una venta sin equipo: el ticket de siempre');
+const cvsrc = fs.readFileSync(DIR + 'comprobante-venta.js', 'utf8');
+ok(/if \(o\.reimprimir && typeof reimprimirVentaA5 === 'function'\) \{ reimprimirVentaA5\(o\.stockId/.test(cvsrc), 'el A5 de una venta ya hecha se arma con lo guardado en el equipo');
+ok(/onclick="_movComprobante\(editingMovId\)">🧾 Comprobante de esta venta/.test(fs.readFileSync(DIR + 'caja.html', 'utf8')), 'el botón del movimiento usa la elección');
 
 console.log('\n4) El detalle y los pagos');
 ctx._todayAR = () => '2026-10-10';
@@ -213,6 +251,9 @@ const parte = cx.armar({ ahora: Date.parse('2026-10-05T10:30:00-03:00'), repairs
 const txt = cx.texto(parte, '2026-10-05');
 ok(/🤝 Cuotas atrasadas/.test(txt) && /Plan N°31 · Gómez: debe \$140\.000 \(una cuota, hace 4 días\)/.test(txt), 'en el parte de las 10:30: "🤝 Cuotas atrasadas"', txt);
 ok(/collection\('planes'\)\.where\('estado', '==', 'activo'\)/.test(src), 'lee solo los planes abiertos (pocas lecturas)');
+vm.runInContext('this.eqs = equiposDe; this.res = armarResumen;', cx);
+ok(cx.eqs({ tipo: 'ingreso', categoria: 'Plan ahorro', planEntregaEquipo: true }) === 1 && cx.eqs({ tipo: 'ingreso', categoria: 'Plan ahorro', planLlevaYa: true }) === 0,
+  'en el resumen del día por Telegram, el equipo en cuotas cuenta como vendido (las cuotas no)');
 
 console.log('\n7) La lista de equipos al armar el plan (Alan, 24/12: "no aparece la lista")');
 run(`_planStockId = null; CAJA_STOCK = []; _cajaStockEstado = '';`);
