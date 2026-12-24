@@ -84,7 +84,45 @@ function _openPrint(html, title) {
   w.document.open();
   w.document.write(html);
   w.document.close();
-  w.addEventListener('load', () => { w.focus(); setTimeout(() => w.print(), 350); });
+  _prBarraVentana(w);
+  // En el iPhone (app instalada) el "load" de una ventana escrita a mano a
+  // veces ya pasó o no llega nunca: la hoja quedaba en pantalla y no salía el
+  // diálogo. Se imprime cuando la ventana ya está lista, llegue o no el load.
+  let impreso = false;
+  const imprimir = () => { if (impreso) return; impreso = true; try { w.focus(); w.print(); } catch (e) { console.error('imprimir:', e); } };
+  if (w.document.readyState === 'complete') setTimeout(imprimir, 400);
+  else { w.addEventListener('load', () => setTimeout(imprimir, 350)); setTimeout(imprimir, 2500); }
+}
+
+// La barra de arriba de la ventana de impresión: 🖨 Imprimir y ✕ Cerrar. No
+// sale en el papel (@media print). Alan (24/12, iPhone): la ventana quedaba
+// mostrando la hoja sin ningún botón: ni para imprimir ni para volver a la app.
+function _prBarraVentana(w) {
+  try {
+    const d = w.document;
+    if (!d || !d.body || d.getElementById('pr-barra')) return;
+    const st = d.createElement('style');
+    // Fija y en vw: la hoja es más ancha que el celu y el iPhone la achica
+    // para que entre; medida en vw la barra queda del ancho de la pantalla y
+    // los dos botones se ven (con px, el "Cerrar" quedaba afuera).
+    st.textContent = '#pr-barra{position:fixed;left:0;right:0;top:0;z-index:99;display:flex;gap:2vw;padding:2vw;padding-top:calc(2vw + env(safe-area-inset-top));'
+      + 'background:#3a1e4a;font-family:system-ui,sans-serif}#pr-barra button{flex:1;font-size:max(15px,4.2vw);font-weight:700;padding:2.4vw;border-radius:2.4vw;border:0;cursor:pointer}'
+      + '#pr-barra .si{background:#f7c641;color:#3a1e4a;flex:2}#pr-barra .no{background:#fff;color:#3a1e4a}'
+      + '#pr-barra small{display:block;color:#fff;font-size:max(12px,3vw)}'
+      + '@media screen{body{padding-top:max(64px,15vw)!important}}'
+      + '@media print{#pr-barra{display:none!important}}';
+    d.head.appendChild(st);
+    const b = d.createElement('div');
+    b.id = 'pr-barra';
+    b.innerHTML = '<button type="button" class="si">🖨️ Imprimir</button><button type="button" class="no">✕ Cerrar</button>';
+    d.body.insertBefore(b, d.body.firstChild);
+    b.querySelector('.si').onclick = () => { try { w.focus(); w.print(); } catch (e) {} };
+    b.querySelector('.no').onclick = () => {
+      try { w.close(); } catch (e) {}
+      // Si el navegador no la deja cerrar (algunos iPhone), al menos vuelve
+      setTimeout(() => { try { if (!w.closed) w.history.length > 1 ? w.history.back() : (b.innerHTML = '<small>Cerrá esta pestaña con el botón de arriba (Listo / ✕) para volver a la app.</small>'); } catch (e) {} }, 400);
+    };
+  } catch (e) { console.warn('barra de impresión:', e); }
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1561,7 +1599,10 @@ function printReserva(datos) {
   const d = _senaDatos(datos);
   d.r = datos;
   d.fechaLimite = datos.fechaLimite ? _prDate(String(datos.fechaLimite).slice(0, 10)) : null;
-  _openPrint(`<!DOCTYPE html>
+  // Como las demás hojas A5: con QZ (o desde el celu, a la impresora de la
+  // caja) sale directo; si no, el diálogo. Antes abría siempre una ventana
+  // aparte, y en el iPhone quedaba trabada (ver _openPrint).
+  _imprimirTocando('hoja', `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>Reserva — ${_pr((datos.equipo || {}).modelo)}</title>
 <style>${_CSS_VENTA_A5}${_CSS_SENA}</style></head><body>
 ${_reservaBody(d, 'Original · cliente')}
@@ -1785,13 +1826,17 @@ function printPlanAhorro(plan, pagoHoy, metodoHoy, cuales) {
   d.pagoHoy = Number(pagoHoy) || 0;
   d.metodoHoy = metodoHoy || '';
   d.fechaLimite = plan.fechaLimite ? _prDate(String(plan.fechaLimite).slice(0, 10)) : null;
-  _openPrint(`<!DOCTYPE html>
+  // Alan (24/12, iPhone): "no me deja imprimir nada después de darle a
+  // imprimir la boleta". Esto abría SIEMPRE una ventana aparte (_openPrint):
+  // desde el celu no iba a la impresora de la caja como las otras hojas, y en
+  // el iPhone la ventana quedaba sin botón para imprimir ni para volver.
+  _imprimirTocando('hoja', `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"><title>${plan.modalidad === 'llevaYa' ? 'Plan en cuotas' : 'Plan ahorro'} — ${_pr((plan.equipo || {}).modelo)}</title>
 <style>${_CSS_VENTA_A5}${_CSS_SENA}</style></head><body>
 ${cuales !== 'copia' ? _planBody(d, 'Original · cliente', 'cliente') : ''}
 ${cuales !== 'original' ? _planBody(d, 'Copia · negocio', 'negocio') : ''}
 ${_autofitJs(192)}
-</body></html>`, 'Plan ahorro');
+</body></html>`, plan.modalidad === 'llevaYa' ? 'Plan en cuotas' : 'Plan ahorro');
 }
 
 // Datos comunes: nombre del negocio, fecha y QR de WhatsApp.

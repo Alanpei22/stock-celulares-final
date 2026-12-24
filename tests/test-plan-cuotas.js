@@ -229,7 +229,32 @@ const cj = fs.readFileSync(DIR + 'caja.js', 'utf8');
 ok(/planModalidad\('ahorro'\);\s*\/\/[^\n]*\n\s*try \{ listenCajaStock\(\); \}/.test(cj), 'al abrir "Nuevo plan" pide el stock aunque no se haya abierto "Vender equipo"');
 ok(/const pf = document\.getElementById\('planform-modal'\);\s*if \(pf && !pf\.classList\.contains\('hidden'\)\) _planBuscarStock\(\)/.test(cj), 'y cuando llega, la lista se completa sola');
 
-console.log('\n8) La pantalla');
+console.log('\n8) Imprimir desde el celu (Alan, 24/12: "no me deja imprimir nada")');
+const pj = fs.readFileSync(DIR + 'print.js', 'utf8');
+const cuerpo = (ini, fin) => pj.slice(pj.indexOf(ini), pj.indexOf(fin, pj.indexOf(ini)));
+ok(/_imprimirTocando\('hoja', `<!DOCTYPE html>/.test(cuerpo('function printPlanAhorro', '\n}\n')) && !/_openPrint\(/.test(cuerpo('function printPlanAhorro', '\n}\n')),
+  'la hoja del plan sale como las demás A5: directo o a la impresora de la caja (antes: siempre una ventana aparte)');
+ok(/_imprimirTocando\('hoja'/.test(cuerpo('function printReserva', '\n}\n')), 'la de reserva también');
+// La ventana de impresión: barra con Imprimir y Cerrar, y el print aunque no llegue el "load"
+const W2 = { printed: 0, closed: false, history: { length: 1, back() {} }, focus() {}, print() { this.printed++; }, close() { this.closed = true; }, addEventListener() {} };
+const nodos = [];
+const mk = tag => ({ tag, style: {}, textContent: '', _html: '', set innerHTML(v) { this._html = v; this._btn = { si: { onclick: null }, no: { onclick: null } }; }, get innerHTML() { return this._html; },
+  querySelector(sel) { return sel === '.si' ? this._btn.si : this._btn.no; }, appendChild(n) { nodos.push(n); } });
+W2.document = { readyState: 'complete', open() {}, write(h) { this._h = h; }, close() {}, getElementById: () => null,
+  createElement: mk, head: { appendChild(n) { nodos.push(n); } }, body: { firstChild: null, insertBefore(n) { nodos.push(n); } } };
+ctx.window.open = () => W2;
+run('_openPrint = undefined');
+vm.runInContext(pj.slice(pj.indexOf('function _openPrint'), pj.indexOf('// ══', pj.indexOf('function _openPrint'))), ctx);
+run('_openPrint("<html><body>hoja</body></html>", "Plan")');
+const barra = nodos.find(n => n.id === 'pr-barra');
+ok(!!barra && /Imprimir/.test(barra.innerHTML) && /Cerrar/.test(barra.innerHTML), 'la ventana trae arriba 🖨️ Imprimir y ✕ Cerrar', nodos.map(n => n.id || n.tag));
+ok(nodos.some(n => n.tag === 'style' && /@media print\{#pr-barra\{display:none/.test(n.textContent)), 'y esa barra no sale en el papel');
+await esperar(500);
+ok(W2.printed === 1, 'abre el diálogo aunque el navegador no avise "load" (iPhone)', W2.printed);
+barra._btn.si.onclick(); barra._btn.no.onclick();
+ok(W2.printed === 2 && W2.closed, 'los botones imprimen y cierran');
+
+console.log('\n9) La pantalla');
 const ch = fs.readFileSync(DIR + 'caja.html', 'utf8');
 ok(/onclick="planModalidad\('llevaYa'\)"/.test(ch) && /Se lo lleva hoy y paga en cuotas/.test(ch), 'en "Nuevo plan": 🐷 Ahorra / 🤝 Se lo lleva hoy');
 ok(/id="pf-ncuotas"/.test(ch) && /id="pf-primera"/.test(ch) && /<script src="plan-cuotas\.js"><\/script>/.test(ch), 'cuántas cuotas, cada cuántos días, la primera; y carga plan-cuotas.js');

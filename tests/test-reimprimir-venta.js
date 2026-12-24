@@ -24,7 +24,7 @@ const ventana = () => { const w = { html: '', abierta: true, document: { write(h
   addEventListener() {}, focus() {}, print() {}, close() { w.abierta = false; } }; return w; };
 let DOCS = {};
 const ctx = {
-  console, TextEncoder, crypto: require('crypto').webcrypto,
+  console, setTimeout, clearTimeout, TextEncoder, crypto: require('crypto').webcrypto,
   btoa: s => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent,
   location: { origin: 'https://x' }, navigator: {},
   window: { _DAKI_NAME: 'TechPoint', open: () => { if (BLOQUEAR) return null; const w = ventana(); VENTANAS.push(w); return w; } },
