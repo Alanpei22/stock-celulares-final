@@ -183,6 +183,10 @@ ok(eqd.equipos.length === 1 && /Galaxy A54/.test(eqd.equipos[0].nombre) && eqd.e
   '"📱 Equipos" de Ventas del día: 1 equipo, con lo que dejó y lo que debe', eqd.equipos);
 ok(!eqd.otros.some(x => x.precio === 100000) && eqd.otros.length === 1, 'el anticipo no se cuenta dos veces; la cuota que paga después no es otro equipo', eqd.otros);
 ok(run('eqDiaTotales(eqDiaVentas(__MOVS).equipos).sinCosto') === 0, 'no lo marca como "sin costo"');
+ctx.__MOVS2 = [{ id: 'm-ahorro', tipo: 'ingreso', categoria: 'Plan ahorro', monto: 0, esPlan: true, planId: 'p9', planEntregaEquipo: true, planPagadoAntes: 300000, planPrecio: 300000, planStockId: 's9', itemNombre: 'Samsung A15' }];
+const eqa = run('eqDiaVentas(__MOVS2)');
+ok(eqa.equipos.length === 1 && eqa.equipos[0].ahorro && eqa.equipos[0].precio === 0 && eqa.equipos[0].debe === 0 && eqa.equipos[0].pagadoAntes === 300000,
+  '🐷 plan ahorro entregado: cuenta como equipo vendido hoy, en $0 (ya estaba pagado) y sin deuda', eqa.equipos);
 // Sin anticipo: igual queda el movimiento en $0 para que el equipo cuente
 reset();
 run("openPlanForm(); planModalidad('llevaYa')");
@@ -254,6 +258,10 @@ ok(/collection\('planes'\)\.where\('estado', '==', 'activo'\)/.test(src), 'lee s
 vm.runInContext('this.eqs = equiposDe; this.res = armarResumen;', cx);
 ok(cx.eqs({ tipo: 'ingreso', categoria: 'Plan ahorro', planEntregaEquipo: true }) === 1 && cx.eqs({ tipo: 'ingreso', categoria: 'Plan ahorro', planLlevaYa: true }) === 0,
   'en el resumen del día por Telegram, el equipo en cuotas cuenta como vendido (las cuotas no)');
+const resTg = cx.res({ dia: '2026-12-24', movs: [{ tipo: 'ingreso', categoria: 'Plan ahorro', monto: 0, planEntregaEquipo: true, planPagadoAntes: 300000, itemNombre: 'Samsung A15' },
+  { tipo: 'ingreso', categoria: 'Plan ahorro', monto: 100000, planEntregaEquipo: true, itemNombre: 'Moto G32' }], ingresadas: [], entregadas: [] });
+ok(/Equipos vendidos: 2/.test(resTg) && /Samsung A15 \(plan ahorro, ya pagado\)/.test(resTg) && /Moto G32 \$100\.000 \(anticipo, en cuotas\)/.test(resTg),
+  'Telegram: el plan ahorro entregado y el de cuotas cuentan, cada uno con su aclaración', resTg);
 
 console.log('\n7) La lista de equipos al armar el plan (Alan, 24/12: "no aparece la lista")');
 run(`_planStockId = null; CAJA_STOCK = []; _cajaStockEstado = '';`);

@@ -2352,7 +2352,7 @@ async function entregarPlan() {
     toast(`Todavía falta ${fmt(_planFalta(p))} — registrá la última entrega primero`, 'error');
     return;
   }
-  if (!confirm(`📦 ¿Entregar el equipo del plan N°${p.nro}?\n\n${p.cliente?.nombre || ''}\nYa pagó ${fmt(_planPagado(p))} en ${(p.pagos || []).length} entregas.\n\nNo entra plata nueva en la caja: ya se registró en cada entrega.`)) return;
+  if (!confirm(`📦 ¿Entregar el equipo del plan N°${p.nro}?\n\n${p.cliente?.nombre || ''}\nYa pagó ${fmt(_planPagado(p))} en ${(p.pagos || []).length} entregas.\n\nNo entra plata nueva en la caja (ya se registró en cada entrega): queda un renglón de $0 para que cuente como equipo vendido hoy.`)) return;
 
   try {
     const ahora = new Date().toISOString();
@@ -2373,9 +2373,27 @@ async function entregarPlan() {
         reservaTelefono: firebase.firestore.FieldValue.delete(),
         reservaSena: firebase.firestore.FieldValue.delete(),
         reservaFechaLimite: firebase.firestore.FieldValue.delete(),
+        // Para volver a sacar el comprobante A5 desde la caja (reimprimirVentaA5)
+        ventaComprobante: {
+          precio: _planPrecio(p), forma_pago: 'Plan ahorro', saldoAbonado: _planPagado(p), vendedor: p.vendedor || '',
+          clienteNombre: p.cliente?.nombre || '', clienteDni: p.cliente?.dni || '', clienteTel: p.cliente?.tlf || '',
+          notas: `Plan ahorro N°${p.nro} — abonado en ${(p.pagos || []).length} entregas`, fecha_venta: ahora,
+        },
       });
       if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: p.equipo.stockId, nombre: p.equipo.nombre || '', cant: -1, motivo: 'venta', detalle: 'plan ahorro N°' + p.nro + ' · ' + (p.cliente?.nombre || '') });
     }
+    // Alan (24/12): "que el plan ahorro entregado también cuente como vendido".
+    // La plata ya entró entrega por entrega: se anota en la caja un renglón de
+    // $0 que es LA VENTA DEL EQUIPO (cuenta en Ventas del día y en el resumen
+    // de Telegram) sin sumar un peso. planPagadoAntes = lo que ya había pagado.
+    try {
+      const eqNom = [p.equipo?.marca, p.equipo?.modelo, p.equipo?.almacenamiento].filter(Boolean).join(' ') || p.equipo?.descripcion || 'Equipo';
+      await _planMovCaja(p, 0, 'Efectivo', ahora, '', {
+        planEntregaEquipo: true, planPagadoAntes: _planPagado(p), planStockId: p.equipo?.stockId || null, planPrecio: _planPrecio(p),
+        itemNombre: eqNom,
+        descripcion: `Plan N°${p.nro} — ${p.cliente?.nombre || ''} se llevó el ${eqNom} (ya pagado en ${(p.pagos || []).length} entregas)`,
+      });
+    } catch (e) { console.error('anotar la entrega del plan en la caja:', e); }
     _planLog(p, `Plan N°${p.nro} completado y entregado — ${p.cliente?.nombre || ''}`);
     closePlanDetalle();
     _renderPlanes();

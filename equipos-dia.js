@@ -24,11 +24,15 @@ function eqDiaLista(movs) {
     };
     // 🤝 Se lo llevó en cuotas (plan-cuotas.js): el equipo se vendió hoy. En
     // la plata cuenta lo que dejó (lo que entró a la caja); lo que debe va aparte.
+    // 🐷 Plan ahorro entregado: también es la venta del equipo, en $0 (la
+    // plata entró en las entregas de antes: planPagadoAntes)
     if (m.planEntregaEquipo) {
       const cobrado = Number(m.monto) || 0;
+      const antes = Number(m.planPagadoAntes) || 0;
       out.push(Object.assign(base, {
         nombre: m.itemNombre || 'Equipo', precio: cobrado, cobrado, stockId: m.planStockId || '',
-        ganancia: null, saldo: false, plan: true, debe: Math.max(0, (Number(m.planPrecio) || 0) - cobrado),
+        ganancia: null, saldo: false, plan: true, ahorro: antes > 0, pagadoAntes: antes,
+        debe: antes > 0 ? 0 : Math.max(0, (Number(m.planPrecio) || 0) - cobrado),
       }));
       return;
     }
@@ -193,11 +197,11 @@ function renderEquiposDia() {
     <div class="eqd-fila">
       <div class="eqd-main">
         <b>${eq ? '📱 ' : ''}${e(x.nombre)}</b>
-        <small>${[x.hora, x.metodo, x.vendedor && 'vendió ' + x.vendedor, x.cliente].filter(Boolean).map(e).join(' · ')}${x.saldo ? ' · <i>saldo de una seña</i>' : ''}${x.plan ? ` · <i>🤝 en cuotas${x.debe ? ', debe ' + f(x.debe) : ''}</i>` : ''}${x.sena ? ' · <i>seña</i>' : ''}${x.canje ? ` · 🔄 canje ${f(x.canje)}` : ''}</small>
+        <small>${[x.hora, x.metodo, x.vendedor && 'vendió ' + x.vendedor, x.cliente].filter(Boolean).map(e).join(' · ')}${x.saldo ? ' · <i>saldo de una seña</i>' : ''}${x.plan && !x.ahorro ? ` · <i>🤝 en cuotas${x.debe ? ', debe ' + f(x.debe) : ''}</i>` : ''}${x.ahorro ? ` · <i>🐷 plan ahorro, ya pagado ${f(x.pagadoAntes)}</i>` : ''}${x.sena ? ' · <i>seña</i>' : ''}${x.canje ? ` · 🔄 canje ${f(x.canje)}` : ''}</small>
       </div>
       ${eq && x.stockId ? `<button type="button" class="eqd-comp" title="Volver a sacar el comprobante de venta" onclick="event.stopPropagation();eqDiaComprobante('${e(x.stockId)}', ${x.plan ? 0 : Number(x.precio) || 0}, '${e(x.movId || '')}')">🧾 Comprobante</button>` : ''}
       <div class="eqd-plata">
-        <b>${f(x.precio)}</b>
+        ${x.ahorro ? '<small>pagado antes</small>' : `<b>${f(x.precio)}</b>`}
         ${dueno && !x.sena && !x.plan ? (x.ganancia !== null ? `<small class="${x.ganancia >= 0 ? 'eqd-gan' : 'eqd-per'}">${x.ganancia >= 0 ? 'gana' : 'pierde'} ${f(Math.abs(x.ganancia))}</small>` : '<small class="eqd-sc">sin costo</small>') : ''}
       </div>
     </div>`;

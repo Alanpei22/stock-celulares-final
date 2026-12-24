@@ -99,7 +99,7 @@ export function armarResumen({ dia, movs, ingresadas, entregadas }) {
     }
 
     const n = equiposDe(m);
-    if (n > 0) { equipos += n; vendidos.push([nombreEquipo(m), total]); }
+    if (n > 0) { equipos += n; vendidos.push([nombreEquipo(m), total, m.planPagadoAntes ? 'ahorro' : m.planEntregaEquipo ? 'cuotas' : '']); }
   }
 
   const digital = Object.entries(porMetodo)
@@ -124,7 +124,8 @@ export function armarResumen({ dia, movs, ingresadas, entregadas }) {
 
   // ── Equipos vendidos ──
   l.push(`📱 <b>Equipos vendidos: ${equipos}</b>`);
-  lista(l, vendidos.map(([n, monto]) => `${n} ${fmt(monto)}`));
+  // 🐷 Plan ahorro entregado: $0 hoy (ya estaba pagado) · 🤝 en cuotas: lo que dejó
+  lista(l, vendidos.map(([n, monto, plan]) => plan === 'ahorro' ? `${n} (plan ahorro, ya pagado)` : `${n} ${fmt(monto)}${plan === 'cuotas' ? ' (anticipo, en cuotas)' : ''}`));
 
   // ── Plata ──
   l.push('');

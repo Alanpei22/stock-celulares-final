@@ -192,9 +192,14 @@ ok(st && st[2].vendido === true, 'el equipo queda vendido');
 ok(st && st[2].reservado && st[2].reservado.__del, 'y deja de estar reservado');
 ok(st[2].clienteNombre === 'Gómez, Ana', 'con los datos del comprador');
 // ESTO es lo importante: la plata ya entró entrega por entrega
-ok(!W.adds.some(a => a[0] === 'caja_movimientos'),
+ok(!W.adds.some(a => a[0] === 'caja_movimientos' && Number(a[1].monto) > 0),
    'NO registra un ingreso nuevo por el precio del equipo (ya entró en cada entrega)',
-   W.adds.map(a => a[0]));
+   W.adds.map(a => [a[0], a[1].monto]));
+// Alan (24/12): "que el plan ahorro entregado también cuente como vendido"
+const m0 = W.adds.find(a => a[0] === 'caja_movimientos');
+ok(m0 && m0[1].monto === 0 && m0[1].planEntregaEquipo === true && m0[1].planPagadoAntes === 520000 && m0[1].planStockId === 's1' && /se llevó el Samsung Galaxy A54/.test(m0[1].descripcion),
+   'queda un renglón de $0 en la caja: la venta del equipo (cuenta como equipo vendido hoy)', m0 && m0[1]);
+ok(st[2].ventaComprobante && st[2].ventaComprobante.forma_pago === 'Plan ahorro' && st[2].ventaComprobante.saldoAbonado === 520000, 'y el equipo guarda los datos del comprobante A5');
 
 console.log('\n5) Cancelar un plan: queda crédito, no sale plata');
 reset();
