@@ -1772,9 +1772,11 @@ function openPlanForm() {
   set('pf-ncuotas', 3); set('pf-cada', 30);
   set('pf-primera', (typeof pqSumarDias === 'function') ? pqSumarDias(_planHoy(), 30) : '');
   planModalidad('ahorro');
+  // Los equipos del stock: si nadie abrió "Vender equipo" todavía, no estaban
+  try { listenCajaStock(); } catch (e) { console.warn('stock (plan):', e && e.message); }
   set('pf-vendedor', localStorage.getItem('cajaVendedor') || ARQUEO?.vendedor || '');
   const reg = document.getElementById('pf-reg-caja'); if (reg) reg.checked = true;
-  const res = document.getElementById('pf-stock-res'); if (res) res.innerHTML = '';
+  _planBuscarStock();
   document.getElementById('planform-overlay')?.classList.remove('hidden');
   document.getElementById('planform-modal')?.classList.remove('hidden');
 }
@@ -1795,7 +1797,7 @@ function planModalidad(m) {
   txt('pf-buscar-lbl', ya ? 'Buscar en el stock * (sale vendido hoy)' : 'Buscar en el stock (opcional)');
   const btn = document.getElementById('pf-confirm');
   if (btn) btn.textContent = ya ? '🤝 Entregar' : '🐷 Crear el plan';
-  _planElegidoCartel();   // el cartel del equipo elegido cambia ("reservado" / "vendido")
+  _planBuscarStock();   // la lista / el cartel del equipo elegido cambian ("reservado" / "vendido")
   planCuotasPreview();
 }
 
@@ -1818,21 +1820,30 @@ function closePlanForm() {
 
 // Buscador de equipos del stock para el alta. Elegir uno completa los campos
 // y deja el equipo enganchado (queda reservado al crear el plan).
+// Alan (24/12): "al hacer el plan nuevo no aparece la lista de equipos que
+// hay ingresados". El stock de la caja solo se pedía al abrir "Vender
+// equipo": entrando directo a Planes, la lista estaba vacía. Ahora el alta lo
+// pide (listenCajaStock), muestra "Cargando…" hasta que llega, y la lista de
+// equipos disponibles aparece entera sin escribir nada (escribir filtra).
 function _planBuscarStock() {
   const cont = document.getElementById('pf-stock-res');
   if (!cont) return;
   const q = (document.getElementById('pf-buscar')?.value || '').trim().toLowerCase();
-  if (!q) { cont.innerHTML = ''; return; }
-  const items = (CAJA_STOCK || [])
-    .filter(p => !p.vendido && !p.reservado)
-    .filter(p => `${p.marca || ''} ${p.modelo || ''} ${p.almacenamiento || ''} ${p.imei || ''}`.toLowerCase().includes(q))
-    .slice(0, 6);
+  if (!q && _planStockId) { _planElegidoCartel(); return; }
+  const disponibles = (CAJA_STOCK || []).filter(p => !p.vendido && !p.reservado && !p.eliminado);
+  if (!disponibles.length && !_cajaStockEstado) { cont.innerHTML = '<p class="planes-empty">⏳ Cargando los equipos del stock…</p>'; return; }
+  if (!disponibles.length && _cajaStockEstado === 'error') { cont.innerHTML = '<p class="planes-empty">⚠️ No pude leer el stock. Revisá la conexión y volvé a abrir.</p>'; return; }
+  const items = disponibles
+    .filter(p => !q || `${p.marca || ''} ${p.modelo || ''} ${p.almacenamiento || ''} ${p.color || ''} ${p.imei || ''}`.toLowerCase().includes(q))
+    .sort((a, b) => `${a.marca || ''} ${a.modelo || ''}`.localeCompare(`${b.marca || ''} ${b.modelo || ''}`, 'es', { numeric: true }));
   cont.innerHTML = items.length
-    ? items.map(p => `<button type="button" class="pf-stock-item" onclick="_planElegirStock('${esc(p.id)}')">
-        <span>📱 ${esc(p.marca)} ${esc(p.modelo)}${p.almacenamiento ? ' · ' + esc(p.almacenamiento) : ''}</span>
+    ? `<p class="pf-stock-cuenta">${q ? `${items.length} con "${esc(q)}"` : `${items.length} equipo${items.length === 1 ? '' : 's'} disponible${items.length === 1 ? '' : 's'} · escribí arriba para filtrar`}</p>
+      <div class="pf-stock-lista">${items.slice(0, 60).map(p => `<button type="button" class="pf-stock-item" onclick="_planElegirStock('${esc(p.id)}')">
+        <span>📱 ${esc(p.marca)} ${esc(p.modelo)}${p.almacenamiento ? ' · ' + esc(p.almacenamiento) : ''}${p.color ? ' · ' + esc(p.color) : ''}</span>
         <b>${p.precio ? fmt(p.precio) : '—'}</b>
-      </button>`).join('')
-    : '<p class="planes-empty">Sin equipos disponibles para esa búsqueda. Podés describirlo a mano abajo.</p>';
+      </button>`).join('')}</div>`
+    : (q ? '<p class="planes-empty">Sin equipos disponibles para esa búsqueda.' : '<p class="planes-empty">No hay equipos disponibles en el stock.')
+      + (_planModo === 'llevaYa' ? ' Para llevárselo en cuotas tiene que estar cargado en Stock.</p>' : ' Podés describirlo a mano abajo.</p>');
 }
 
 function _planElegirStock(id) {
@@ -1859,8 +1870,7 @@ function _planElegidoCartel() {
 
 function _planSoltarStock() {
   _planStockId = null;
-  const cont = document.getElementById('pf-stock-res');
-  if (cont) cont.innerHTML = '';
+  _planBuscarStock();   // vuelve a mostrar la lista para elegir otro
 }
 
 // Número de plan correlativo, con el mismo mecanismo que el N° de orden de
@@ -3438,6 +3448,9 @@ function listenCajaStock() {
     CAJA_STOCK = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     _cajaStockEstado = 'ok';
     _comprobanteRepintar();
+    // El alta de un plan abierta esperando la lista de equipos
+    const pf = document.getElementById('planform-modal');
+    if (pf && !pf.classList.contains('hidden')) _planBuscarStock();
     // Si la venta de equipo está abierta con algo escrito, ya puede proponer
     if (typeof vcSugerir === 'function' && !document.getElementById('ventaeq-modal')?.classList.contains('hidden')) vcSugerir();
   }, err => { console.error('Stock (caja):', err); _cajaStockEstado = 'error'; _comprobanteRepintar(); });

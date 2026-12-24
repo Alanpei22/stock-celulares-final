@@ -13,7 +13,7 @@ const cj = leer('caja.js');
 const desde = (ini, fin) => cj.slice(cj.indexOf(ini), cj.indexOf(fin, cj.indexOf(ini) + 1));
 
 const els = {};
-const el = id => (els[id] = els[id] || { id, value: '', innerHTML: '', classList: { _h: id === 'comprobante-modal', add(c) { if (c === 'hidden') this._h = true; }, remove(c) { if (c === 'hidden') this._h = false; }, contains(c) { return c === 'hidden' && this._h; } }, focus() {} });
+const el = id => (els[id] = els[id] || { id, value: '', innerHTML: '', classList: { _h: id === 'comprobante-modal' || id === 'planform-modal', add(c) { if (c === 'hidden') this._h = true; }, remove(c) { if (c === 'hidden') this._h = false; }, contains(c) { return c === 'hidden' && this._h; } }, focus() {} });
 let SNAP = null, ESCUCHAS = 0;
 const ctx = { console, Math, Number, String, Array, Object, JSON, setTimeout: () => 0,
   esc: s => String(s == null ? '' : s).replace(/</g, '&lt;'),

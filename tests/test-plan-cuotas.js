@@ -210,7 +210,22 @@ const txt = cx.texto(parte, '2026-10-05');
 ok(/🤝 Cuotas atrasadas/.test(txt) && /Plan N°31 · Gómez: debe \$140\.000 \(una cuota, hace 4 días\)/.test(txt), 'en el parte de las 10:30: "🤝 Cuotas atrasadas"', txt);
 ok(/collection\('planes'\)\.where\('estado', '==', 'activo'\)/.test(src), 'lee solo los planes abiertos (pocas lecturas)');
 
-console.log('\n7) La pantalla');
+console.log('\n7) La lista de equipos al armar el plan (Alan, 24/12: "no aparece la lista")');
+run(`_planStockId = null; CAJA_STOCK = []; _cajaStockEstado = '';`);
+els['pf-buscar'].value = '';
+run('_planBuscarStock()');
+ok(/Cargando los equipos/.test(els['pf-stock-res'].innerHTML), 'si el stock todavía no llegó: "Cargando…" (antes: vacío, sin decir nada)');
+run(`CAJA_STOCK = [{ id: 'a', marca: 'Samsung', modelo: 'A15', precio: 250000, vendido: false },
+  { id: 'b', marca: 'Motorola', modelo: 'G32', precio: 280000, vendido: false },
+  { id: 'c', marca: 'iPhone', modelo: '11', vendido: false, reservado: true }]; _cajaStockEstado = 'ok';`);
+run('_planBuscarStock()');
+const lst = els['pf-stock-res'].innerHTML;
+ok(/2 equipos disponibles/.test(lst) && /Samsung/.test(lst) && /Motorola/.test(lst) && !/iPhone/.test(lst), 'sin escribir nada ya muestra todos los disponibles (no los reservados)', lst.slice(0, 160));
+const cj = fs.readFileSync(DIR + 'caja.js', 'utf8');
+ok(/planModalidad\('ahorro'\);\s*\/\/[^\n]*\n\s*try \{ listenCajaStock\(\); \}/.test(cj), 'al abrir "Nuevo plan" pide el stock aunque no se haya abierto "Vender equipo"');
+ok(/const pf = document\.getElementById\('planform-modal'\);\s*if \(pf && !pf\.classList\.contains\('hidden'\)\) _planBuscarStock\(\)/.test(cj), 'y cuando llega, la lista se completa sola');
+
+console.log('\n8) La pantalla');
 const ch = fs.readFileSync(DIR + 'caja.html', 'utf8');
 ok(/onclick="planModalidad\('llevaYa'\)"/.test(ch) && /Se lo lleva hoy y paga en cuotas/.test(ch), 'en "Nuevo plan": 🐷 Ahorra / 🤝 Se lo lleva hoy');
 ok(/id="pf-ncuotas"/.test(ch) && /id="pf-primera"/.test(ch) && /<script src="plan-cuotas\.js"><\/script>/.test(ch), 'cuántas cuotas, cada cuántos días, la primera; y carga plan-cuotas.js');
