@@ -60,6 +60,9 @@ function vrFila(p, ahora) {
     pago: x.forma_pago || '', vendedor: x.vendedor || '',
     garantiaHasta: hasta, enGarantia: !!tHasta && tHasta >= (ahora || Date.now()),
     tieneComprobante: !!p.ventaComprobante,
+    // 🤝 Se lo llevó en cuotas y todavía debe (caja.js lo pone al día con cada
+    // pago). Alan (24/12): "agregá la etiqueta de lo que deben"
+    debe: Math.max(0, Number(p.planDebe) || 0),
   };
 }
 
@@ -78,12 +81,13 @@ function vrFiltrar(filas, f) {
     if (f && f.mes && r.mes !== f.mes) return false;
     if (f && f.tipo === 'garantia' && !r.enGarantia) return false;
     if (f && f.tipo === 'sindatos' && !r.sinComprador) return false;
+    if (f && f.tipo === 'deben' && !(r.debe > 0)) return false;
     if (!q) return true;
     // Números largos: IMEI, teléfono o DNI (con o sin espacios y guiones)
     if (soloNum.length >= 4 && soloNum.length === q.replace(/[\s.\-()+]/g, '').length) {
       return [r.imei, r.imei2, r.tel, r.dni].some(v => String(v).replace(/\D/g, '').includes(soloNum));
     }
-    const texto = _vrNorm([r.equipo, r.color, r.nombre, r.tel, r.dni, r.imei, r.pago, r.vendedor].join(' '));
+    const texto = _vrNorm([r.equipo, r.color, r.nombre, r.tel, r.dni, r.imei, r.pago, r.vendedor, r.debe > 0 ? 'debe' : ''].join(' '));
     return q.split(/\s+/).every(w => texto.includes(w));
   });
 }
@@ -101,10 +105,10 @@ function _vrFecha(iso) {
 // ── Excel (CSV con ; para el Excel en castellano) ──────────
 function vrCsv(filas, conPlata) {
   const c = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const cab = ['Fecha', 'Equipo', 'Color', 'IMEI', 'IMEI 2', 'Comprador', 'Teléfono', 'DNI'].concat(conPlata ? ['Precio'] : [], ['Forma de pago', 'Vendió', 'Garantía hasta']);
+  const cab = ['Fecha', 'Equipo', 'Color', 'IMEI', 'IMEI 2', 'Comprador', 'Teléfono', 'DNI'].concat(conPlata ? ['Precio'] : [], ['Forma de pago', 'Vendió', 'Garantía hasta'], conPlata ? ['Debe'] : []);
   const filasTxt = (filas || []).map(r => [
     String(r.fecha).slice(0, 10), r.equipo, r.color, r.imei, r.imei2, r.nombre, r.tel, r.dni,
-  ].concat(conPlata ? [r.precio || ''] : [], [r.pago, r.vendedor, r.garantiaHasta ? String(r.garantiaHasta).slice(0, 10) : '']).map(c).join(';'));
+  ].concat(conPlata ? [r.precio || ''] : [], [r.pago, r.vendedor, r.garantiaHasta ? String(r.garantiaHasta).slice(0, 10) : ''], conPlata ? [r.debe || ''] : []).map(c).join(';'));
   return '﻿' + [cab.join(';')].concat(filasTxt).join('\r\n');
 }
 
@@ -198,6 +202,7 @@ function _vrEstilos() {
   .vr-precio{font-weight:800;font-size:1.02rem}
   .vr-gar{display:inline-block;border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:700;margin-top:3px}
   .vr-gar.si{background:#dcfce7;color:#166534}.vr-gar.no{background:#f1f5f9;color:#64748b}
+  .vr-gar.vr-debe{background:#fef3c7;color:#92400e}body.dark .vr-gar.vr-debe{background:rgba(217,119,6,.22);color:#fcd34d}
   body.dark .vr-gar.si{background:rgba(22,163,74,.2);color:#86efac}body.dark .vr-gar.no{background:rgba(148,163,184,.15);color:#94a3b8}
   .vr-acc{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
   .vr-acc button{border:1px solid var(--border,#ddd);background:transparent;color:inherit;border-radius:9px;padding:6px 10px;font:inherit;font-size:.78rem;font-weight:700;cursor:pointer}
@@ -223,6 +228,7 @@ async function vrAbrir() {
         <button type="button" class="vr-chip on" data-t="todos" onclick="vrTipo('todos')">Todos</button>
         <button type="button" class="vr-chip" data-t="garantia" onclick="vrTipo('garantia')">🛡️ En garantía</button>
         <button type="button" class="vr-chip" data-t="sindatos" onclick="vrTipo('sindatos')">⚠️ Sin datos del comprador</button>
+        <button type="button" class="vr-chip" data-t="deben" onclick="vrTipo('deben')">🤝 Deben</button>
       </div>
     </div>
     <div class="vr-lista" id="vr-lista"><p class="vr-vacio">Cargando los equipos vendidos…</p></div>`;
@@ -264,8 +270,10 @@ function vrPintar() {
   if (cuenta) {
     const total = filas.reduce((s, r) => s + r.precio, 0);
     const sinDatos = _vrLista.filter(r => r.sinComprador).length;
+    const deben = filas.reduce((s, r) => s + (r.debe || 0), 0);
     cuenta.textContent = `${filas.length} de ${_vrLista.length} venta${_vrLista.length === 1 ? '' : 's'}`
       + (plata && filas.length ? ` · ${_vrPlata(total)}` : '')
+      + (plata && deben ? ` · te deben ${_vrPlata(deben)}` : '')
       + (sinDatos ? ` · ${sinDatos} sin datos del comprador` : '');
   }
   if (!filas.length) {
@@ -289,7 +297,7 @@ function vrPintar() {
         ${cli}
         <div class="vr-sub">${[r.pago && '💳 ' + r.pago, r.vendedor && '🧑‍💼 vendió ' + r.vendedor].filter(Boolean).map(_vrEsc).join(' · ')}</div>
       </div>
-      <div class="vr-der">${plata && r.precio ? `<div class="vr-precio">${_vrPlata(r.precio)}</div>` : ''}${gar}</div>
+      <div class="vr-der">${plata && r.precio ? `<div class="vr-precio">${_vrPlata(r.precio)}</div>` : ''}${gar}${r.debe > 0 ? `<br><span class="vr-gar vr-debe">🤝 ${plata ? 'debe ' + _vrPlata(r.debe) : 'debe plata'}</span>` : ''}</div>
       <div class="vr-acc">
         ${typeof reimprimirVentaA5 === 'function' ? `<button type="button" onclick="reimprimirVentaA5('${id}')">🧾 Comprobante A5</button>` : ''}
         ${r.tel ? `<button type="button" onclick="vrWhatsApp('${id}')">🟢 WhatsApp</button>` : ''}

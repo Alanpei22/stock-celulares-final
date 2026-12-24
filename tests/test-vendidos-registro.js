@@ -46,6 +46,13 @@ const csv = run('vrCsv(_F, true)');
 ok(csv.startsWith('﻿') && /^.?Fecha;Equipo;Color;IMEI;IMEI 2;Comprador;Teléfono;DNI;Precio;Forma de pago;Vendió;Garantía hasta/.test(csv), 'columnas con ; (para el Excel en castellano)');
 ok(/2026-12-08;Samsung A32 128GB;;356789102345678;;Ana Gómez;11 2345-6789;30111222;150000;Efectivo;Nacho;2027-03-0/.test(csv), 'una fila por venta', csv.split('\r\n')[1]);
 ok(!/Precio/.test(run('vrCsv(_F, false)')), 'sin modo dueño, el Excel va sin precios');
+// 🤝 Los que se llevaron el equipo en cuotas y todavía deben (Alan, 24/12)
+const FD = run(`vrFilas([{ id: 'q', vendido: true, marca: 'Motorola', modelo: 'Edge 50', fecha_venta: '2026-12-24T15:00:00Z', forma_pago: 'Plan en cuotas', planId: 'p1', planDebe: 100000 },
+  { id: 'r', vendido: true, marca: 'Moto', modelo: 'E13', fecha_venta: '2026-12-20T15:00:00Z', forma_pago: 'Plan en cuotas', planId: 'p2', planDebe: 0 }], ${AHORA})`);
+ok(FD[0].debe === 100000 && FD[1].debe === 0, 'cada venta sabe cuánto le deben (0 si ya pagó todo)', FD.map(r => r.debe));
+ok(run(`vrFiltrar(${JSON.stringify(FD)}, { tipo: 'deben' }).map(r => r.id).join()`) === 'q', 'filtro "🤝 Deben": solo los que todavía deben');
+ok(/Debe$/m.test(run(`vrCsv(${JSON.stringify(FD)}, true)`).split('\r\n')[0]) && !/Debe/.test(run(`vrCsv(${JSON.stringify(FD)}, false)`)), 'el Excel del dueño trae la columna "Debe"');
+ok(/🤝 \$\{plata \? 'debe ' \+ _vrPlata\(r\.debe\) : 'debe plata'\}/.test(leer('vendidos-registro.js')) && /data-t="deben"/.test(leer('vendidos-registro.js')), 'la etiqueta "🤝 debe $X" en cada venta y el botón "🤝 Deben"');
 
 console.log('\n4) Enganchado');
 ok(/src="vendidos-registro\.js"/.test(leer('index.html')) && /src="vendidos-registro\.js"/.test(leer('caja.html')), 'en la página principal y en la caja');
