@@ -1794,7 +1794,7 @@ function planModalidad(m) {
   txt('pf-pago1-lbl', ya ? 'Deja hoy' : 'Monto');
   txt('pf-buscar-lbl', ya ? 'Buscar en el stock * (sale vendido hoy)' : 'Buscar en el stock (opcional)');
   const btn = document.getElementById('pf-confirm');
-  if (btn) btn.textContent = ya ? '🤝 Entregar en cuotas' : '🐷 Crear el plan';
+  if (btn) btn.textContent = ya ? '🤝 Entregar' : '🐷 Crear el plan';
   _planElegidoCartel();   // el cartel del equipo elegido cambia ("reservado" / "vendido")
   planCuotasPreview();
 }
@@ -2128,6 +2128,8 @@ function openPlanPago() {
   if (!p) return;
   const set = (k, v) => { const el = document.getElementById(k); if (el) el.value = v == null ? '' : String(v); };
   const cq = _planCuotas(p);
+  const tit = document.getElementById('pp-titulo'); if (tit) tit.textContent = cq ? '💵 Pago de cuota' : '💵 Entrega del plan';
+  const btnPago = document.getElementById('pp-confirm'); if (btnPago) btnPago.textContent = cq ? '💵 Registrar el pago' : '💵 Registrar la entrega';
   // 🤝 En cuotas se propone lo que falta de la cuota que corresponde
   set('pp-monto', cq && cq.proxima ? cq.proxima.falta : (p.cuotaSugerida || ''));
   set('pp-metodo', 'Efectivo');
