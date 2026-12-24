@@ -113,6 +113,9 @@ async function cargarVendidos(forzar) {
         _stockVendidos = guardado.lista;
         _vendidosCargados = true;
         _stockPintar();
+        // Lo vendido después de guardar la lista (vendidos-registro.js): si
+        // no, recién aparecía cuando vencían las 6 horas
+        if (typeof vrAlDia === 'function') vrAlDia(_stockVendidos).catch(() => {});
         return _stockVendidos;
       }
     } catch {}

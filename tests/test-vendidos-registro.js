@@ -54,5 +54,21 @@ const src = leer('vendidos-registro.js');
 ok(/if \(typeof cargarVendidos === 'function'\) return cargarVendidos\(forzar\)/.test(src) && /Date\.now\(\) - g\.t < VR_TTL/.test(src), 'cupo: usa los vendidos que ya trae el Stock (o su caché)');
 ok(/reimprimirVentaA5\('\$\{id\}'\)/.test(src) && /vrWhatsApp\('\$\{id\}'\)/.test(src) && /openDetail\('\$\{id\}'\)/.test(src), 'desde cada venta: comprobante A5, WhatsApp y la ficha');
 
+(async () => {
+console.log('\n4) Lo vendido después de guardar la lista (Alan, 24/12: "vendí hoy y no figuran")');
+const GUARDADA = { t: Date.parse('2026-12-24T12:00:00Z'), lista: [{ id: 'a', vendido: true, marca: 'Samsung', modelo: 'A32', fecha_venta: '2026-12-08T15:00:00.000Z' }] };
+let PEDIDO = null, GUARDO = null;
+ctx.localStorage = { getItem: k => k === 'stockVendidosCache' ? JSON.stringify(GUARDADA) : null, setItem: (k, v) => { GUARDO = JSON.parse(v); } };
+ctx.db = { collection: () => ({ where: (c, o, v) => { PEDIDO = [c, o, v]; return { get: async () => ({ size: 2, docs: [
+  { id: 'n1', data: () => ({ vendido: true, marca: 'Motorola', modelo: 'Edge 50', fecha_venta: '2026-12-24T15:30:00.000Z', fotos: ['x'] }) },
+  { id: 'n2', data: () => ({ vendido: false, marca: 'Volvió', modelo: 'al stock', fecha_venta: '2026-12-24T14:00:00.000Z' }) },
+] }) }; } }) };
+const nueva = await run('vrAlDia(' + JSON.stringify(GUARDADA.lista) + ')');
+ok(PEDIDO && PEDIDO[0] === 'fecha_venta' && PEDIDO[1] === '>=' && PEDIDO[2] === '2026-12-24T11:45:00.000Z', 'pide solo los vendidos desde que se guardó la lista (pocas lecturas)', PEDIDO);
+ok(nueva.map(p => p.id).join() === 'a,n1' && !nueva[1].fotos, 'suma los nuevos (sin fotos) y no los que volvieron al stock', nueva.map(p => p.id));
+ok(GUARDO && GUARDO.t === GUARDADA.t && GUARDO.lista.length === 2, 'y deja la lista guardada al día (sin cambiar cuándo vence)');
+ok(/_vrLista = vrFilas\(await vrAlDia\(await vrCargar\(\)\)\)/.test(src) && /if \(typeof vrAlDia === 'function'\) vrAlDia\(_stockVendidos\)/.test(leer('app.js')), 'al abrir el registro y la lista de vendidos del Stock');
+
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);
+})();

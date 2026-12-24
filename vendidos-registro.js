@@ -127,6 +127,47 @@ async function vrCargar(forzar) {
 // ══════════════════════════════════════════════════════════
 //  LA PANTALLA
 // ══════════════════════════════════════════════════════════
+// Alan (24/12): "hay equipos que vendí hoy y no figuran acá". La lista se
+// guarda en el aparato 6 horas (para no leer los 500 vendidos en cada
+// apertura): lo vendido DESPUÉS de guardarla no aparecía hasta que vencía.
+// Ahora, al abrir, se piden solo los vendidos desde que se guardó (una
+// consulta por fecha_venta: pocos documentos) y se suman a la lista.
+async function vrAlDia(lista) {
+  lista = Array.isArray(lista) ? lista : [];
+  if (typeof db === 'undefined' || !db) return lista;
+  let g = null;
+  try { g = JSON.parse(localStorage.getItem(VR_CACHE) || 'null'); } catch (e) {}
+  // Desde un rato antes de guardarla, por si un reloj anda corrido
+  const desde = new Date(((g && g.t) || (Date.now() - VR_TTL)) - 15 * 60e3).toISOString();
+  let snap;
+  try { snap = await db.collection('stock').where('fecha_venta', '>=', desde).get(); }
+  catch (e) { console.warn('[vendidos] los nuevos:', e && e.message); return lista; }
+  if (typeof cupoContar === 'function') cupoContar('stock (vendidos nuevos)', snap.size);
+  if (!snap.size) return lista;
+  const porId = new Map(lista.map(p => [p.id, p]));
+  const cambios = [];
+  snap.docs.forEach(d => {
+    const { fotos, foto, ...x } = d.data();
+    if (x.vendido) porId.set(d.id, Object.assign({ id: d.id }, x)); else porId.delete(d.id);
+    cambios.push(Object.assign({ id: d.id }, d.data()));
+  });
+  const nueva = [...porId.values()];
+  // La lista guardada queda al día (sin cambiar cuándo vence)
+  try { if (g && g.t) localStorage.setItem(VR_CACHE, JSON.stringify({ t: g.t, lista: nueva })); } catch (e) {}
+  // En Stock (index.html) la misma lista está en memoria: también se pone al día
+  try {
+    if (typeof _stockVendidos !== 'undefined' && Array.isArray(_stockVendidos)) {
+      cambios.forEach(c => {
+        const i = _stockVendidos.findIndex(v => v.id === c.id);
+        if (c.vendido) { if (i >= 0) _stockVendidos[i] = c; else _stockVendidos.push(c); }
+        else if (i >= 0) _stockVendidos.splice(i, 1);
+      });
+      if (typeof _stockPintar === 'function') _stockPintar();
+    }
+  } catch (e) {}
+  return nueva;
+}
+
 function _vrEstilos() {
   if (document.getElementById('vr-css')) return;
   const s = document.createElement('style');
@@ -188,7 +229,7 @@ async function vrAbrir() {
   document.body.appendChild(ov); document.body.appendChild(m);
   _vrFiltro = { q: '', mes: '', tipo: 'todos' };
   try {
-    _vrLista = vrFilas(await vrCargar());
+    _vrLista = vrFilas(await vrAlDia(await vrCargar()));
   } catch (e) {
     console.error('[vendidos] cargar:', e);
     const l = document.getElementById('vr-lista');
