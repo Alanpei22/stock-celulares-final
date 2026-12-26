@@ -56,9 +56,9 @@ function _vpTamLocal(txt) {
   return n <= 16 ? 3.2 : n <= 22 ? 2.6 : 2.2;   // más largo: se corta con "…"
 }
 
-// Copito / asterisco blanco del diseño
-const _VP_COPO = '<svg viewBox="0 0 10 10"><g stroke="#fff" stroke-width="1.3" stroke-linecap="round">'
-  + '<line x1="5" y1="1" x2="5" y2="9"/><line x1="1.5" y1="3" x2="8.5" y2="7"/><line x1="1.5" y1="7" x2="8.5" y2="3"/></g></svg>';
+// (Los dos copitos de nieve del diseño se sacaron el 26/12: Alan, "sacá
+// todo lo que tenga que ver con Navidad". Los regalitos quedan: van con
+// "¡TE LO REGALO!".)
 
 // Los tres regalitos del pie (rojo, amarillo, lila)
 function _vpRegalo(c, cinta, x, w, h) {
@@ -82,7 +82,6 @@ function vpVale(v) {
   <div class="v-arriba">
     <img class="v-mascota" src="marca/vale-mascota.png" alt="TechPoint">
     <div class="v-burbuja">¡TE LO REGALO!</div>
-    <i class="v-copo v-copo--1">${_VP_COPO}</i><i class="v-copo v-copo--2">${_VP_COPO}</i>
     <div class="v-gratis">¡GRATIS!</div>
     <div class="v-protector">PROTECTOR DE PANTALLA</div>
     <div class="v-pill">+ COLOCACIÓN INCLUIDA</div>
@@ -127,10 +126,6 @@ body{font-family:'Fredoka','Arial Rounded MT Bold','Segoe UI',system-ui,sans-ser
   display:flex;align-items:center;justify-content:center;font-weight:700;font-size:3.85mm;color:#4a2a85;letter-spacing:.05mm}
 .v-burbuja::after{content:'';position:absolute;left:-1.6mm;bottom:1mm;border-style:solid;border-width:1.4mm 2.2mm 1.4mm 0;
   border-color:transparent #fff transparent transparent}
-.v-copo{position:absolute;display:block}
-.v-copo svg{display:block;width:100%;height:100%}
-.v-copo--1{left:86.6mm;top:4.6mm;width:4.2mm;height:4.2mm}
-.v-copo--2{left:35.6mm;top:32.4mm;width:2.6mm;height:2.6mm}
 .v-gratis{position:absolute;left:40.2mm;top:11.4mm;font-weight:700;font-size:12mm;line-height:1;color:#fec644;
   letter-spacing:.1mm;text-shadow:0 .7mm 0 #2e1a55,.35mm .35mm 0 #2e1a55,-.2mm .5mm 0 #2e1a55}
 .v-protector{position:absolute;left:40.6mm;top:24.9mm;font-weight:600;font-size:3.9mm;line-height:1;color:#fff;letter-spacing:.08mm;white-space:nowrap}
