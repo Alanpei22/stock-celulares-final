@@ -76,7 +76,7 @@ function armarLector(fuenteEnvoltorio) {
 
 function envoltorioDeLaApp() {
   const src = fs.readFileSync(DIR + 'escaner.js', 'utf8');
-  const desde = src.indexOf('function _escLectorZxing()');
+  const desde = src.indexOf('function _escLectorZxing(');
   const hasta = src.indexOf('\n}\n', desde) + 3;
   return src.slice(desde, hasta);
 }

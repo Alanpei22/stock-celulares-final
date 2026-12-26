@@ -9,6 +9,7 @@ const DIR = path.join(__dirname, '..') + '/';
 let fails = 0;
 const ok = (c, l, x) => { console.log((c ? '  OK  ' : '  FAIL') + ' · ' + l + (c ? '' : '  → ' + JSON.stringify(x))); if (!c) fails++; };
 const leer = f => fs.readFileSync(DIR + f, 'utf8');
+const lqLeerCodigoDe = u => { const r = vm.runInContext(`lqLeerCodigo(${JSON.stringify(u)})`, ctx); return r && r.nOrden; };
 
 const els = {};
 const nuevoEl = () => ({ innerHTML: '', id: '', className: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
@@ -199,6 +200,32 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   ctx.lqAbrir('r1');
   ok(!/Marcar listo igual/.test(els['lq-modal'].innerHTML), 'sin una falla de verdad, el empleado no ve "Marcar listo igual"');
   ctx.firebase.storage = putOrig;
+
+  console.log('\nX) El QR de la etiqueta se lee (Alan, 26/12: "cuando lo escaneo no hace nada")');
+  // El QR como lo arma la app (qr.js), dibujado a 3 puntos por cuadradito
+  // como en la térmica, y leído con el jsQR que usa el iPhone
+  const cq = { console, Math, Array, String, Number, Uint8Array, Uint8ClampedArray, Int32Array, Object, JSON, Error, Map, Set, Symbol, RegExp, TextEncoder, TextDecoder };
+  cq.window = cq; cq.self = cq; cq.globalThis = cq;
+  vm.createContext(cq);
+  vm.runInContext(leer('qr.js'), cq, { filename: 'qr.js' });
+  vm.runInContext(leer('vendor/jsqr.min.js'), cq, { filename: 'jsqr.min.js' });
+  const url = 'https://stock-celulares-final.vercel.app/?r=10457';
+  const M = vm.runInContext(`qrMatriz(${JSON.stringify(url)})`, cq);
+  const px = 3, marco = 4, lado = (M.length + 2 * marco) * px;
+  const img = new Uint8ClampedArray(lado * lado * 4).fill(255);
+  M.forEach((fila, y) => fila.forEach((negro, x) => {
+    if (!negro) return;
+    for (let dy = 0; dy < px; dy++) for (let dx = 0; dx < px; dx++) {
+      const i = (((y + marco) * px + dy) * lado + (x + marco) * px + dx) * 4; img[i] = img[i + 1] = img[i + 2] = 0;
+    }
+  }));
+  cq.__img = img;
+  const leido = vm.runInContext(`(jsQR || window.jsQR)(__img, ${lado}, ${lado})`, cq);
+  ok(leido && leido.data === url, 'el QR de la etiqueta (a 3 puntos por cuadradito) se lee y trae el link de la orden', leido && leido.data);
+  ok(lqLeerCodigoDe(url) === 10457, 'y ese link abre la orden 10457');
+  const lq = leer('listo-qr.js'), es = leer('escaner.js');
+  ok(/soloQR: true,/.test(lq) && /validar: raw => \(lqLeerCodigo\(raw\) \? raw : ''\)/.test(lq), 'el lector de reparaciones busca SOLO QR y lo que no es de una etiqueta no lo cierra');
+  ok(/const conJsqr = !nativo && !!opts\.soloQR && await _escCargarJsqr\(\);/.test(es) && /sc\.src = 'vendor\/jsqr\.min\.js';/.test(es), 'en el iPhone (sin lector propio) usa jsQR para el QR');
 
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);

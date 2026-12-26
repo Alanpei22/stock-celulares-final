@@ -247,7 +247,7 @@ console.log('\n7d) El envoltorio contra la ZXing DE VERDAD');
   vm.createContext(c2);
   vm.runInContext(fs.readFileSync(DIR + 'vendor/zxing.min.js', 'utf8'), c2, { filename: 'zxing.min.js' });
   const fuente = fs.readFileSync(DIR + 'escaner.js', 'utf8');
-  const desde = fuente.indexOf('function _escLectorZxing()');
+  const desde = fuente.indexOf('function _escLectorZxing(');
   const hasta = fuente.indexOf('\n}\n', desde) + 3;
   vm.runInContext(fuente.slice(desde, hasta), c2, { filename: 'envoltorio' });
   const lector = vm.runInContext('_escLectorZxing()', c2);

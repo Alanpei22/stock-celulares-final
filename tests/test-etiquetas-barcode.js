@@ -37,7 +37,7 @@ function imagen(b, mod = 3, alto = 120, quiet = 12) {
 // El mismo envoltorio de ZXing que usa la cámara (escaner.js), sin tocar nada.
 function envoltorioDeLaApp() {
   const src = fs.readFileSync(DIR + 'escaner.js', 'utf8');
-  const desde = src.indexOf('function _escLectorZxing()');
+  const desde = src.indexOf('function _escLectorZxing(');
   return src.slice(desde, src.indexOf('\n}\n', desde) + 3);
 }
 

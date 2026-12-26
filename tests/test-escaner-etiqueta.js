@@ -37,7 +37,7 @@ ok(ctx.escBordesBarras(liso, W, H) === null, 'sin barras: nada');
 
 console.log('\n3) Enganchado');
 const src = leer('escaner.js');
-ok(/_escLector = nativo \? _escLectorNativo\(\) : _escLectorZxing\(\);/.test(src), 'los dos motores (Android y respaldo) prueban las franjas');
+ok(/_escLector = nativo \? _escLectorNativo\(!!opts\.soloQR\) : conJsqr \? _escLectorJsqr\(\) : _escLectorZxing\(!!opts\.soloQR\);/.test(src), 'los dos motores (Android y respaldo) prueban las franjas (y con soloQR, jsQR en el iPhone)');
 ok(/escBordesBarras\(g\.getImageData/.test(src) && /for \(const k of \[0\.01, 0\.005, 0\.02\]\)/.test(src), 'el de respaldo recorta justo en las barras, con poco margen');
 ok(/reader\.decode\(video\)/.test(src), 'y sigue probando el cuadro entero (los EAN de las cajas)');
 ok(/llene casi todo el ancho del recuadro/.test(src), 'si no lee, dice que el código tiene que llenar el recuadro');

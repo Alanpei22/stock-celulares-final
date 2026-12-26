@@ -68,6 +68,46 @@ function _escCargarZxing() {
   return _escZxingCarga;
 }
 
+// jsQR: solo para QR, en el iPhone (opts.soloQR). 130 KB, se baja una vez.
+let _escJsqrCarga = null;
+function _escCargarJsqr() {
+  if (typeof jsQR === 'function') return Promise.resolve(true);
+  if (_escJsqrCarga) return _escJsqrCarga;
+  _escJsqrCarga = new Promise(res => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/jsqr.min.js';
+    sc.onload = () => res(typeof jsQR === 'function');
+    sc.onerror = () => { _escJsqrCarga = null; res(false); };
+    document.head.appendChild(sc);
+  });
+  return _escJsqrCarga;
+}
+// Misma forma que BarcodeDetector. Turna el cuadro entero (achicado a 800 de
+// ancho) con un cuadrado del centro, donde apuntás.
+function _escLectorJsqr() {
+  let lienzo = null, n = 0;
+  const leer = (fuente, sx, sy, sw, sh, max) => {
+    if (!lienzo) lienzo = document.createElement('canvas');
+    const k = Math.min(1, max / Math.max(sw, sh));
+    lienzo.width = Math.round(sw * k); lienzo.height = Math.round(sh * k);
+    const g = lienzo.getContext('2d', { willReadFrequently: true });
+    g.drawImage(fuente, sx, sy, sw, sh, 0, 0, lienzo.width, lienzo.height);
+    const q = jsQR(g.getImageData(0, 0, lienzo.width, lienzo.height).data, lienzo.width, lienzo.height, { inversionAttempts: 'dontInvert' });
+    return q && q.data ? q.data : '';
+  };
+  return {
+    async detect(video) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return [];
+      let t = '';
+      if (n++ % 2 === 0) t = leer(video, 0, 0, vw, vh, 800);
+      else { const lado = Math.round(Math.min(vw, vh) * 0.75); t = leer(video, Math.round((vw - lado) / 2), Math.round((vh - lado) / 2), lado, lado, 700); }
+      return t ? [{ rawValue: t }] : [];
+    },
+    stop() {},
+  };
+}
+
 // ── Recortes del cuadro ─────────────────────────────────────
 // Alan (18/11): "no funciona el lector de código de barras" con la etiqueta
 // del proveedor (un Code 128 finito con el IMEI). Probado con su foto: sobre
@@ -142,15 +182,36 @@ function escBordesBarras(datos, ancho, alto) {
   return mejor;
 }
 
+// ── Solo QR (la etiqueta de las reparaciones) ─────────────────
+// Alan (26/12): "el QR de las etiquetas de reparación, cuando lo escaneo no
+// hace nada". Probado con la etiqueta como sale de la térmica: en el iPhone
+// (lector de respaldo) las franjas horizontales, pensadas para barras finas,
+// leían a veces un "código de barras" de mentira en el texto de la etiqueta
+// (p. ej. 44441111) y el lector se cerraba con eso; y con la etiqueta cerca
+// (lo natural: es chiquita) el cuadro entero no lo encontraba nunca. Con
+// opts.soloQR se busca SOLO QR, en el cuadro entero y en un cuadrado del
+// centro (donde apuntás), achicado a un tamaño que el lector maneja bien.
+let _escCuadro = null;
+function _escCentro(video, frac, max) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const lado = Math.round(Math.min(vw, vh) * frac);
+  if (!_escCuadro) _escCuadro = document.createElement('canvas');
+  const k = Math.min(1, max / lado);
+  _escCuadro.width = _escCuadro.height = Math.round(lado * k);
+  _escCuadro.getContext('2d').drawImage(video, Math.round((vw - lado) / 2), Math.round((vh - lado) / 2), lado, lado, 0, 0, _escCuadro.width, _escCuadro.height);
+  return _escCuadro;
+}
+
 // El lector del navegador (Android) también prueba las franjas si en el
-// cuadro entero no encontró nada
-function _escLectorNativo() {
-  const det = new BarcodeDetector({ formats: ESCANER_FORMATOS });
+// cuadro entero no encontró nada (con soloQR, un cuadrado del centro)
+function _escLectorNativo(soloQR) {
+  const det = new BarcodeDetector({ formats: soloQR ? ['qr_code'] : ESCANER_FORMATOS });
   let vuelta = 0;
   return {
     async detect(video) {
       const r = await det.detect(video);
       if (r && r.length) return r;
+      if (soloQR) { try { return await det.detect(_escCentro(video, (vuelta++ % 2) ? 0.6 : 0.9, 900)); } catch { return []; } }
       // Una franja por vuelta, para no cargar el celu
       const rs = escRecortes(video.videoWidth, video.videoHeight);
       const f = rs[vuelta++ % rs.length];
@@ -162,13 +223,13 @@ function _escLectorNativo() {
 
 // Envoltorio con la MISMA forma que BarcodeDetector: detect(video) → [{rawValue}].
 // Así el resto del archivo no sabe cuál de los dos motores está usando.
-function _escLectorZxing() {
+function _escLectorZxing(soloQR) {
   const Z = ZXing;
   let hints = null;
   try {
     hints = new Map();
     const F = Z.BarcodeFormat;
-    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, soloQR ? [F.QR_CODE] : [
       F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.CODABAR, F.QR_CODE,
     ]);
     // OJO: NADA de TRY_HARDER. Suena a que ayuda, pero en esta versión de ZXing
@@ -221,6 +282,22 @@ function _escLectorZxing() {
     async detect(video) {
       const t0 = _escAhora();
       const n = _vuelta++;
+      // Solo QR: el cuadrado del centro (grande y más chico, turnándose) y,
+      // una vuelta de cada tres, el cuadro entero. Nada de franjas.
+      if (soloQR) {
+        const puede = !!(video.videoWidth && typeof document !== 'undefined' && document.createElement && Z.HTMLCanvasElementLuminanceSource && Z.HybridBinarizer);
+        if (puede && n % 3 !== 2) {
+          for (const frac of (n % 3 === 0 ? [0.9, 0.6] : [0.6, 0.9])) {
+            for (let i = 0; i < 2; i++) { const t = leer(_escCentro(video, frac, 800)); if (t) return [{ rawValue: t }]; }
+            if (_escAhora() - t0 > TOPE_MS) return [];
+          }
+          return [];
+        }
+        for (let i = 0; i < 2; i++) {
+          try { const txt = texto(reader.decode(video)); if (txt) return [{ rawValue: txt }]; } catch { /* sin código */ }
+        }
+        return [];
+      }
       // (typeof: las pruebas cargan solo esta función, sin las de recortes)
       const puedeFranjas = !!(video.videoWidth && typeof escRecortes === 'function' && typeof document !== 'undefined' && document.createElement
           && Z.HTMLCanvasElementLuminanceSource && Z.HybridBinarizer);
@@ -289,8 +366,12 @@ async function abrirEscaner(cb, opts = {}) {
   }
 
   // Motor: el del navegador si está; si no, el de respaldo (se baja una vez).
+  // Solo QR sin lector propio (iPhone): jsQR, que lee los QR chicos de la
+  // térmica mucho mejor que ZXing (probado con la etiqueta de reparación:
+  // jsQR los leyó todos; ZXing, varios no). Si no baja, sigue con ZXing.
   const nativo = await _escNativo();
-  if (!nativo) {
+  const conJsqr = !nativo && !!opts.soloQR && await _escCargarJsqr();
+  if (!nativo && !conJsqr) {
     _escEstado('Preparando el lector…');
     toast('Preparando el lector por primera vez…', 'info');
     if (!(await _escCargarZxing())) {
@@ -336,14 +417,16 @@ async function abrirEscaner(cb, opts = {}) {
   _escZoomUtil();
   _escMostrarLinterna();
 
-  _escLector = nativo ? _escLectorNativo() : _escLectorZxing();
+  _escLector = nativo ? _escLectorNativo(!!opts.soloQR) : conJsqr ? _escLectorJsqr() : _escLectorZxing(!!opts.soloQR);
   _escEstado('Buscando el código…');
   // Si a los 8 segundos no leyó nada, el problema suele ser distancia o luz.
   // Sin este aviso te quedás mirando la pantalla sin saber qué está pasando.
   _escAyudaTimer = setTimeout(() => {
     // Las etiquetas de los equipos tienen barras muy finas: tienen que llenar
     // el recuadro (probado: más chicas, no se leen)
-    if (_escStream && !_escUltimo.cod) _escEstado('No lo estoy leyendo. Que el código llene casi todo el ancho del recuadro, derecho, con luz y sin reflejo.');
+    if (_escStream && !_escUltimo.cod) _escEstado(opts.soloQR
+      ? 'No lo estoy leyendo. Acercá el QR al centro del recuadro, que se vea entero y nítido, con luz y sin reflejo.'
+      : 'No lo estoy leyendo. Que el código llene casi todo el ancho del recuadro, derecho, con luz y sin reflejo.');
   }, 8000);
   // Alan (21/11): "la app en el celu se frezzea". Antes era un setInterval:
   // cada 220/350 ms arrancaba una búsqueda AUNQUE la anterior no hubiera

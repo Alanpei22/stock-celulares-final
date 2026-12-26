@@ -65,7 +65,15 @@ function repEscanearListo() {
     if (!l) { toast('Ese código no es de la etiqueta de un equipo', 'error'); return; }
     if (l.id) { lqAbrir(l.id); return; }
     if (typeof abrirRepairPorOrden === 'function') abrirRepairPorOrden(l.nOrden);   // la busca aunque sea vieja → lqAbrir
-  }, { titulo: 'Escaneá el QR de la etiqueta del equipo' });
+  }, {
+    titulo: 'Escaneá el QR de la etiqueta del equipo',
+    // Alan (26/12): "cuando lo escaneo no hace nada". Solo QR (un pedazo del
+    // texto de la etiqueta se leía como código de barras) y lo que no es de
+    // una etiqueta no cierra el lector: sigue buscando.
+    soloQR: true,
+    validar: raw => (lqLeerCodigo(raw) ? raw : ''),
+    noSirve: 'Eso no es el QR de la etiqueta. Apuntá al cuadradito de la etiqueta.',
+  });
 }
 
 // Llamado al encontrar la reparación por QR (y por el botón Listo de la ficha)
