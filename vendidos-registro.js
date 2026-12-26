@@ -301,6 +301,7 @@ function vrPintar() {
       <div class="vr-acc">
         ${typeof reimprimirVentaA5 === 'function' ? `<button type="button" onclick="reimprimirVentaA5('${id}')">🧾 Comprobante A5</button>` : ''}
         ${r.tel ? `<button type="button" onclick="vrWhatsApp('${id}')">🟢 WhatsApp</button>` : ''}
+        ${r.tel && typeof resPedirWhatsApp === 'function' ? `<button type="button" onclick="resPedirWhatsApp('${_vrEsc(r.tel)}', '${_vrEsc(String(r.nombre || '').replace(/'/g, ''))}')">⭐ Pedir reseña</button>` : ''}
         ${typeof openDetail === 'function' ? `<button type="button" onclick="vrCerrar();openDetail('${id}')">📱 Ver ficha</button>` : ''}
       </div>
     </div>`;

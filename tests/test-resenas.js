@@ -69,6 +69,19 @@ console.log('\n2) Guardar el link: solo el dueño');
   ok(/<script src="qr\.js"><\/script>[\s\S]*<script src="resenas\.js"><\/script>/.test(leer('caja.html')), 'la caja carga resenas.js (después de qr.js)');
   ok(!/api\.qrserver|chart\.googleapis/.test(leer('resenas.js')), 'el QR se hace en la app, sin servicios de afuera');
 
+  console.log('\n⭐ Pedir la reseña por WhatsApp (Alan, 26/12, con el link de su ficha)');
+  run('RESENAS_CFG = {}');
+  ok(run('resLink()') === 'https://g.page/r/CUtFitlwEHhEEBE/review', 'el link de TechPoint viene cargado (si el dueño carga otro, manda ese)');
+  ok(run('_resNombre("Pérez, Juan")') === 'Juan' && run('_resNombre("MARÍA GÓMEZ")') === 'María' && run('_resNombre("")') === '', 'saluda por el nombre ("Pérez, Juan" → Juan)');
+  ok(/^¡Hola Juan! Gracias por elegir TechPoint/.test(run('resMensaje("Pérez, Juan")')) && /👉 https:\/\/g\.page\/r\/CUtFitlwEHhEEBE\/review$/.test(run('resMensaje("Pérez, Juan")')), 'el mensaje con el link al final');
+  let abierto = null; ctx.waAbrir = u => { abierto = u; }; ctx.tpWaFono = t => '549' + String(t).replace(/\D/g, '');
+  run('resPedirWhatsApp("11 5566-7788", "Juan Pérez")');
+  ok(abierto && abierto.startsWith('https://wa.me/5491155667788?text=') && /CUtFitlwEHhEEBE/.test(decodeURIComponent(abierto)), 'abre el WhatsApp de ese cliente con el mensaje', abierto);
+  run('resPedirWhatsApp("", "")');
+  ok(abierto.startsWith('https://wa.me/?text='), 'sin teléfono, WhatsApp deja elegir a quién mandárselo');
+  ok(/onclick="resPedirWhatsApp\('\$\{esc\(r\.tlf\)\}'/.test(leer('repairs.js')) && /⭐ Pedir reseña/.test(leer('vendidos-registro.js')) && /<script defer src="resenas\.js"><\/script>/.test(leer('index.html')),
+    'el botón ⭐ Pedir reseña en la ficha de la reparación (lista o entregada) y en Equipos vendidos');
+
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);
 })();

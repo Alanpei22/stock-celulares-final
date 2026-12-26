@@ -11,6 +11,31 @@
 
 let RESENAS_CFG = null;   // { caseros: 'https://…' }
 
+// El link de "Pedir reseñas" de la ficha de Google (Alan, 26/12). Si el dueño
+// carga otro desde la pantalla (config/resenas), manda ese.
+const RES_LINK_CASEROS = 'https://g.page/r/CUtFitlwEHhEEBE/review';
+function resLink() { return (RESENAS_CFG && RESENAS_CFG.caseros) || RES_LINK_CASEROS; }
+
+// ── ⭐ Pedir la reseña por WhatsApp ──────────────────────────
+// "Pérez, Juan" → "Juan"; "Juan Pérez" → "Juan"
+function _resNombre(n) {
+  const s = String(n || '').trim();
+  if (!s) return '';
+  const p = s.includes(',') ? s.split(',')[1] : s;
+  const w = String(p || '').trim().split(/\s+/)[0] || '';
+  return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';
+}
+function resMensaje(nombre) {
+  const n = _resNombre(nombre);
+  return `¡Hola${n ? ' ' + n : ''}! Gracias por elegir TechPoint 🙌 Si te gustó la atención, ¿nos dejás una reseña en Google? Nos ayuda un montón ⭐⭐⭐⭐⭐\n👉 ${resLink()}`;
+}
+// Sin teléfono, WhatsApp abre para elegir a quién mandárselo
+function resPedirWhatsApp(tel, nombre) {
+  const fono = tel ? (typeof tpWaFono === 'function' ? tpWaFono(tel) : String(tel).replace(/\D/g, '')) : '';
+  const url = 'https://wa.me/' + fono + '?text=' + encodeURIComponent(resMensaje(nombre));
+  if (typeof waAbrir === 'function') waAbrir(url); else window.open(url, '_blank');
+}
+
 // ¿Es un link que sirva? Tiene que ser https y de Google: un QR pegado en el
 // mostrador que mande a cualquier otro lado sería un problema (y una vez
 // impreso nadie lo revisa).
@@ -41,7 +66,7 @@ async function resAbrir() {
 }
 
 function _resPintar() {
-  const url = (RESENAS_CFG || {}).caseros || '';
+  const url = resLink();
   const dueno = _resDueno();
   const qr = url && typeof qrSvg === 'function' ? qrSvg(url, 46) : '';
   const cuerpo = url ? `
@@ -50,6 +75,7 @@ function _resPintar() {
     <div class="res-btns">
       <button type="button" class="res-ok" onclick="resImprimir('grande')">🖨️ Cartel para el mostrador (A5)</button>
       <button type="button" class="res-sec" onclick="resImprimir('chicos')">🖨️ 4 chiquitos en una hoja A4 (para recortar)</button>
+      <button type="button" class="res-ok" onclick="resPedirWhatsApp('', '')">🟢 Mandar el link por WhatsApp</button>
       <button type="button" class="res-sec" onclick="window.open(${_resAttr(JSON.stringify(url))}, '_blank')">🔗 Probar el link</button>
     </div>` : `
     <p class="res-sub">Todavía no está cargado el link de reseñas de Google.</p>`;
@@ -106,7 +132,7 @@ function resCartelHtml(url, tamano) {
 }
 
 function resImprimir(tamano) {
-  const url = (RESENAS_CFG || {}).caseros;
+  const url = resLink();
   if (!url || typeof qrSvg !== 'function') { toast('Primero cargá el link', 'error'); return; }
   const html = resCartelHtml(url, tamano);
   // La ventana se abre en el toque (si se espera algo antes, Chrome la bloquea)

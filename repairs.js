@@ -3018,6 +3018,10 @@ function openRepairDetail(id) {
   if (r.tlf && r.presupuesto) commBtns.push(`<button class="rep-act rep-act--presup" onclick="sendPresupuestoWA('${id}')"><span class="rep-act__ico">💬</span><span class="rep-act__lbl">Presupuesto</span></button>`);
   commBtns.push(`<button class="rep-act rep-act--ai" onclick="aiRepairWaMessage('${id}')"><span class="rep-act__ico">✨</span><span class="rep-act__lbl">Mensaje IA</span></button>`);
   if (r.tlf) commBtns.push(`<button class="rep-act rep-act--neu" onclick="copyPhone('${esc(r.tlf)}')"><span class="rep-act__ico">📋</span><span class="rep-act__lbl">Copiar tel.</span></button>`);
+  // ⭐ Pedirle la reseña en Google cuando ya está listo o lo retiró (resenas.js)
+  if (r.tlf && (r.estado === 'listo' || r.estado === 'entregado') && typeof resPedirWhatsApp === 'function') {
+    commBtns.push(`<button class="rep-act rep-act--neu" onclick="resPedirWhatsApp('${esc(r.tlf)}', '${esc(String(r.nombre || '').replace(/'/g, ''))}')"><span class="rep-act__ico">⭐</span><span class="rep-act__lbl">Pedir reseña</span></button>`);
+  }
 
   // ── Grupo 2: Gestión (Editar / Ticket / Garantía / Historial) ──
   const mgmtBtns = [];
