@@ -16,6 +16,7 @@ usa la app en el mostrador, no un programador.
   fallaban siempre `test-arca.js` y `test-stats-periodo.js`; ya no: la de
   estadísticas fija la hora de Argentina.) Cualquier falla se arregla antes de
   pushear (mirá la línea de resumen, no solo el final de la salida).
+- Las pruebas corren de a 4 a la vez: no pueden compartir archivos ni puertos.
 - Tests nuevos: se registran en `tests/run.js`, en el objeto `QUE_CUBRE`
   (agregar la línea justo después de `const QUE_CUBRE = {`). Usan `vm` con
   DOM y Firestore de mentira; mirá los que ya existen como modelo.
@@ -37,7 +38,16 @@ usa la app en el mostrador, no un programador.
   propósito (solo lectura, lista blanca de campos).
 - Env vars en Vercel: `FIREBASE_SERVICE_ACCOUNT`, `ANTHROPIC_API_KEY`,
   `QZ_PRIVATE_KEY`, `CRON_SECRET`, Telegram, push. Nunca claves en el repo.
-- Crons: GitHub Actions (`.github/workflows`), no Vercel.
+- **Tareas programadas: las dispara la app, no GitHub.** Los workflows con
+  `schedule` corren solo desde la rama por defecto del repo, que es `main2`
+  (la app vieja): nunca corrieron (se vio el 28/12/2026). Por eso `pulso.js`
+  (cualquier equipo con la app abierta, cada 10 min) llama a
+  `/api/cron?tarea=pulso` y `api/_pulso.js` decide qué toca (`TAREAS_DIA`:
+  parte de las 10:30, resumen 19:15, copia de seguridad), una vez por día
+  (`config/tareas`). Las tareas que NO están ahí (fichadas sin salida, cierre
+  pendiente, demoradas…) siguen sin correr.
+- **Copias de seguridad** (`api/_cron-backup.js`, a Storage `copias/`): diaria
+  y completa por partes. Se ven y se bajan en Stock → menú → 🛟.
 - **Máximo 12 funciones en `/api`** (plan gratis de Vercel). Con 13 Vercel
   rechaza el deploy entero y no se publica nada (pasó del 22/11 al 25/11).
   Un archivo que empieza con `_` no cuenta: las tareas de los crons van en
@@ -97,6 +107,16 @@ usa la app en el mostrador, no un programador.
 - Tabla con la lista real: `node tests/canje.test.js ruta/al/precios.json`.
 
 ## Cosas que no son obvias
+
+- **Precio de una venta de equipo**: usar SIEMPRE `precioCobrado(p)` (utils.js),
+  no `p.precio` (ese es el de lista). La fecha es `fecha_venta`; `fechaVenta`
+  es un error viejo del carrito (`fechaVendido(p)` lee las dos).
+- **Plan en cuotas** (`modalidad: 'llevaYa'`): se guarda en una transacción y se
+  deshace con "Anular el plan" (`plan-anular.js`), nunca borrando el cobro.
+- **Semáforo de la impresora** (`impresora-semaforo.js`): la compu de la caja
+  escribe `latido` y `qz` en `config/impresoraRemota` cada 5 minutos.
+- **Incidentes** (`incidentes.js`): viven en `caja_dueno_movimientos` con
+  `billetera: 'incidente'` (colección solo del dueño); pide PIN.
 
 - **Las reglas de Firebase NO viajan con el push.** Si cambiás
   `firestore.rules` o `storage.rules`, hay que publicarlas en la consola de

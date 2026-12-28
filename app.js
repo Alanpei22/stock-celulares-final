@@ -553,11 +553,13 @@ function toggleHdrMenu() {
         onClick: () => (typeof qzRegistroVer === 'function') && qzRegistroVer() },
     ]),
     // Cuentas y horas del personal, juntos: el menú no pasa de diez renglones
-    sheetGrupo(toggleHdrMenu, 'Empleados', '👥', 'Empleados', 'Cuentas, permisos y horas', [
+    sheetGrupo(toggleHdrMenu, 'Empleados', '👥', 'Empleados', 'Cuentas, permisos, horas e incidentes', [
       { icon: '👥', label: 'Cuentas y permisos', sub: 'Crear cuentas, cambiar contraseñas, desactivar', hide: _soloDueno(),
         onClick: () => (typeof abrirEmpleados === 'function') && abrirEmpleados() },
       { icon: '⏰', label: 'Horas del personal', sub: 'Entradas y salidas, horas por semana y mes', hide: _soloDueno(),
         onClick: () => (typeof abrirHoras === 'function') && abrirHoras() },
+      { icon: '⚠️', label: 'Registro de incidentes', sub: 'Cobros mal hechos, roturas, faltantes: con foto y constancia', hide: _soloDueno(),
+        onClick: () => (typeof incAbrir === 'function') && incAbrir() },
     ]),
     { icon: '⚙️', label: 'Configuración', hide: _soloDueno(), onClick: () => document.getElementById('settings-btn')?.click() },
     sheetGrupo(toggleHdrMenu, 'Datos', '💾', 'Estadísticas, costos y backup', 'Estadísticas, cargar costos, movimientos, exportar, backup', [
@@ -677,11 +679,13 @@ function toggleDashMenu() {
     { icon: '📅', label: 'Estado del día', sub: 'El de "ya estamos abiertos", para WhatsApp e Instagram', hide: _soloDueno(),
       onClick: () => (typeof estAbrir === 'function') && estAbrir() },
     // Cuentas y horas del personal, juntos: el menú no pasa de diez renglones
-    sheetGrupo(toggleDashMenu, 'Empleados', '👥', 'Empleados', 'Cuentas, permisos y horas', [
+    sheetGrupo(toggleDashMenu, 'Empleados', '👥', 'Empleados', 'Cuentas, permisos, horas e incidentes', [
       { icon: '👥', label: 'Cuentas y permisos', sub: 'Crear cuentas, cambiar contraseñas, desactivar', hide: _soloDueno(),
         onClick: () => (typeof abrirEmpleados === 'function') && abrirEmpleados() },
       { icon: '⏰', label: 'Horas del personal', sub: 'Entradas y salidas, horas por semana y mes', hide: _soloDueno(),
         onClick: () => (typeof abrirHoras === 'function') && abrirHoras() },
+      { icon: '⚠️', label: 'Registro de incidentes', sub: 'Cobros mal hechos, roturas, faltantes: con foto y constancia', hide: _soloDueno(),
+        onClick: () => (typeof incAbrir === 'function') && incAbrir() },
     ]),
     { divider: true },
     { icon: '💰', label: 'Ir a caja', onClick: () => location.href = 'caja.html' },
@@ -1421,6 +1425,7 @@ function esc(s) {
 function openForm(id) {
   if (typeof tpFrenar === 'function' && tpFrenar('stock', id ? 'editar equipos' : 'cargar equipos')) return;
   editingId = id || null;
+  if (!id && typeof semRefrescar === 'function') semRefrescar();   // 🟢🔴 la impresora de la caja
   const t = document.getElementById('form-title');
   const btnM = document.getElementById('btn-moneda');
   const helper = document.getElementById('fi-precio-helper');
@@ -2026,6 +2031,8 @@ async function confirmSell() {
   const id = pendingSellId;
   if (!id) return;
   if (typeof cvFalta === 'function' && cvFalta('sell')) return;   // 🧑‍💼 quién vendió
+  // 👤 Sin teléfono del comprador: lo pide (se puede seguir sin). venta-control.js
+  if (typeof vcFaltaComprador === 'function' && vcFaltaComprador({ nombre: 'sell-cli-nombre', dni: 'sell-cli-dni', tel: 'sell-cli-tel' }, () => confirmSell())) return;
   const p          = STOCK.find(x => x.id === id);
   // El nombre tocado en "¿Quién vendió?" es el vendedor (canal-venta.js)
   const vendedor   = (typeof cvLeer === 'function' && cvLeer('sell').vendidoPor) || document.getElementById('sell-vendedor').value;

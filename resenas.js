@@ -36,6 +36,60 @@ function resPedirWhatsApp(tel, nombre) {
   if (typeof waAbrir === 'function') waAbrir(url); else window.open(url, '_blank');
 }
 
+// ── ⭐ Al entregar una reparación, ofrecerlo solo ────────────
+// El botón de la ficha existía, pero hay que acordarse. Al pasar a entregado
+// aparece una tarjetita abajo (no tapa nada ni frena): un toque y sale el
+// WhatsApp. No aparece si es una garantía (vino por un problema), si no hay
+// teléfono, o si a ese cliente ya se le pidió hace poco.
+const RES_ESPERA_DIAS = 120;
+const _resTel = t => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 8 ? d.slice(-8) : ''; };
+function resCorresponde(r, reparaciones, ahora) {
+  if (!r || r.esGarantia || r.resenaPedida) return false;
+  const tel = _resTel(r.tlf);
+  if (!tel) return false;
+  return !(reparaciones || []).some(x => x && x.resenaPedida && _resTel(x.tlf) === tel
+    && (ahora - Date.parse(x.resenaPedida)) < RES_ESPERA_DIAS * 864e5);
+}
+let _resRep = null, _resTimer = null;
+function resOfrecer(r) {
+  if (!resCorresponde(r, typeof REPAIRS !== 'undefined' ? REPAIRS : [], Date.now())) return;
+  _resRep = r;
+  clearInterval(_resTimer);
+  // Si después de entregar se abre el cobro, espera a que se cierre
+  const t0 = Date.now();
+  _resTimer = setInterval(() => {
+    if (Date.now() - t0 > 5 * 60e3) { clearInterval(_resTimer); return; }
+    const tapa = ['cobro-overlay', 'tpent-overlay'].some(id => { const e = document.getElementById(id); return e && !e.classList.contains('hidden'); });
+    if (tapa || Date.now() - t0 < 900) return;
+    clearInterval(_resTimer);
+    _resTarjeta();
+  }, 500);
+}
+function _resTarjeta() {
+  const r = _resRep;
+  if (!r) return;
+  _resEstilos();
+  document.getElementById('res-tarj')?.remove();
+  const n = _resNombre(r.nombre);
+  const d = document.createElement('div');
+  d.id = 'res-tarj';
+  d.innerHTML = `<b>⭐ ¿Le pedimos la reseña${n ? ' a ' + _resAttr(n) : ''}?</b>
+    <div><button type="button" class="si" onclick="resOfrecerSi()">🟢 Mandar WhatsApp</button><button type="button" onclick="resOfrecerNo()">Ahora no</button></div>`;
+  document.body.appendChild(d);
+  _resTimer = setTimeout(resOfrecerNo, 90e3);
+}
+function resOfrecerNo() { clearTimeout(_resTimer); document.getElementById('res-tarj')?.remove(); _resRep = null; }
+function resOfrecerSi() {
+  const r = _resRep;
+  resOfrecerNo();
+  if (!r) return;
+  resPedirWhatsApp(r.tlf, r.nombre);
+  // Queda anotado en la reparación, para no pedírsela dos veces
+  const upd = { resenaPedida: new Date().toISOString() };
+  if (r.id && typeof db !== 'undefined' && db) db.collection('repairs').doc(r.id).update(upd).catch(e => console.warn('reseña pedida:', e && e.code));
+  if (typeof _repPatchLocal === 'function') _repPatchLocal(r.id, upd);
+}
+
 // ¿Es un link que sirva? Tiene que ser https y de Google: un QR pegado en el
 // mostrador que mande a cualquier otro lado sería un problema (y una vez
 // impreso nadie lo revisa).
@@ -156,6 +210,11 @@ function _resEstilos() {
   const s = document.createElement('style');
   s.id = 'res-css';
   s.textContent = `
+  #res-tarj { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 2900; width: min(400px, calc(100% - 24px)); box-sizing: border-box;
+    background: var(--card, #fff); color: var(--text, #111); border: 1px solid rgba(128,128,128,.3); border-radius: 16px; padding: 13px 14px; box-shadow: 0 10px 34px rgba(0,0,0,.28); font-size: 15px; }
+  #res-tarj div { display: flex; gap: 8px; margin-top: 10px; }
+  #res-tarj button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  #res-tarj button.si { flex: 1.7; border: 0; background: #1f8f4d; color: #fff; }
   #res-ov { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .res-box { background: var(--card, #fff); color: var(--text, #111); border-radius: 16px; padding: 16px; width: min(420px, 100%); max-height: 90vh; overflow: auto; }
   .res-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 16px; }

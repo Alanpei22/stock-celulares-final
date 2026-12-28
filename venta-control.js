@@ -20,6 +20,9 @@
 //     venderlo, si sigue sin costo y el que vende es el dueño, lo pide (si
 //     no, la ganancia de esa venta queda "sin costo" en las estadísticas).
 //
+//  5) (28/12) Los datos del comprador: si no están, los pide al vender. Casi
+//     la mitad de las ventas no tenía a quién se le vendió.
+//
 //  Lo cargan index.html (Stock) y caja.html.
 // ══════════════════════════════════════════════════════════════
 'use strict';
@@ -272,6 +275,69 @@ function vcConfirmarSinCosto() {
   return confirm('💵 No pusiste el costo.\n\nSin el costo no se puede saber cuánto ganás con este equipo.\n\nAceptar = guardarlo igual (te lo pido cuando lo vendas)\nCancelar = volver y ponerlo');
 }
 
+// ══ 5) ¿A quién se lo vendés? ═══════════════════════════════════
+// Sin teléfono no hay a quién avisarle ni forma de encontrar la venta cuando
+// vuelve por la garantía. Se pide al tocar "Vender", pero se puede seguir sin
+// los datos: una venta no se frena por esto.
+// ids: los campos del formulario { nombre, dni, tel }. seguir: volver a vender.
+// true = hay que esperar (se abrió la ventanita).
+let _vcSinDatosHasta = 0;
+let _vcCompSeguir = null, _vcCompIds = null;
+function vcFaltaComprador(ids, seguir) {
+  if (Date.now() < _vcSinDatosHasta) return false;                 // ya dijo que sigue sin datos
+  if (_vcDig(_vcVal(ids.tel)).length >= 8) return false;
+  _vcCompIds = ids; _vcCompSeguir = seguir;
+  document.getElementById('vc-comp')?.remove();
+  _vcEstilos();
+  const ov = document.createElement('div');
+  ov.id = 'vc-comp';
+  ov.innerHTML = `<div class="vc-comp-box">
+    <div class="vc-comp-hd"><b>👤 ¿A quién se lo vendés?</b><button type="button" onclick="vcCompCerrar()">✕</button></div>
+    <p>Queda en la garantía y en 📒 Equipos vendidos, por si vuelve.</p>
+    <label>Teléfono<input id="vc-comp-tel" class="fi" type="tel" inputmode="numeric" autocomplete="off" placeholder="11 2345-6789" onblur="vcCompCliente()"></label>
+    <label>Nombre<input id="vc-comp-nombre" class="fi" autocomplete="off" placeholder="Pérez, Juan"></label>
+    ${ids.dni ? '<label>DNI (si lo tiene a mano)<input id="vc-comp-dni" class="fi" inputmode="numeric" autocomplete="off"></label>' : ''}
+    <button type="button" class="vc-comp-ok" onclick="vcCompListo()">Guardar y vender</button>
+    <button type="button" class="vc-comp-no" onclick="vcCompSin()">Vender sin los datos</button>
+  </div>`;
+  document.body.appendChild(ov);
+  const poner = (k, id) => { const el = document.getElementById(id); if (el && ids[k]) el.value = _vcVal(ids[k]); };
+  poner('tel', 'vc-comp-tel'); poner('nombre', 'vc-comp-nombre'); poner('dni', 'vc-comp-dni');
+  setTimeout(() => document.getElementById('vc-comp-tel')?.focus(), 60);
+  return true;
+}
+function vcCompCerrar() { document.getElementById('vc-comp')?.remove(); _vcCompSeguir = null; }
+// Si ese teléfono ya vino, el nombre se completa solo
+async function vcCompCliente() {
+  const tel = _vcVal('vc-comp-tel');
+  if (_vcDig(tel).length < 8 || _vcVal('vc-comp-nombre') || typeof getClientePorTel !== 'function') return;
+  try {
+    const c = await getClientePorTel(tel);
+    const el = document.getElementById('vc-comp-nombre');
+    if (c && c.nombre && el && !el.value.trim()) el.value = c.nombre;
+  } catch {}
+}
+// El toque de este botón es el que sigue la venta (y abre la impresión): todo
+// corrido, sin esperar nada, para que Chrome no bloquee la ventana.
+function vcCompListo() {
+  if (_vcDig(_vcVal('vc-comp-tel')).length < 8) {
+    if (typeof toast === 'function') toast('Poné el teléfono completo, o tocá "Vender sin los datos"', 'error');
+    document.getElementById('vc-comp-tel')?.focus();
+    return;
+  }
+  [['tel', 'vc-comp-tel'], ['nombre', 'vc-comp-nombre'], ['dni', 'vc-comp-dni']].forEach(([k, id]) => {
+    const el = _vcCompIds[k] && document.getElementById(_vcCompIds[k]);
+    if (el && _vcVal(id)) el.value = _vcVal(id);
+  });
+  const f = _vcCompSeguir; vcCompCerrar();
+  if (f) f();
+}
+function vcCompSin() {
+  _vcSinDatosHasta = Date.now() + 2 * 60e3;   // por si después falta otra cosa, no lo pide de nuevo
+  const f = _vcCompSeguir; vcCompCerrar();
+  if (f) f();
+}
+
 function _vcEstilos() {
   if (typeof document === 'undefined' || !document.head || document.getElementById('vc-css')) return;
   const s = document.createElement('style');
@@ -285,6 +351,16 @@ function _vcEstilos() {
   .vc-sug-otro{border:0;background:none;color:var(--text3,#777);font:inherit;font-size:12.5px;text-decoration:underline;cursor:pointer;align-self:flex-start;padding:2px 0}
   .vc-sincaja{display:flex;flex-direction:column;gap:6px;background:#fff7ed;color:#7c2d12;border:1.5px solid #fdba74;border-radius:12px;padding:10px 12px;margin:6px 0;font-size:13.5px}
   .vc-sincaja small{opacity:.8;font-size:12px}
+  #vc-comp{position:fixed;inset:0;z-index:4200;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+  .vc-comp-box{background:var(--card,#fff);color:var(--text,var(--t1,#111));border-radius:18px;padding:16px;width:min(400px,100%);max-height:90vh;overflow:auto;font-size:14px}
+  .vc-comp-hd{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+  .vc-comp-hd button{border:0;background:transparent;color:inherit;font-size:18px;cursor:pointer;padding:6px}
+  .vc-comp-box p{margin:4px 0 6px;opacity:.75}
+  .vc-comp-box label{display:block;font-weight:700;font-size:13px;margin-top:10px}
+  .vc-comp-box input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:12px;border-radius:10px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;font-size:16px}
+  .vc-comp-ok,.vc-comp-no{width:100%;padding:13px;border-radius:12px;font-weight:800;font-size:15px;cursor:pointer;margin-top:12px}
+  .vc-comp-ok{border:0;background:#111;color:#fff}body.dark .vc-comp-ok{background:#fff;color:#111}
+  .vc-comp-no{border:0;background:transparent;color:inherit;opacity:.75;margin-top:4px;font-weight:700;font-size:14px}
   body.dark .vc-sincaja{background:#3a1d08;color:#fed7aa;border-color:#9a3412}
   `;
   document.head.appendChild(s);

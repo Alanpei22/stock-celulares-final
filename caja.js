@@ -2680,6 +2680,8 @@ async function confirmVentaEquipo() {
   if (typeof cvFalta === 'function' && cvFalta('ve')) return;   // 🧑‍💼 quién vendió
   // El que se tocó es el vendedor (el del comprobante): no se pide dos veces
   if (typeof cvLeer === 'function' && cvLeer('ve').vendidoPor) d.vendedor = cvLeer('ve').vendidoPor;
+  // 👤 Sin teléfono del comprador: lo pide (se puede seguir sin). venta-control.js
+  if (typeof vcFaltaComprador === 'function' && vcFaltaComprador({ nombre: 've-cli-nombre', dni: 've-cli-dni', tel: 've-cli-tel' }, () => confirmVentaEquipo())) return;
   // El IMEI queda impreso en el comprobante y es lo que identifica al equipo
   if (typeof imeiConfirmar === 'function') {
     if (!imeiConfirmar(d.imei, 'IMEI')) return;
@@ -4733,6 +4735,9 @@ async function _saveMovInterno() {
     toast('El monto del 2do método debe ser > $0 y < total', 'error');
     return;
   }
+  // 👤 Un equipo en el carrito: ¿a quién se lo vende? (venta-control.js)
+  if (!editingMovId && Array.isArray(_cart) && _cart.some(it => it && it.source === 'equipo')
+      && typeof vcFaltaComprador === 'function' && vcFaltaComprador({ nombre: 'mov-cliente-nombre', tel: 'mov-cliente-tel' }, () => saveMov())) return;
   // Evitar split entre dos métodos iguales (rompe el cálculo de efectivo)
   if (_splitActive && metodo2 && metodo2 === metodoPago) {
     toast('El 2do método no puede ser igual al primero', 'error');
@@ -5131,6 +5136,8 @@ async function _saveMovInterno() {
             if (_entregaAvisar && typeof tpWaAbrir === 'function') {
               tpWaAbrir({ ...rr, ...repFields, id: repId });
             }
+            // ⭐ Es el momento de pedir la reseña (resenas.js)
+            if (typeof resOfrecer === 'function') resOfrecer({ ...rr, ...repFields, id: repId });
           }
           toastMsg = `Movimiento registrado · Reparación ${
             repFields.estado === 'entregado' ? 'cobrada y entregada 📦'

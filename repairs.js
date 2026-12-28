@@ -2092,6 +2092,7 @@ function _repwizBack() {
 function openRepairForm(id) {
   _repFormTocado = false;
   if (typeof tpFrenar === 'function' && tpFrenar('reparaciones', id ? 'editar reparaciones' : 'tomar reparaciones')) return;
+  if (!id && typeof semRefrescar === 'function') semRefrescar();   // 🟢🔴 la impresora de la caja
   // (Después del permiso: sin permiso no se lee nada.)
   // 🔩 Para mostrar los repuestos del modelo hacen falta en memoria. CUPO: es
   // la misma escucha de la sección Repuestos (una lectura de la colección por
@@ -3292,6 +3293,8 @@ async function _doChangeRepairStatus(id, newStatus, r, extra = {}, opts = {}) {
     if (newStatus === 'entregado' && typeof triggerWaNotify === 'function') {
       triggerWaNotify('entregado', r);
     }
+    // ⭐ Se lo acaba de llevar: es el momento de pedir la reseña (resenas.js)
+    if (newStatus === 'entregado' && typeof resOfrecer === 'function') resOfrecer({ ...r, ...update, id });
     // ── Aviso automático al cliente cuando pasa a "Listo" ──
     if (newStatus === 'listo' && r.tlf) {
       // BUG-FIX: mutar la copia local ANTES de llamar a repairWhatsApp para que

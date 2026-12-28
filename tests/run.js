@@ -28,6 +28,9 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-incidentes.js': '⚠️ Registro de incidentes: solo el dueño con PIN, foto y constancia; no toca la caja del dueño ni los informes',
+  'test-impresora-semaforo.js': '🟢🔴 Semáforo de la impresora: si la compu de la caja no avisa o QZ Tray está cerrado, el celu lo dice en vez de "Mandado"',
+  'test-comprador-resena.js': '👤 Al vender un equipo pide el teléfono (se puede seguir sin) y ⭐ al entregar una reparación ofrece pedir la reseña una sola vez',
   'test-plan-anular.js': 'Plan en cuotas: anular (stock, caja, crédito), recordar la cuota antes de que venza y reglas de planes',
   'test-copias.js': '🛟 Copias de seguridad de toda la base (diaria y completa de a partes, sin pasarse del cupo) y 💓 el pulso: las tareas del día salen una sola vez, sin depender de GitHub',
   'test-plan-cuotas.js': '🤝 Plan en cuotas: se lo lleva hoy y queda debiendo (cuotas con fecha, atrasos, PIN del dueño, equipo vendido, hoja con cronograma, aviso de la mañana)',

@@ -282,6 +282,7 @@ async function configurarImpresoras() {
     await qzRemotaLeer();
     const r = _qzRemota();
     if (r && r.tipos && (r.tipos.hoja || r.tipos.etiqueta || r.tipos.ticket)) {
+      if (typeof semAbrir === 'function') { semAbrir(); return; }   // 🟢🔴 si está escuchando y qué hacer
       alert('🖨️ Este equipo no tiene impresoras: lo que imprimas sale en ' + (r.nombre || 'la caja') + '.\n\n' +
         'Hojas: ' + (r.tipos.hoja ? 'sí' : 'no') + ' · Etiquetas: ' + (r.tipos.etiqueta ? 'sí' : 'no') + ' · Tickets: ' + (r.tipos.ticket ? 'sí' : 'no') + '\n\n' +
         'Tiene que estar prendida con la app abierta.');
@@ -357,7 +358,10 @@ function qzMenuSub() {
   const c = qzImpresoras();
   if (c.hoja || c.etiqueta || c.ticket) return qzEsServidor() ? 'Con QZ Tray · imprime también lo de los otros equipos' : 'Con QZ Tray, sin diálogo';
   const r = _qzRemota();
-  if (r && r.tipos && (r.tipos.hoja || r.tipos.etiqueta || r.tipos.ticket)) return 'Sale en la impresora de ' + (r.nombre || 'la caja');
+  if (r && r.tipos && (r.tipos.hoja || r.tipos.etiqueta || r.tipos.ticket)) {
+    const e = (typeof semActual === 'function') ? semActual() : null;
+    return (e ? { verde: '🟢 ', rojo: '🔴 ', gris: '' }[e.color] : '') + 'Sale en la impresora de ' + (r.nombre || 'la caja') + (e && e.color === 'rojo' ? ': no responde' : '');
+  }
   return 'Imprimir sin el diálogo (QZ Tray)';
 }
 
@@ -452,7 +456,7 @@ async function qzRemotaLeer() {
   try {
     const d = await db.collection('config').doc('impresoraRemota').get();
     const v = d.exists ? d.data() : null;
-    localStorage.setItem(_QZ_REMOTA_KEY, JSON.stringify(v && v.activa ? { tipos: v.tipos || {}, nombre: v.nombre || 'la caja', etqFmt: v.etqFmt || null } : null));
+    localStorage.setItem(_QZ_REMOTA_KEY, JSON.stringify(v && v.activa ? { tipos: v.tipos || {}, nombre: v.nombre || 'la caja', etqFmt: v.etqFmt || null, latido: v.latido || null, qz: v.qz !== false } : null));
   } catch (e) { /* sin permiso o sin conexión: se queda con lo último que supo */ }
 }
 
@@ -513,8 +517,10 @@ async function qzMandarRemoto(tipo, html) {
       }));
       qzRegistrar('enviado', tipo, { id: refs[refs.length - 1].id, pags: parte.pngs.length });
     }
-    if (typeof toast === 'function') toast(`🖨️ Mandado a la impresora de ${r.nombre || 'la caja'}`, 'success');
     _qzSeguirPedido(refs[0]);
+    // 🔴 Si la caja no está escuchando, decirlo acá y no "Mandado" (impresora-semaforo.js)
+    const aviso = (typeof semAvisoEnvio === 'function') ? await semAvisoEnvio().catch(() => '') : '';
+    if (typeof toast === 'function') toast(aviso || `🖨️ Mandado a la impresora de ${r.nombre || 'la caja'}`, aviso ? 'error' : 'success');
     return true;
   } catch (e) {
     console.error('impresión remota:', e);
@@ -657,7 +663,8 @@ async function _qzServidorPublicar(activar) {
   const nombre = (typeof getDeviceName === 'function' && getDeviceName()) || 'la caja';
   // etqFormato() del dueño de la impresora (en la caja qzRemotaActiva es false)
   const etqFmt = (typeof etqFormato === 'function') ? etqFormato() : null;
-  await db.collection('config').doc('impresoraRemota').set({ activa: !!activar, tipos, nombre, etqFmt, desde: new Date().toISOString() });
+  await db.collection('config').doc('impresoraRemota').set({ activa: !!activar, tipos, nombre, etqFmt, desde: new Date().toISOString(),
+    latido: Date.now(), ...(typeof _semQzLocal !== 'undefined' && _semQzLocal === false ? { qz: false } : {}) });   // impresora-semaforo.js
   return nombre;
 }
 
