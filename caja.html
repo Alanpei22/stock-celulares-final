@@ -1224,6 +1224,7 @@
 <!-- 🐷 Plan ahorro: el código de cada entrega y verificar la hoja del cliente -->
 <script src="plan-entregas.js"></script>
 <script src="plan-cuotas.js"></script>
+<script src="plan-anular.js"></script>
 <!-- 🔒 PIN de dueño con el teclado (compu) y con Face ID (celu) -->
 <script src="dueno-llave.js"></script>
 <!-- 🏦📱💳 Transferencias, MP y tarjetas del día → Billetera, solo desde las 20:00 (cuenta del dueño) -->
@@ -1573,6 +1574,8 @@ function switchCajaTab(tab) {
       </div>
       <div class="precio-fg"><label>Vence la primera</label>
         <input id="pf-primera" class="precio-input" type="date" oninput="planCuotasPreview()"></div>
+      <div class="precio-fg"><label>🛡️ Garantía (meses)</label>
+        <input id="pf-garantia" class="precio-input" type="number" inputmode="numeric" min="0" max="36" placeholder="0 = sin garantía"></div>
       <div id="pf-cuotas-prev"></div>
       <p class="pf-aviso">📦 El equipo sale <b>vendido</b> hoy. DNI y teléfono son obligatorios. Al crear te pide el PIN de dueño.</p>
     </div>

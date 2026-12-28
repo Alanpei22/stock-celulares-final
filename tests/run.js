@@ -11,7 +11,6 @@
 // ══════════════════════════════════════════════════════════════
 'use strict';
 
-const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -29,6 +28,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-plan-anular.js': 'Plan en cuotas: anular (stock, caja, crédito), recordar la cuota antes de que venza y reglas de planes',
   'test-copias.js': '🛟 Copias de seguridad de toda la base (diaria y completa de a partes, sin pasarse del cupo) y 💓 el pulso: las tareas del día salen una sola vez, sin depender de GitHub',
   'test-plan-cuotas.js': '🤝 Plan en cuotas: se lo lleva hoy y queda debiendo (cuotas con fecha, atrasos, PIN del dueño, equipo vendido, hoja con cronograma, aviso de la mañana)',
   'test-plan-codigos.js': '🐷 Plan ahorro: código del sistema en cada entrega, la hoja con renglones y columna Código, "anotá en la hoja" y verificar la hoja del cliente',

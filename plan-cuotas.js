@@ -77,6 +77,9 @@ function pqEstado(plan, hoy) {
   };
 }
 
+// Cuántos días faltan para esa fecha (negativo = ya pasó)
+const pqDiasPara = (vence, hoy) => Math.round((Date.parse(String(vence).slice(0, 10) + 'T12:00:00Z') - Date.parse(String(hoy).slice(0, 10) + 'T12:00:00Z')) / PQ_DIA);
+
 // 'AAAA-MM-DD' → 'DD/MM/AAAA'
 const pqFecha = iso => { const s = String(iso || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : ''; };
 const _pqPlata = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
@@ -92,4 +95,21 @@ function pqCuotasHtml(cuotas) {
   </div>`).join('')}</div>`;
 }
 
-if (typeof module !== 'undefined') module.exports = { pqEsLlevaYa, pqSumarDias, pqArmar, pqEstado, pqFecha, pqCuotasHtml };
+// 🟢 El WhatsApp para recordarle la cuota al cliente: cambia si todavía no
+// vence, si vence hoy o si ya se pasó. Sin cuotas pendientes devuelve ''.
+function pqAvisoTexto(plan, hoy) {
+  const e = pqEstado(plan, hoy);
+  if (!e.proxima || e.debe <= 0) return '';
+  const nom = String((plan.cliente && plan.cliente.nombre) || '').trim();
+  const pila = (nom.includes(',') ? nom.split(',')[1] : nom).trim().split(/\s+/)[0] || '';
+  const hola = `¡Hola${pila ? ' ' + pila.charAt(0).toUpperCase() + pila.slice(1).toLowerCase() : ''}! Te escribimos de TechPoint 👋`;
+  const eq = [plan.equipo && plan.equipo.marca, plan.equipo && plan.equipo.modelo].filter(Boolean).join(' ');
+  const del = eq ? ` del ${eq}` : '';
+  const c = e.proxima, dia = String(hoy || '').slice(0, 10), total = (plan.cuotas || []).length;
+  const cual = total > 1 ? `la cuota ${c.n} de ${total}${del}` : `el saldo${del}`;
+  const pago = 'Podés pagar en el local o por transferencia (avisanos y te pasamos el alias). ¡Gracias!';
+  if (e.atrasadas) return `${hola}\nTe recordamos que ${e.atrasadas === 1 ? `${cual} venció el ${pqFecha(c.vence)}` : `tenés ${e.atrasadas} cuotas vencidas${del}`}: ${_pqPlata(e.montoAtrasado)}.\n${pago}`;
+  return `${hola}\nTe recordamos que ${c.vence === dia ? 'hoy vence' : `el ${pqFecha(c.vence)} vence`} ${cual}: ${_pqPlata(c.falta)}.\n${pago}`;
+}
+
+if (typeof module !== 'undefined') module.exports = { pqEsLlevaYa, pqSumarDias, pqArmar, pqEstado, pqFecha, pqCuotasHtml, pqAvisoTexto, pqDiasPara };

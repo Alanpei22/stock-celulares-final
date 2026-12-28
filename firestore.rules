@@ -88,13 +88,14 @@ service cloud.firestore {
         'fichadas',                 // horas del personal: ver su bloque
         'stock_movimientos',        // registro de stock: ver su bloque
         'vales',                    // vales de protector: ver su bloque
-        'canjes'                    // plan canje (canje.html): ver su bloque
+        'canjes',                   // plan canje (canje.html): ver su bloque
+        'planes'                    // plan ahorro y en cuotas: ver su bloque
       ];
     }
 
     // ── Todas las colecciones del trabajo diario ──
     // (stock, repairs, repuestos, productos, precios_reparaciones, placas,
-    //  pedidos, clientes, planes, actividad, caja_movimientos…)
+    //  pedidos, clientes, actividad, caja_movimientos…)
     // El empleado trabaja normalmente; borrar, solo con ese permiso.
     match /{col}/{doc=**} {
       allow read: if isAllowed() && !sensible(col);
@@ -146,6 +147,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── planes: plan ahorro y plan en cuotas (caja.js, plan-cuotas.js) ──
+    // El plan ahorro lo abre y lo cobra cualquiera del local, como siempre.
+    // El "en cuotas" (modalidad 'llevaYa': se lleva el equipo DEBIENDO) lo
+    // abre y lo anula solo el dueño (Alan, 24/12). Antes eso lo cuidaba nada
+    // más que la pantalla. El empleado cobra cuotas, pero no puede tocar el
+    // precio, las cuotas ni el anticipo, ni convertir un ahorro en cuotas.
+    match /planes/{id} {
+      allow read: if isAllowed();
+      allow create: if esDueno()
+                    || (isAllowed() && request.resource.data.get('modalidad', '') != 'llevaYa');
+      allow update: if esDueno() || (isAllowed()
+                    && resource.data.get('estado', 'activo') != 'anulado'
+                    && request.resource.data.get('estado', 'activo') != 'anulado'
+                    && !request.resource.data.diff(resource.data).affectedKeys()
+                         .hasAny(['modalidad', 'precioPactado', 'cuotas', 'anticipo', 'garantiaMeses', 'garantiaHasta']));
+      allow delete: if puede('borrar');
+    }
+
     // ── config/owner: PIN de dueño (hasheado con PBKDF2) ──
     // Ni leerlo: el empleado no tiene que poder sacarle el hash ni borrarlo
     // para ponerse uno propio.
@@ -178,13 +197,15 @@ service cloud.firestore {
     // facturacionTotales: el total facturado por mes, lo escribe SOLO el
     // servidor al emitir (si se pudiera tocar desde la app, el control del
     // tope del monotributo no serviría)
+    // tareas y backupEstado: los escribe SOLO el servidor (qué aviso salió hoy
+    // y cuándo fue la última copia de seguridad).
     // Leer: tampoco 'owner' ni 'comisiones' (01/12, probado con el emulador):
     // este bloque le dejaba al empleado LEER el hash del PIN de dueño (el
     // bloque de config/owner dice "ni leerlo", pero alcanza con que una regla
     // diga que sí) y leer Y CAMBIAR el % de comisión de las ventas online.
     match /config/{doc} {
       allow read: if isAllowed() && !(doc in ['owner', 'comisiones']);
-      allow write: if isAllowed() && !(doc in ['owner', 'chequeoCaja', 'fichar', 'facturaEmisor', 'facturacionTotales', 'comisiones']);
+      allow write: if isAllowed() && !(doc in ['owner', 'chequeoCaja', 'fichar', 'facturaEmisor', 'facturacionTotales', 'comisiones', 'tareas', 'backupEstado']);
     }
 
     // ── config/comisiones: el % de comisión de las ventas online ──

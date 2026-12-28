@@ -1675,7 +1675,7 @@ let _planModo     = 'ahorro'; // 'ahorro' | 'llevaYa' (🤝 se lo lleva hoy y pa
 
 const _planPagado  = p => Number(p?.pagado) || 0;
 const _planPrecio  = p => Number(p?.precioPactado) || 0;
-const _planFalta   = p => Math.max(0, _planPrecio(p) - _planPagado(p));
+const _planFalta   = p => p.estado === 'anulado' ? 0 : Math.max(0, _planPrecio(p) - _planPagado(p));
 const _planPct     = p => (_planPrecio(p) > 0 ? Math.min(100, Math.round(_planPagado(p) * 100 / _planPrecio(p))) : 0);
 const _planCompleto = p => _planPrecio(p) > 0 && _planPagado(p) >= _planPrecio(p);
 // En el plan en cuotas la fecha límite es la última cuota: el atraso se mira
@@ -1726,7 +1726,7 @@ function _renderPlanes() {
       .join('');
   }
   let lista = PLANES.filter(p => _planFiltro === 'todos'
-    || (_planFiltro === 'cuotas' ? (_planYa(p) && (p.estado || 'activo') === 'activo') : (p.estado || 'activo') === _planFiltro));
+    || (_planFiltro === 'cuotas' ? (_planYa(p) && (p.estado || 'activo') === 'activo') : (p.estado || 'activo') === _planFiltro || (_planFiltro === 'cancelado' && p.estado === 'anulado')));
   // 🔍 El cliente viene con su hoja: se lo busca por N°, nombre, DNI o teléfono
   const q = document.getElementById('planes-buscar')?.value || '';
   if (q.trim() && typeof pcBuscar === 'function') lista = pcBuscar(PLANES, q);
@@ -1746,13 +1746,15 @@ function _renderPlanes() {
       <span class="plan-row-eq">📱 ${esc(eq)}</span>
       <div class="plan-bar"><div class="plan-bar-f" style="width:${pct}%"></div></div>
       <div class="plan-row-bot">
-        <span>${pct}% · ${_planYa(p) ? 'debe' : 'falta'} ${fmt(_planFalta(p))}</span>
+        ${p.estado === 'anulado' ? '' : `<span>${pct}% · ${_planYa(p) ? 'debe' : 'falta'} ${fmt(_planFalta(p))}</span>`}
         ${_planYa(p) && p.estado === 'activo' ? '<span class="plan-tag">🤝 Ya se lo llevó</span>' : ''}
         ${cq && cq.atrasadas ? `<span class="plan-tag plan-tag--warn">⚠️ ${cq.atrasadas === 1 ? 'Cuota atrasada' : cq.atrasadas + ' cuotas atrasadas'}</span>` : ''}
+        ${cq && !cq.atrasadas && cq.proxima && typeof pqDiasPara === 'function' && pqDiasPara(cq.proxima.vence, _planHoy()) <= 3 ? `<span class="plan-tag plan-tag--warn">⏰ ${['Vence hoy', 'Vence mañana'][pqDiasPara(cq.proxima.vence, _planHoy())] || `Vence en ${pqDiasPara(cq.proxima.vence, _planHoy())} días`}</span>` : ''}
         ${_planCompleto(p) && p.estado === 'activo' && !_planYa(p) ? '<span class="plan-tag plan-tag--ok">✅ Completo</span>' : ''}
         ${_planVencido(p) ? '<span class="plan-tag plan-tag--warn">⚠️ Plazo vencido</span>' : ''}
         ${p.estado === 'entregado' ? `<span class="plan-tag${_planYa(p) ? ' plan-tag--ok' : ''}">${_planYa(p) ? '✅ Pagado' : '📦 Entregado'}</span>` : ''}
         ${p.estado === 'cancelado' ? `<span class="plan-tag plan-tag--warn">Crédito ${fmt(p.creditoRestante || 0)}</span>` : ''}
+        ${p.estado === 'anulado' ? `<span class="plan-tag plan-tag--warn">✕ Anulado${p.creditoRestante > 0 ? ` · crédito ${fmt(p.creditoRestante)}` : ''}</span>` : ''}
       </div>
     </button>`;
   }).join('');
@@ -1763,7 +1765,7 @@ function openPlanForm() {
   _planStockId = null;
   const set = (k, v) => { const el = document.getElementById(k); if (el) el.value = v == null ? '' : String(v); };
   ['pf-cli-nombre', 'pf-cli-dni', 'pf-cli-tel', 'pf-marca', 'pf-modelo', 'pf-capacidad',
-   'pf-color', 'pf-desc', 'pf-precio', 'pf-cuota', 'pf-pago1', 'pf-buscar'].forEach(k => set(k, ''));
+   'pf-color', 'pf-desc', 'pf-precio', 'pf-cuota', 'pf-pago1', 'pf-buscar', 'pf-garantia'].forEach(k => set(k, ''));
   set('pf-plazo', 90);
   set('pf-ncuotas', 3); set('pf-cada', 30);
   set('pf-primera', (typeof pqSumarDias === 'function') ? pqSumarDias(_planHoy(), 30) : '');
@@ -1868,6 +1870,7 @@ function _planElegirStock(id) {
   set('pf-marca', p.marca); set('pf-modelo', p.modelo);
   set('pf-capacidad', p.almacenamiento); set('pf-color', p.color);
   if (p.precio) set('pf-precio', p.precio);
+  set('pf-garantia', p.garantiaMeses || '');   // la que se cargó con el equipo
   set('pf-buscar', '');
   _planElegidoCartel();
   planCuotasPreview();
@@ -1993,37 +1996,65 @@ async function confirmPlan(duenoOk) {
       createdAt: ahora,
       _sourceDevice: (typeof getDeviceId === 'function') ? getDeviceId() : null,
     };
-    if (llevaYa) Object.assign(plan, { modalidad: 'llevaYa', anticipo: pago1, cuotas, entregadoEn: ahora, plazoDias: null });
+    const garMeses = llevaYa ? Math.min(36, n('pf-garantia')) : 0;
+    let garHasta = null;
+    if (garMeses > 0) { const g = new Date(ahora); g.setMonth(g.getMonth() + garMeses); garHasta = g.toISOString(); }
+    const gar = garMeses > 0 ? { garantiaMeses: garMeses, garantiaHasta: garHasta } : {};
+    if (llevaYa) Object.assign(plan, { modalidad: 'llevaYa', anticipo: pago1, cuotas, entregadoEn: ahora, plazoDias: null, ...gar });
 
-    const ref = await db.collection('planes').add(plan);
-    plan.id = ref.id;
+    // 🤝 En cuotas se guarda TODO JUNTO o nada (una transacción): el plan, el
+    // equipo vendido y el cobro. Antes iban de a uno: si se cortaba internet
+    // en el medio, quedaba la deuda anotada y el equipo todavía a la venta. Y
+    // si otro celu lo vendió recién, no deja (antes lo vendía dos veces).
+    if (llevaYa) {
+      const ref = db.collection('planes').doc();
+      const stockRef = db.collection('stock').doc(_planStockId);
+      const venta = {
+        // Sale vendido HOY (el registro de vendidos y el informe lo cuentan hoy)
+        vendido: true,
+        fecha_venta: ahora,
+        forma_pago: 'Plan en cuotas',
+        vendedor: vendedor || null,
+        clienteNombre: nombre,
+        clienteDni: cliente.dni || null,
+        clienteTel: cliente.tlf || null,
+        planId: ref.id,
+        planDebe: precio - pago1,
+        ...gar,
+        // Para volver a sacar el comprobante A5 desde la caja (reimprimirVentaA5)
+        ventaComprobante: {
+          precio, forma_pago: 'Plan en cuotas', saldoAbonado: pago1, vendedor: vendedor || '',
+          clienteNombre: nombre, clienteDni: cliente.dni || '', clienteTel: cliente.tlf || '', fecha_venta: ahora, ...gar,
+          notas: `Plan en cuotas N°${plan.nro} — saldo ${fmt(precio - pago1)} en cuotas: ${cuotas.map(c => `${c.n}) ${String(c.vence).split('-').reverse().join('/')} ${fmt(c.monto)}`).join(' · ')}`,
+        },
+      };
+      // El cobro del anticipo es además LA VENTA DEL EQUIPO: queda marcado
+      // (planEntregaEquipo) y cuenta en "📱 Equipos" de Ventas del día y en el
+      // resumen de Telegram (Alan, 24/12: "que también contabilicen como
+      // equipo vendido del día"). Sin anticipo se anota igual, en $0. No lleva
+      // `stockId`: el equipo vuelve al stock anulando el plan, no borrando esto.
+      const movAnt = regCaja ? _planMovDoc(Object.assign({ id: ref.id }, plan), pago1, metodo, ahora, pagos[0] && pagos[0].codigo, {
+        planEntregaEquipo: true, planStockId: _planStockId, planPrecio: precio,
+        itemNombre: [marca, modelo, plan.equipo.almacenamiento].filter(Boolean).join(' '),
+      }) : null;
+      await db.runTransaction(async t => {
+        const s = await t.get(stockRef);
+        if (!s.exists || s.data().vendido === true) throw new Error('EQUIPO_VENDIDO');
+        t.set(ref, plan);
+        t.update(stockRef, venta);
+        if (movAnt) t.set(db.collection('caja_movimientos').doc(), movAnt);
+      });
+      plan.id = ref.id;
+      if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: _planStockId, cant: -1, motivo: 'venta', detalle: 'plan en cuotas N°' + (plan.nro || '') + ' · ' + nombre });
+    } else {
+      const ref = await db.collection('planes').add(plan);
+      plan.id = ref.id;
+    }
 
-    // El equipo del stock queda reservado. Se reusan los campos `reserva*`
-    // que ya existían, así el detalle de Stock lo muestra como RESERVADO sin
-    // tocar nada de app.js.
-    if (_planStockId && llevaYa) {
-      // 🤝 Sale vendido HOY (el registro de vendidos y el informe lo cuentan hoy)
-      try {
-        await db.collection('stock').doc(_planStockId).update({
-          vendido: true,
-          fecha_venta: ahora,
-          forma_pago: 'Plan en cuotas',
-          vendedor: vendedor || null,
-          clienteNombre: nombre,
-          clienteDni: cliente.dni || null,
-          clienteTel: cliente.tlf || null,
-          planId: ref.id,
-          planDebe: precio - pago1,
-          // Para volver a sacar el comprobante A5 desde la caja (reimprimirVentaA5)
-          ventaComprobante: {
-            precio, forma_pago: 'Plan en cuotas', saldoAbonado: pago1, vendedor: vendedor || '',
-            clienteNombre: nombre, clienteDni: cliente.dni || '', clienteTel: cliente.tlf || '', fecha_venta: ahora,
-            notas: `Plan en cuotas N°${plan.nro} — saldo ${fmt(precio - pago1)} en cuotas: ${cuotas.map(c => `${c.n}) ${String(c.vence).split('-').reverse().join('/')} ${fmt(c.monto)}`).join(' · ')}`,
-          },
-        });
-        if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: _planStockId, cant: -1, motivo: 'venta', detalle: 'plan en cuotas N°' + (plan.nro || '') + ' · ' + nombre });
-      } catch (e) { console.error('vender equipo del plan en cuotas:', e); toast('Plan creado, pero no pude marcar el equipo como vendido', 'error'); }
-    } else if (_planStockId) {
+    // Plan ahorro: el equipo del stock queda reservado. Se reusan los campos
+    // `reserva*` que ya existían, así el detalle de Stock lo muestra como
+    // RESERVADO sin tocar nada de app.js.
+    if (_planStockId && !llevaYa) {
       try {
         await db.collection('stock').doc(_planStockId).update({
           reservado: true,
@@ -2032,24 +2063,13 @@ async function confirmPlan(duenoOk) {
           reservaSena: pago1,
           reservaFechaLimite: plan.fechaLimite,
           reservaCreadaEn: ahora,
-          planId: ref.id,
+          planId: plan.id,
         });
         if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: _planStockId, cant: 0, motivo: 'reserva', detalle: 'plan ahorro N°' + (plan.nro || '') + ' · ' + nombre });
       } catch (e) { console.error('reservar equipo del plan:', e); toast('Plan creado, pero no pude reservar el equipo', 'error'); }
     }
 
-    // 🤝 En cuotas el cobro del anticipo es además LA VENTA DEL EQUIPO: queda
-    // marcado (planEntregaEquipo) y cuenta en "📱 Equipos" de Ventas del día y
-    // en el resumen de Telegram (Alan, 24/12: "que también contabilicen como
-    // equipo vendido del día"). Sin anticipo se anota igual, en $0, para que
-    // el equipo cuente. No lleva `stockId`: borrar ese movimiento no tiene que
-    // "devolver" al stock un equipo que el cliente ya se llevó.
-    if (regCaja && (pago1 > 0 || llevaYa)) {
-      await _planMovCaja(plan, pago1, metodo, ahora, pagos[0] && pagos[0].codigo, llevaYa ? {
-        planEntregaEquipo: true, planStockId: _planStockId || null, planPrecio: precio,
-        itemNombre: [marca, modelo, plan.equipo.almacenamiento].filter(Boolean).join(' '),
-      } : null);
-    }
+    if (!llevaYa && regCaja && pago1 > 0) await _planMovCaja(plan, pago1, metodo, ahora, pagos[0] && pagos[0].codigo);
     if (cliente.tlf && typeof upsertCliente === 'function') {
       upsertCliente({ tlf: cliente.tlf, nombre, dni: cliente.dni || '' }).catch(() => {});
     }
@@ -2070,7 +2090,8 @@ async function confirmPlan(duenoOk) {
     if (pago1 > 0 || llevaYa) setTimeout(() => _planImprimir(plan, pago1, metodo), 250);
   } catch (e) {
     console.error('confirmPlan:', e);
-    toast(e?.code === 'resource-exhausted'
+    toast(e?.message === 'EQUIPO_VENDIDO' ? '⚠️ Ese equipo ya figura vendido (¿lo vendieron recién en otro celu?). No se guardó nada'
+      : e?.code === 'resource-exhausted'
       ? '⚠️ Cupo diario de Firebase agotado — el plan NO se guardó'
       : 'Error al crear el plan', 'error');
   } finally {
@@ -2100,8 +2121,8 @@ function openPlanDetalle(id) {
       <div class="pd-falta"><span>${ya ? 'Debe' : 'Falta'}</span><b>${fmt(_planFalta(p))}</b></div>
     </div>
     ${ya ? `${cq && cq.atrasadas && activo ? `<div class="pd-nota pd-nota--warn">⚠️ ${cq.atrasadas === 1 ? 'Tiene una cuota atrasada' : `Tiene ${cq.atrasadas} cuotas atrasadas`}: ${fmt(cq.montoAtrasado)} (hace ${cq.diasAtraso} día${cq.diasAtraso === 1 ? '' : 's'}).</div>` : ''}
-    <div class="pd-meta">Anticipo ${fmt(p.anticipo || 0)} · ${(p.cuotas || []).length} cuota${(p.cuotas || []).length === 1 ? '' : 's'}</div>
-    ${cq ? pqCuotasHtml(cq.cuotas) : ''}` : `<div class="pd-meta">
+    <div class="pd-meta">Anticipo ${fmt(p.anticipo || 0)} · ${(p.cuotas || []).length} cuota${(p.cuotas || []).length === 1 ? '' : 's'}${p.garantiaHasta ? ` · 🛡️ garantía hasta ${esc(pqFecha(p.garantiaHasta))}` : ''}</div>
+    ${cq && p.estado !== 'anulado' ? pqCuotasHtml(cq.cuotas) : ''}` : `<div class="pd-meta">
       Precio congelado hasta <b>${esc(p.fechaLimite || '—')}</b>${_planVencido(p) ? ' <span class="plan-tag plan-tag--warn">plazo vencido</span>' : ''}
       ${p.cuotaSugerida ? ` · cuota sugerida ${fmt(p.cuotaSugerida)}` : ''}
     </div>`}
@@ -2109,13 +2130,16 @@ function openPlanDetalle(id) {
       <div class="pd-pago"><span>${i + 1}. ${esc(String(x.fecha || '').slice(0, 10))}</span>
       <span>${esc(x.metodo || '')}</span><b>${fmt(x.monto)}</b><code class="pd-cod" title="Código de la entrega">${esc(x.codigo || '—')}</code></div>`).join('')}</div>` : '<p class="planes-empty">Todavía no dejó ninguna entrega.</p>'}
     ${p.estado === 'cancelado' ? `<div class="pd-nota">Plan cancelado. Crédito a favor del cliente: <b>${fmt(p.creditoRestante || 0)}</b> para otra compra en el local.</div>` : ''}
+    ${p.estado === 'anulado' ? `<div class="pd-nota pd-nota--warn">✕ Anulado el ${esc(p.anuladoEn ? new Date(p.anuladoEn).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '')}: ${esc(p.anuladoMotivo || '')}. El equipo volvió al stock.${p.anuladoPlata === 'devolver' ? ` Se le devolvieron ${fmt(_planPagado(p))}.` : p.creditoRestante > 0 ? ` Le quedan <b>${fmt(p.creditoRestante)}</b> a favor para otra compra.` : ''}</div>` : ''}
     ${p.estado === 'entregado' ? `<div class="pd-nota">${ya ? `✅ Terminó de pagar el ${esc(String(p.pagadoEn || p.ultimoPago || '').slice(0, 10))}.` : `Equipo entregado el ${esc(String(p.entregadoEn || '').slice(0, 10))}.`}</div>` : ''}
   `;
   document.getElementById('pd-acciones').innerHTML = ya ? `
     ${activo ? `<button class="btn-primary" onclick="openPlanPago()">💵 Registrar pago de cuota</button>
+    <button class="btn-secondary" onclick="planRecordarCuota()">🟢 Recordarle la cuota por WhatsApp</button>
     <button class="btn-secondary" onclick="_planVerificarSel()">🔎 Verificar la hoja</button>` : ''}
-    <button class="btn-secondary" onclick="_planImprimirSel()">🖨 Hoja de cuotas</button>
+    ${p.estado !== 'anulado' ? `<button class="btn-secondary" onclick="_planImprimirSel()">🖨 Hoja de cuotas</button>
     <button class="btn-secondary" onclick="_planComprobanteVenta()">🧾 Comprobante de venta</button>
+    <button class="btn-secondary pd-anular" onclick="planAnularAbrir()">✕ Anular el plan (dueño)</button>` : ''}
   ` : activo ? `
     <button class="btn-primary" onclick="openPlanPago()">💵 Registrar entrega</button>
     <button class="btn-secondary" onclick="_planVerificarSel()">🔎 Verificar la hoja</button>
@@ -2161,6 +2185,7 @@ function _planComprobanteVenta() {
     clienteNombre: p.cliente?.nombre || '',
     clienteDni: p.cliente?.dni || '',
     clienteTel: p.cliente?.tlf || '',
+    ...(p.garantiaMeses > 0 ? { garantiaMeses: p.garantiaMeses, garantiaHasta: p.garantiaHasta } : {}),
     notas: `Plan en cuotas N°${p.nro}${debe > 0 ? ` — saldo ${fmt(debe)} en cuotas: ${cuotasTxt}` : ' — cancelado en su totalidad'}`,
     fecha_venta: p.entregadoEn || p.createdAt || new Date().toISOString(),
   }, 'A5');
@@ -2199,6 +2224,9 @@ function closePlanPago() {
 // lo que permite después borrar el movimiento y sacarle al plan ese pago
 // exacto y no otro del mismo importe.
 async function _planMovCaja(plan, monto, metodo, cuando, codigo, extra) {
+  await db.collection('caja_movimientos').add(_planMovDoc(plan, monto, metodo, cuando, codigo, extra));
+}
+function _planMovDoc(plan, monto, metodo, cuando, codigo, extra) {
   const eq = `${plan.equipo?.marca || ''} ${plan.equipo?.modelo || ''}`.trim();
   const movPlan = {
     tipo: 'ingreso',
@@ -2221,7 +2249,7 @@ async function _planMovCaja(plan, monto, metodo, cuando, codigo, extra) {
     ...(extra || {}),
   };
   if (typeof tarjetaAplicar === 'function') tarjetaAplicar(movPlan);   // 💳 lo que se queda Getnet
-  await db.collection('caja_movimientos').add(movPlan);
+  return movPlan;
 }
 
 // Le saca a un plan una entrega que se borró de la caja. Se lee el documento
@@ -2246,7 +2274,8 @@ async function _planRevertirPago(planId, monto, createdAt) {
   if (reabrir) await ref.update({ estado: 'activo', pagadoEn: firebase.firestore.FieldValue.delete() });
   const local = PLANES.find(x => x.id === planId);
   if (local) { local.pagado = pagado; local.pagos = nuevos; if (reabrir) { local.estado = 'activo'; delete local.pagadoEn; } }
-  if (d.equipo?.stockId) {
+  // (de un plan anulado, el equipo ya volvió a la venta: no se le anota deuda)
+  if (d.equipo?.stockId && d.estado !== 'anulado') {
     // El equipo del plan en cuotas ya está vendido: no tiene "seña de reserva"
     const upd = d.modalidad === 'llevaYa' ? { planDebe: Math.max(0, (Number(d.precioPactado) || 0) - pagado) } : { reservaSena: pagado };
     db.collection('stock').doc(d.equipo.stockId).update(upd).catch(() => {});
@@ -2281,6 +2310,8 @@ async function confirmPlanPago() {
   const metodo = document.getElementById('pp-metodo')?.value || 'Efectivo';
   const regCaja = document.getElementById('pp-reg-caja')?.checked !== false;
   if (monto <= 0) { toast('Cargá cuánto deja', 'error'); return; }
+  // 🤝 En cuotas no puede pagar más de lo que debe: casi siempre es un cero de más
+  if (_planYa(p) && monto > _planFalta(p)) { toast(`Debe ${fmt(_planFalta(p))}: no se puede cobrar ${fmt(monto)}`, 'error'); return; }
 
   if (btn) btn.disabled = true;
   try {
@@ -5176,6 +5207,13 @@ function deleteMov() {
   const movFact = (typeof MOVIMIENTOS !== 'undefined' ? MOVIMIENTOS : []).find(m => m.id === id);
   if (typeof ventaConFacturaViva === 'function' && ventaConFacturaViva(movFact)) {
     alert('Esta venta tiene la Factura C hecha en ARCA.\n\nPrimero anulala: tocá "🧾 FC …" en la lista → "❌ Anular (nota de crédito)". Después la podés borrar.');
+    return;
+  }
+  // 🤝 El cobro con el que se llevaron un equipo en cuotas: borrarlo solo
+  // dejaba el equipo vendido y las cuotas sin sumar lo que debe. Se anula el
+  // plan entero, que además devuelve el equipo al stock.
+  if (movFact && movFact.planLlevaYa && movFact.planEntregaEquipo) {
+    alert('Con este cobro el cliente se llevó un equipo en cuotas.\n\nPara deshacerlo, anulá el plan: 🐷 Planes → el plan del cliente → "✕ Anular el plan". Ahí el equipo vuelve al stock y elegís qué pasa con la plata.');
     return;
   }
   const pedir = (typeof tpEmpleadoPuede === 'function' && tpEmpleadoPuede('borrar'))

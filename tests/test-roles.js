@@ -196,7 +196,7 @@ ok(/match \/config\/\{doc\} \{\s*allow read: if isAllowed\(\) && !\(doc in \['ow
    'config sigue abierto: ahí está el contador de números de orden');
 // 01/12, con el emulador: el bloque general dejaba al empleado LEER el hash del
 // PIN (config/owner) y leer y cambiar el % de comisión (config/comisiones)
-ok(/match \/config\/comisiones \{\s*allow read, write: if esDueno\(\);/.test(rules) && /'facturacionTotales', 'comisiones'\]\);/.test(rules),
+ok(/match \/config\/comisiones \{\s*allow read, write: if esDueno\(\);/.test(rules) && /'facturacionTotales', 'comisiones', 'tareas', 'backupEstado'\]\);/.test(rules),
    'menos el PIN de dueño y la comisión: esos, solo el dueño');
 // La trampa de arriba, adentro de config: `config/{doc}` también matchea el
 // PIN de dueño. Si dejara escribir todo, el bloque de config/owner no frena.

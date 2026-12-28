@@ -201,11 +201,34 @@ export function cuotasAtrasadas(planes, dia) {
   return out.sort((a, b) => b.dias - a.dias);
 }
 
+// ⏰ La cuota que vence en los próximos días (hoy incluido), de los planes que
+// vienen al día: es para escribirle ANTES, que es cuando sirve. Los atrasados
+// ya salen arriba. Pura (tests/test-plan-anular.js).
+export function cuotasPorVencer(planes, dia, dentro = 3) {
+  const out = [];
+  const t = d => Date.parse(d + 'T12:00:00Z');
+  for (const p of planes || []) {
+    if (!p || p.modalidad !== 'llevaYa' || (p.estado || 'activo') !== 'activo') continue;
+    let resto = Math.max(0, (Number(p.pagado) || 0) - (Number(p.anticipo) || 0));
+    for (const c of Array.isArray(p.cuotas) ? p.cuotas : []) {
+      const m = Number(c.monto) || 0, puesto = Math.min(m, resto);
+      resto -= puesto;
+      if (m - puesto <= 0 || !c.vence) continue;
+      const en = Math.round((t(c.vence) - t(dia)) / DIA);
+      if (en >= 0 && en <= dentro) out.push({ nro: p.nro, nombre: (p.cliente && p.cliente.nombre) || '', monto: m - puesto, en });
+      break;   // solo la primera que debe
+    }
+  }
+  return out.sort((a, b) => a.en - b.en);
+}
+
 export function armarParteOficina({ ahora, repairs, equipos, cierreAyer, anotados, certVto, facturado, planes, dia }) {
-  const p = { arca: [], caja: [], taller: [], cuotas: [], stock: [], ventas: [] };
+  const p = { arca: [], caja: [], taller: [], cuotas: [], porVencer: [], stock: [], ventas: [] };
   // 🤝 Se llevaron el equipo y deben una cuota vencida: todos los días hasta que paguen
   if (dia) cuotasAtrasadas(planes, dia).forEach(x => p.cuotas.push(
     `Plan N°${x.nro} · ${x.nombre ? String(x.nombre).split(/[ ,]+/).filter(Boolean)[0] : 'cliente'}: debe ${fmt(x.monto)} (${x.n === 1 ? 'una cuota' : x.n + ' cuotas'}, hace ${x.dias} ${x.dias === 1 ? 'día' : 'días'})`));
+  if (dia) cuotasPorVencer(planes, dia).forEach(x => p.porVencer.push(
+    `Plan N°${x.nro} · ${x.nombre ? String(x.nombre).split(/[ ,]+/).filter(Boolean)[0] : 'cliente'}: ${fmt(x.monto)}, vence ${x.en === 0 ? 'HOY' : x.en === 1 ? 'mañana' : `en ${x.en} días`}`));
   // El certificado de ARCA dura 2 años. Si vence, se corta la facturación de
   // un día para el otro (y la app es el único camino para facturar): se
   // avisa desde 30 días antes, todos los días.
@@ -232,7 +255,7 @@ export function armarParteOficina({ ahora, repairs, equipos, cierreAyer, anotado
   return p;
 }
 
-const TEMAS = { arca: '🧾 Facturación (ARCA)', caja: '💵 Caja', taller: '📱 Para retirar', cuotas: '🤝 Cuotas atrasadas', stock: '📦 Stock', ventas: '🏷️ Equipos parados' };
+const TEMAS = { arca: '🧾 Facturación (ARCA)', caja: '💵 Caja', taller: '📱 Para retirar', cuotas: '🤝 Cuotas atrasadas', porVencer: '⏰ Cuotas por vencer (abrí el plan → 🟢 Recordarle)', stock: '📦 Stock', ventas: '🏷️ Equipos parados' };
 
 // Lo urgente → mensaje de Telegram (HTML), o null si no hay nada que decir
 export function textoParteOficina(p, dia) {

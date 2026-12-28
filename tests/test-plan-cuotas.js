@@ -24,7 +24,7 @@ const el = (id, extra = {}) => els[id] = Object.assign({
  'pf-pago1-metodo','pf-reg-caja','pf-confirm','plandet-overlay','plandet-modal','pd-tit','pd-body',
  'pd-acciones','planpago-overlay','planpago-modal','pp-info','pp-monto','pp-metodo','pp-reg-caja',
  'pp-confirm','mov-fi-desc','mov-desc-suggest',
- 'pf-ncuotas','pf-cada','pf-primera','pf-cuotas-prev','pf-modo-ahorro','pf-modo-ya','pf-titulo','pf-precio-lbl','pf-pago1-sec','pf-pago1-lbl'].forEach(id => el(id));
+ 'pf-garantia','pf-ncuotas','pf-cada','pf-primera','pf-cuotas-prev','pf-modo-ahorro','pf-modo-ya','pf-titulo','pf-precio-lbl','pf-pago1-sec','pf-pago1-lbl'].forEach(id => el(id));
 
 let TOASTS = [], CONFIRM = true;
 const W = { adds: [], updates: [], sets: [] };
@@ -71,17 +71,18 @@ const get = e => vm.runInContext(e, ctx);
 // Firestore falso, con transacción para el contador de números de plan
 ctx.__DB = {
   collection: name => ({
-    doc: id => ({
+    doc: (id = 'plan-nuevo') => ({ __col: name, id,
       update: async d => { W.updates.push([name, id, d]); },
       set: async (d, o) => { W.sets.push([name, id, d]); },
-      get: async () => ({ exists: true, data: () => (name === 'planes' ? ctx.__PLANDOC : META) }),
+      get: async () => ({ exists: true, data: () => (name === 'planes' ? ctx.__PLANDOC : name === 'stock' ? { vendido: !!ctx.__YAVENDIDO } : META) }),
     }),
     add: async d => { W.adds.push([name, d]); return { id: 'plan-nuevo' }; },
     orderBy: () => ({ limit: () => ({ get: async () => ({ docs: (ctx.__DOCS || []).map(d => ({ id: d.id, data: () => d })) }) }) }),
   }),
   runTransaction: async fn => fn({
-    get: async () => ({ exists: true, data: () => META }),
-    set: (ref, d) => { Object.assign(META, d); },
+    get: ref => ref.get(),
+    set: (ref, d) => { if (ref.__col === 'config') Object.assign(META, d); else W.adds.push([ref.__col, d]); },
+    update: (ref, d) => { W.updates.push([ref.__col, ref.id, d]); },
   }),
 };
 run(`db = __DB; currentDate = '2026-09-01'; ARQUEO = { vendedor: 'Alan' };
@@ -148,7 +149,7 @@ ok(els['pf-cli-dni'].classList.contains('pf-falta') && els['pf-cli-tel'].classLi
 TOASTS.length = 0; setV('pf-cli-tel', '1166667788');
 await get('confirmPlan()');
 ok(/falta el DNI del cliente/.test(TOASTS.map(t => t[1]).join()) && !/teléfono/.test(TOASTS.map(t => t[1]).join()), 'si falta uno solo, dice cuál', TOASTS);
-setV('pf-cli-dni', '30111222'); setV('pf-cli-tel', '1166667788');
+setV('pf-cli-dni', '30111222'); setV('pf-cli-tel', '1166667788'); setV('pf-garantia', '6');
 await get('confirmPlan()');
 ok(typeof ctx.__PIN === 'function' && /PIN de dueño/.test(ctx.__PINMSG) && !W.adds.length, 'pide el PIN del dueño antes de guardar nada');
 ctx.__PIN();
@@ -158,6 +159,7 @@ ok(!!alta && alta[1].modalidad === 'llevaYa' && alta[1].anticipo === 100000 && a
 ok(alta[1].cuotas.length === 3 && suma(alta[1].cuotas) === 420000 && alta[1].fechaLimite === '2026-11-30', 'con sus 3 cuotas (fecha límite = la última)', alta[1].cuotas);
 ok(!!alta[1].entregadoEn && alta[1].estado === 'activo' && alta[1].pagos[0].codigo, 'el equipo ya se entregó; el anticipo con su código');
 const vta = W.updates.find(u => u[0] === 'stock' && u[1] === 's1');
+ok(alta[1].garantiaMeses === 6 && vta[2].garantiaMeses === 6 && vta[2].garantiaHasta > vta[2].fecha_venta && vta[2].ventaComprobante.garantiaMeses === 6, 'con la garantía (en el plan, en el equipo y en el comprobante)', vta && vta[2]);
 ok(!!vta && vta[2].vendido === true && vta[2].forma_pago === 'Plan en cuotas' && vta[2].planDebe === 420000 && !vta[2].reservado, 'el equipo sale VENDIDO hoy (no reservado)', vta && vta[2]);
 ok(vta[2].clienteDni === '30111222' && !!vta[2].fecha_venta, 'con los datos del cliente y la fecha de venta');
 const mov = W.adds.find(a => a[0] === 'caja_movimientos');
@@ -174,6 +176,13 @@ ok(/PLAN EN CUOTAS/.test(ctx.__HTML) && /Saldo adeudado/.test(ctx.__HTML), 'impr
 ok(/<table class="scron">/.test(ctx.__HTML) && /30\/11\/2026/.test(ctx.__HTML) && /140\.000/.test(ctx.__HTML), 'con el cronograma de cuotas y sus vencimientos');
 ok(/reconoce adeudar el saldo/.test(ctx.__HTML) && /<th class="n">Debe<\/th>/.test(ctx.__HTML), 'condiciones: reconoce lo que debe; renglones con columna "Debe"');
 ok(!/PRECIO CONGELADO/.test(ctx.__HTML) && !/no se devuelven en efectivo/.test(ctx.__HTML), 'sin las condiciones del plan ahorro (precio congelado, desistir)');
+
+reset(); ctx.__YAVENDIDO = true;
+run("openPlanForm(); planModalidad('llevaYa'); _planElegirStock('s1')");
+setV('pf-cli-nombre', 'Gómez, Ana'); setV('pf-cli-dni', '1'); setV('pf-cli-tel', '2'); setV('pf-precio', '520000'); setV('pf-pago1', '0'); setV('pf-primera', '2026-10-01');
+await get('confirmPlan(true)'); await tick(); await tick();
+ok(!W.adds.length && !W.updates.length && /ya figura vendido/.test(TOASTS.map(t => t[1]).join()), 'si otro celu lo vendió recién: no guarda NADA y avisa', [W.adds.length, TOASTS]);
+ctx.__YAVENDIDO = false;
 
 console.log('\n3b) Cuenta como equipo vendido del día (Alan, 24/12)');
 vm.runInContext(fs.readFileSync(DIR + 'equipos-dia.js', 'utf8'), ctx, { filename: 'equipos-dia.js' });
@@ -217,11 +226,16 @@ ctx._todayAR = () => '2026-10-10';
 run("_planSel = 'plan-nuevo'; openPlanDetalle('plan-nuevo')");
 ok(/Plan en cuotas N°/.test(els['pd-tit'].textContent) && /Debe/.test(els['pd-body'].innerHTML) && /cuota atrasada/.test(els['pd-body'].innerHTML), 'el detalle: debe y avisa la cuota atrasada', els['pd-body'].innerHTML.slice(0, 200));
 ok(/Registrar pago de cuota/.test(els['pd-acciones'].innerHTML) && /Comprobante de venta/.test(els['pd-acciones'].innerHTML), 'botones: pagar cuota y comprobante de venta');
+ok(/planRecordarCuota\(\)/.test(els['pd-acciones'].innerHTML) && /planAnularAbrir\(\)/.test(els['pd-acciones'].innerHTML), 'y recordarle la cuota / anular el plan');
 ok(!/Entregar el equipo/.test(els['pd-acciones'].innerHTML) && !/Cancelar plan/.test(els['pd-acciones'].innerHTML), 'sin "Entregar el equipo" ni "Cancelar" (ya se lo llevó)');
 run('setPlanFiltro("cuotas")');
 ok(/Ya se lo llevó/.test(els['planes-lista'].innerHTML) && /Cuota atrasada/.test(els['planes-lista'].innerHTML) && /debe \$420\.000/.test(els['planes-lista'].innerHTML), 'en la lista, filtro "🤝 Deben": quién debe y si está atrasado');
 run('openPlanPago()');
 ok(els['pp-monto'].value === '140000' && /cuota 1/.test(els['pp-info'].textContent) && /atrasada/.test(els['pp-info'].textContent), 'al cobrar propone la cuota que toca', els['pp-info'].textContent);
+reset();
+setV('pp-monto', '4200000');
+await get('confirmPlanPago()');
+ok(!W.updates.length && /no se puede cobrar/.test(TOASTS.map(t => t[1]).join()), 'un cero de más: no deja cobrar más de lo que debe', TOASTS);
 reset();
 setV('pp-monto', '420000');
 await get('confirmPlanPago()');

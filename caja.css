@@ -1931,3 +1931,14 @@ body.dark .inv-mon-btn.inv-mon-on { background: var(--accent); border-color: var
 .comprobante-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: .66rem; font-weight: 700; background: rgba(200,150,90,.15); color: #9a6b2f; vertical-align: middle; }
 body.dark #comprobante-modal .precios-search-wrap { background: #1c1c1e; }
 body.dark #comprobante-search { color: #eee; }
+
+/* ✕ Anular un plan en cuotas (plan-anular.js) */
+#pa-ov { position:fixed; inset:0; z-index:3100; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:16px; }
+.pa-box { background:var(--card,#fff); color:var(--t1,#1a1a1a); border-radius:18px; padding:16px; width:min(420px,100%); max-height:90vh; overflow:auto; }
+.pa-tx { font-size:.9rem; line-height:1.45; margin:4px 0 10px; }
+.pa-op { display:flex; gap:10px; align-items:flex-start; padding:11px 12px; border:1px solid rgba(128,128,128,.35); border-radius:12px; margin-bottom:8px; cursor:pointer; }
+.pa-op input { margin-top:3px; width:18px; height:18px; flex:none; }
+.pa-op b { display:block; font-size:.92rem; } .pa-op small { font-size:.78rem; color:var(--t3,#777); }
+#pa-met { margin:0 0 8px; }
+.pa-btns { display:flex; gap:8px; margin-top:12px; } .pa-btns button { flex:1; } .pa-btns .pa-si { flex:1.6; background:#dc2626; color:#fff; }
+.pd-anular { color:#dc2626 !important; }
