@@ -41,7 +41,7 @@ function _vrVerPlata() {
 function vrFila(p, ahora) {
   const vc = (p && p.ventaComprobante) || {};
   const x = Object.assign({}, p, vc);
-  const fecha = x.fecha_venta || p.fecha_venta || '';
+  const fecha = x.fecha_venta || p.fecha_venta || p.fechaVenta || '';
   let hasta = p.garantiaHasta || x.garantiaHasta || '';
   const meses = Number(x.garantiaMeses) || 0;
   if (!hasta && meses > 0 && fecha) {
@@ -172,6 +172,26 @@ async function vrAlDia(lista) {
   return nueva;
 }
 
+// Las ventas por el carrito de la caja (30/06 al 28/12) y de la tienda online se
+// guardaron con la fecha en `fechaVenta`: nadie la encontraba. Se copia a
+// `fecha_venta`, que es donde la buscan el informe y las estadísticas. No se
+// inventa ni se borra nada. Una sola vez, y solo desde la cuenta del dueño.
+async function vrRepararFechas(lista) {
+  if (typeof tpEsDueno === 'function' && !tpEsDueno()) return 0;
+  const mal = (lista || []).filter(p => p && p.id && p.vendido && !p.fecha_venta && p.fechaVenta).slice(0, 400);
+  if (!mal.length || typeof db === 'undefined' || !db) return 0;
+  const lote = db.batch();
+  mal.forEach(p => lote.update(db.collection('stock').doc(p.id), { fecha_venta: p.fechaVenta }));
+  await lote.commit();
+  mal.forEach(p => { p.fecha_venta = p.fechaVenta; });
+  try {
+    const g = JSON.parse(localStorage.getItem(VR_CACHE) || 'null');
+    if (g && g.t) localStorage.setItem(VR_CACHE, JSON.stringify({ t: g.t, lista }));
+  } catch (e) {}
+  if (typeof toast === 'function') toast(`📒 Recuperé la fecha de ${mal.length} venta${mal.length === 1 ? '' : 's'} que no ${mal.length === 1 ? 'aparecía' : 'aparecían'} en los informes`, 'success');
+  return mal.length;
+}
+
 function _vrEstilos() {
   if (document.getElementById('vr-css')) return;
   const s = document.createElement('style');
@@ -235,7 +255,9 @@ async function vrAbrir() {
   document.body.appendChild(ov); document.body.appendChild(m);
   _vrFiltro = { q: '', mes: '', tipo: 'todos' };
   try {
-    _vrLista = vrFilas(await vrAlDia(await vrCargar()));
+    const crudo = await vrAlDia(await vrCargar());
+    _vrLista = vrFilas(crudo);
+    vrRepararFechas(crudo).catch(e => console.warn('[vendidos] fechas:', e && e.message));
   } catch (e) {
     console.error('[vendidos] cargar:', e);
     const l = document.getElementById('vr-lista');

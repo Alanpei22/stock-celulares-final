@@ -21,6 +21,8 @@ const TAREAS = {
   'resumen-telegram':       () => import('./_cron-resumen-telegram.js'),
   // 🏦📱 Transferencias y MercadoPago del día → Billetera (20:00 y 23:30)
   'transferencias':         () => import('./_cron-transferencias.js'),
+  // 🛟 Copia de seguridad de toda la base, en Storage
+  'backup':                 () => import('./_cron-backup.js'),
 };
 
 export default async function handler(req, res) {
@@ -31,12 +33,27 @@ export default async function handler(req, res) {
     const mod = await import('./_siri-saldo.js');
     return mod.default(req, res);
   }
+  // 💓 El pulso de la app (pulso.js): hace las tareas del día que falten. Lo
+  // llama una sesión del local, no un cron: lo revisa _pulso.js.
+  if (String((req.query && req.query.tarea) || '') === 'pulso') {
+    const mod = await import('./_pulso.js');
+    return mod.default(req, res);
+  }
   if ((req.headers.authorization || '') !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'unauthorized' });
   }
   const tarea = String((req.query && req.query.tarea) || '');
   const cargar = Object.prototype.hasOwnProperty.call(TAREAS, tarea) ? TAREAS[tarea] : null;
   if (!cargar) return res.status(404).json({ error: 'tarea desconocida' });
-  const mod = await cargar();
-  return mod.default(req, res);
+  // Las que también dispara el pulso: si ya se hizo hoy, no se repite el mensaje
+  const clave = tarea === 'resumen-telegram' ? (req.body && req.body.oficina ? 'oficina' : 'resumen') : tarea === 'backup' ? 'backup' : null;
+  if (!clave) return (await cargar()).default(req, res);
+  const { reclamarTarea, terminarTarea } = await import('./_pulso.js');
+  const { getAdmin } = await import('./_auth.js');
+  const db = getAdmin().firestore(), ahora = Date.now();
+  if (!(await reclamarTarea(db, clave, ahora, !!(req.query && req.query.forzar)))) return res.status(200).json({ skipped: 'ya se hizo hoy' });
+  let estado = 200;
+  const conEstado = { status(n) { estado = n; res.status(n); return this; }, json(o) { if (o && o.ok === false) estado = 500; res.json(o); return this; } };
+  await (await cargar()).default(req, conEstado);
+  await terminarTarea(db, clave, ahora, estado < 400);
 }

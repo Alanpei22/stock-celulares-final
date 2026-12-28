@@ -29,6 +29,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-copias.js': '🛟 Copias de seguridad de toda la base (diaria y completa de a partes, sin pasarse del cupo) y 💓 el pulso: las tareas del día salen una sola vez, sin depender de GitHub',
   'test-plan-cuotas.js': '🤝 Plan en cuotas: se lo lleva hoy y queda debiendo (cuotas con fecha, atrasos, PIN del dueño, equipo vendido, hoja con cronograma, aviso de la mañana)',
   'test-plan-codigos.js': '🐷 Plan ahorro: código del sistema en cada entrega, la hoja con renglones y columna Código, "anotá en la hoja" y verificar la hoja del cliente',
   'test-comprobante-equipo.js': '🧾 Venta de un equipo en la caja: elegir comprobante A5 (con garantía y copia) o ticket de 58mm (con el equipo, el canje y la garantía), o por WhatsApp',
@@ -215,33 +216,37 @@ const archivos = fs.readdirSync(__dirname)
   .filter(f => f.startsWith('test-') && f.endsWith('.js'))
   .sort();
 
-let fallaron = [];
+// De a varias a la vez (cada prueba es un proceso aparte y no comparte nada):
+// lo mismo en la tercera parte del tiempo. La salida sale igual, en orden.
+const { execFile } = require('child_process');
+const A_LA_VEZ = Math.max(1, Math.min(4, require('os').cpus().length));
 const t0 = Date.now();
 
-for (const f of archivos) {
-  const desc = QUE_CUBRE[f] || '';
-  process.stdout.write(`\n── ${f}${desc ? '  ·  ' + desc : ''}\n`);
-  try {
-    const salida = execFileSync(process.execPath, [path.join(__dirname, f)], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const oks = (salida.match(/^ {2}OK/gm) || []).length;
-    console.log(`   ✅ ${oks} chequeos`);
-  } catch (e) {
-    fallaron.push(f);
-    const salida = (e.stdout || '') + (e.stderr || '');
-    // Mostrar solo lo que falló, no las 40 líneas que pasaron
-    const malas = salida.split('\n').filter(l => /FAIL|Error|error:/.test(l));
-    console.log('   ❌ FALLÓ');
-    malas.slice(0, 12).forEach(l => console.log('      ' + l.trim()));
-  }
-}
+const correr = f => new Promise(res => execFile(process.execPath, [path.join(__dirname, f)],
+  { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }, (e, out, err) => res({ f, mal: !!e, out: out || '', err: err || '' })));
 
-const seg = ((Date.now() - t0) / 1000).toFixed(1);
-console.log('\n' + '─'.repeat(60));
-if (fallaron.length) {
-  console.log(`❌ ${fallaron.length} de ${archivos.length} fallaron: ${fallaron.join(', ')}`);
-  console.log('   NO pushear hasta arreglarlo (el push deploya a producción).');
-  process.exit(1);
-}
-console.log(`✅ Las ${archivos.length} pruebas pasaron  ·  ${seg}s`);
+(async () => {
+  const listas = new Array(archivos.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: A_LA_VEZ }, async () => {
+    while (i < archivos.length) { const n = i++; listas[n] = await correr(archivos[n]); }
+  }));
+  const fallaron = [];
+  for (const { f, mal, out, err } of listas) {
+    const desc = QUE_CUBRE[f] || '';
+    console.log(`\n── ${f}${desc ? '  ·  ' + desc : ''}`);
+    if (!mal) { console.log(`   ✅ ${(out.match(/^ {2}OK/gm) || []).length} chequeos`); continue; }
+    fallaron.push(f);
+    // Mostrar solo lo que falló, no las 40 líneas que pasaron
+    console.log('   ❌ FALLÓ');
+    (out + err).split('\n').filter(l => /FAIL|Error|error:/.test(l)).slice(0, 12).forEach(l => console.log('      ' + l.trim()));
+  }
+  const seg = ((Date.now() - t0) / 1000).toFixed(1);
+  console.log('\n' + '─'.repeat(60));
+  if (fallaron.length) {
+    console.log(`❌ ${fallaron.length} de ${archivos.length} fallaron: ${fallaron.join(', ')}`);
+    console.log('   NO pushear hasta arreglarlo (el push deploya a producción).');
+    process.exit(1);
+  }
+  console.log(`✅ Las ${archivos.length} pruebas pasaron  ·  ${seg}s`);
+})();

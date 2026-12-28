@@ -173,6 +173,19 @@ function listenStock() {
 // ── Modo Oscuro ────────────────────────────────────────────
 
 // ── Backup Automático ──────────────────────────────────────
+// Los equipos repartidos en grupos de hasta ~600 KB cada uno
+function _backupPartes(lista, max) {
+  const tope = max || 600000, out = [];
+  let cur = [], n = 0;
+  (lista || []).forEach(p => {
+    const t = JSON.stringify(p).length;
+    if (cur.length && n + t > tope) { out.push(cur); cur = []; n = 0; }
+    cur.push(p); n += t;
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
+
 async function autoBackup() {
   // El backup es del dueño: leer los vendidos y escribir la copia son cosas que
   // las reglas le niegan a una cuenta de empleado. Además evita que el celular
@@ -202,11 +215,20 @@ async function autoBackup() {
       localStorage.setItem('lastAutoBackup', today);   // ya lo hizo otro aparato
       return;
     }
-    await ref.set(backupData);
+    // Firestore acepta hasta 1 MB por documento: con más de 500 vendidos los
+    // equipos ya rondaban eso, y al pasarse la copia dejaba de hacerse sin
+    // avisar (28/12). Va en partes, y si falla se dice.
+    // (Esto es solo de los equipos; la copia de TODO la hace el servidor: pulso.js)
+    const partes = _backupPartes(backupData.stock);
+    for (let i = 1; i < partes.length; i++) {
+      await db.collection('backups').doc(`${today}-p${i + 1}`).set({ fecha: backupData.fecha, parte: i + 1, partes: partes.length, stock: partes[i] });
+    }
+    await ref.set({ ...backupData, partes: partes.length, stock: partes[0] || [] });
     localStorage.setItem('lastAutoBackup', today);
     toast('💾 Backup diario guardado', 'success');
   } catch(e) {
     console.warn('Auto-backup error:', e);
+    toast('⚠️ No se pudo guardar la copia de los equipos de hoy', 'error');
   }
 }
 
@@ -552,7 +574,7 @@ function toggleHdrMenu() {
       { icon: '🔤', label: 'Unificar marcas', sub: '"Iphone", "IPHONE" y "Apple" pasan a ser iPhone',
         onClick: () => (typeof stockUnificarMarcas === 'function') && stockUnificarMarcas() },
       { icon: '💾', label: 'Exportar stock', hide: _soloDueno(), onClick: () => document.getElementById('export-btn')?.click() },
-      { icon: '🛟', label: 'Descargar backup', hide: _soloDueno(), onClick: downloadBackup },
+      { icon: '🛟', label: 'Copias de seguridad', sub: 'Ver si está al día, hacer una o bajarla', hide: _soloDueno(), onClick: () => (typeof copiasAbrir === 'function' ? copiasAbrir : downloadBackup)() },
     ]),
     { divider: true },
     { icon: '🚪', label: 'Cerrar sesión', danger: true, onClick: async () => { await signOut(); location.replace('login.html'); } },
@@ -2419,7 +2441,7 @@ function renderStatsVentas() {
   const now     = new Date();
   const sold    = STOCK.filter(p => p.vendido && p.fecha_venta);
   const inStock = STOCK.filter(p => !p.vendido);
-  const totalVentas = sold.reduce((s, p) => s + (p.precio || 0), 0);
+  const totalVentas = sold.reduce((s, p) => s + precioCobrado(p), 0);   // lo cobrado (utils.js)
   const promedio    = sold.length > 0 ? Math.round(totalVentas / sold.length) : 0;
 
   // Mes actual vs anterior
@@ -2428,8 +2450,8 @@ function renderStatsVentas() {
   const mesAnterior = prevDate.getFullYear() + '-' + String(prevDate.getMonth() + 1).padStart(2, '0');
   const ventasMes  = sold.filter(p => p.fecha_venta && p.fecha_venta.startsWith(mesCur));
   const ventasPrev = sold.filter(p => p.fecha_venta && p.fecha_venta.startsWith(mesAnterior));
-  const totalMes   = ventasMes.reduce((s, p) => s + (p.precio || 0), 0);
-  const totalPrev  = ventasPrev.reduce((s, p) => s + (p.precio || 0), 0);
+  const totalMes   = ventasMes.reduce((s, p) => s + precioCobrado(p), 0);
+  const totalPrev  = ventasPrev.reduce((s, p) => s + precioCobrado(p), 0);
 
   // Top marcas
   const marcaCount = {};
@@ -2462,7 +2484,7 @@ function renderStatsVentas() {
     const lbl = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
     if (!byMonth[key]) byMonth[key] = { label: lbl, items: [], total: 0 };
     byMonth[key].items.push(p);
-    byMonth[key].total += p.precio || 0;
+    byMonth[key].total += precioCobrado(p);
   });
   const keys = Object.keys(byMonth).sort().reverse();
   const bestMonth = keys.reduce((best, k) => !best || byMonth[k].total > byMonth[best].total ? k : best, null);
@@ -2533,7 +2555,7 @@ function renderStatsVentas() {
               ${specs ? `<span class="hist-item-specs">${esc(specs)}</span>` : ''}
               <span class="hist-item-meta">${hora}${p.vendedor ? ' · ' + esc(p.vendedor) : ''}${p.forma_pago ? ' · ' + esc(p.forma_pago) : ''}</span>
             </div>
-            <span class="hist-item-price">$${(p.precio || 0).toLocaleString('es-AR')}</span>
+            <span class="hist-item-price">$${precioCobrado(p).toLocaleString('es-AR')}</span>
           </div>`;
         }).join('')}
       </div>`;
@@ -2614,6 +2636,12 @@ async function _doDownloadBackup() {
     { name: 'caja_movimientos', where: ['fecha', '>=', fecha12m] },
     { name: 'precios_reparaciones' },
     { name: 'caja_dueno_movimientos' },
+    // Faltaban (28/12): quién debe, los canjes, los vales y lo que está para arreglar
+    { name: 'planes' },
+    { name: 'canjes' },
+    { name: 'vales' },
+    { name: 'equipos_arreglo' },
+    { name: 'caja_cierres' },
   ];
 
   toast('🛟 Generando backup…', 'info');

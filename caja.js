@@ -5037,11 +5037,24 @@ async function _saveMovInterno() {
         let vendidos = 0;
         for (const eqId of equiposVendidos) {
           try {
+            // `fecha_venta`, como todas las demás ventas. Hasta el 28/12 acá decía
+            // `fechaVenta`: lo vendido por el carrito quedaba SIN fecha para el
+            // registro de vendidos, las estadísticas y el informe (Alan, 24/12:
+            // "hay equipos que vendí hoy y no figuran acá").
+            const itEq = (data.items || []).find(x => x.id === eqId) || {}, ahoraEq = new Date().toISOString();
             await db.collection('stock').doc(eqId).update({
               vendido: true,
-              fechaVenta: new Date().toISOString(),
+              fecha_venta: ahoraEq,
+              forma_pago: data.metodoPago || '',
               vendedor: data.vendedor || null,
               ventaMovId: movRef.id,
+              ...(data.clienteNombre ? { clienteNombre: data.clienteNombre } : {}),
+              ...(data.clienteTel ? { clienteTel: data.clienteTel } : {}),
+              // lo que se cobró, que puede no ser el precio de lista
+              ...(Number(itEq.precioUnit) > 0 ? { ventaComprobante: {
+                precio: Number(itEq.precioUnit), forma_pago: data.metodoPago || '', vendedor: data.vendedor || '', fecha_venta: ahoraEq,
+                clienteNombre: data.clienteNombre || '', clienteTel: data.clienteTel || '',
+              } } : {}),
             });
             vendidos++;
             if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: eqId, nombre: ((data.items || []).find(x => x.id === eqId) || {}).nombre, cant: -1, motivo: 'venta', movId: movRef.id, detalle: data.metodoPago || '' });
@@ -5205,7 +5218,7 @@ function deleteMov() {
           if (it.source === 'equipo') {
             // Equipo: vuelve a estar disponible (no vendido)
             try {
-              await db.collection('stock').doc(it.id).update({ vendido: false, ventaMovId: null });
+              await db.collection('stock').doc(it.id).update({ vendido: false, ventaMovId: null, fecha_venta: firebase.firestore.FieldValue.delete(), ventaComprobante: firebase.firestore.FieldValue.delete() });
               equiposRevert.push(it.id);
               if (typeof movStock === 'function') movStock({ tipo: 'equipo', id: it.id, nombre: it.nombre, cant: 1, motivo: 'anulacion', movId: id, detalle: 'se borró la venta de la caja' });
             } catch (eqErr) { console.error('Equipo revert:', eqErr); }

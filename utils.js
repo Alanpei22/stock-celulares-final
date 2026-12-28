@@ -1133,3 +1133,16 @@ function tpNotasCliente(notas) {
     .filter(x => x && !/^(entr[óo] por plan canje|lote:)/i.test(x))
     .join(' · ');
 }
+
+// ── Lo que se COBRÓ por un equipo vendido ────────────────────
+// `precio` es el de lista: al vender desde la caja se puede cobrar otro (un
+// descuento, un plan en cuotas), y ese queda en `ventaComprobante.precio`. El
+// informe financiero, las estadísticas y "Equipos vendidos por mes" sumaban el
+// de lista y daban más plata y más ganancia de la real (visto el 28/12).
+function precioCobrado(p) {
+  const vc = p && p.ventaComprobante;
+  return Number(vc && vc.precio) || Number(p && p.precio) || 0;
+}
+// Cuándo se vendió. Los del carrito de la caja se guardaron con otro nombre
+// (`fechaVenta`) entre el 30/06 y el 28/12.
+function fechaVendido(p) { return (p && (p.fecha_venta || p.fechaVenta)) || ''; }

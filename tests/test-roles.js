@@ -134,7 +134,7 @@ console.log('\n7) Los menús');
   ok(i > 0 && new RegExp(`hide: no\\('${perm}'\\)`).test(cajaJs.slice(i, i + 260)), `caja: "${lbl}" solo con permiso de ${perm}`);
 });
 ok(/hide: !_puede\('reporte'\), onClick: \(\) => document\.getElementById\('stats-btn'\)/.test(appJs), 'inicio: "Estadísticas" solo con permiso de reportes');
-['Configuración', 'Exportar stock', 'Descargar backup'].forEach(lbl => {
+['Configuración', 'Exportar stock', 'Copias de seguridad'].forEach(lbl => {
   const i = appJs.indexOf(`label: '${lbl}'`);
   ok(i > 0 && /hide: _soloDueno\(\)/.test(appJs.slice(i, i + 200)), `inicio: "${lbl}" no aparece`);
 });

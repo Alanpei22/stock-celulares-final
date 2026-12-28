@@ -56,7 +56,8 @@ function vmAgrupar(ventas, meses) {
     const mes = vmMesDe(p.fecha_venta);
     if (!mes) return;
     const x = g[mes] = g[mes] || { mes, equipos: 0, recaudado: 0, costo: 0, ganancia: 0, conCosto: 0, modelos: {} };
-    const precio = Number(p.precio) || 0;
+    // lo cobrado, no el de lista (utils.js; las pruebas cargan este archivo solo)
+    const precio = typeof precioCobrado === 'function' ? precioCobrado(p) : Number(p.precio) || 0;
     const costo = Number(p.costo) || 0;
     x.equipos++;
     x.recaudado += precio;

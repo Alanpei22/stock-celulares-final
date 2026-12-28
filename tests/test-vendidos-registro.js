@@ -74,7 +74,35 @@ const nueva = await run('vrAlDia(' + JSON.stringify(GUARDADA.lista) + ')');
 ok(PEDIDO && PEDIDO[0] === 'fecha_venta' && PEDIDO[1] === '>=' && PEDIDO[2] === '2026-12-24T11:45:00.000Z', 'pide solo los vendidos desde que se guardó la lista (pocas lecturas)', PEDIDO);
 ok(nueva.map(p => p.id).join() === 'a,n1' && !nueva[1].fotos, 'suma los nuevos (sin fotos) y no los que volvieron al stock', nueva.map(p => p.id));
 ok(GUARDO && GUARDO.t === GUARDADA.t && GUARDO.lista.length === 2, 'y deja la lista guardada al día (sin cambiar cuándo vence)');
-ok(/_vrLista = vrFilas\(await vrAlDia\(await vrCargar\(\)\)\)/.test(src) && /if \(typeof vrAlDia === 'function'\) vrAlDia\(_stockVendidos\)/.test(leer('app.js')), 'al abrir el registro y la lista de vendidos del Stock');
+ok(/const crudo = await vrAlDia\(await vrCargar\(\)\);\s*_vrLista = vrFilas\(crudo\);/.test(src) && /if \(typeof vrAlDia === 'function'\) vrAlDia\(_stockVendidos\)/.test(leer('app.js')), 'al abrir el registro y la lista de vendidos del Stock');
+
+console.log('\n5) Lo vendido por el carrito (28/12: se guardaba en `fechaVenta` y no aparecía)');
+const viejas = [{ id: 'v1', vendido: true, marca: 'Moto', modelo: 'G32', fechaVenta: '2026-12-24T18:00:00.000Z', precio: 280000 },
+  { id: 'v2', vendido: true, fecha_venta: '2026-12-20T18:00:00.000Z' }, { id: 'v3', vendido: false, fechaVenta: '2026-12-01T18:00:00.000Z' }];
+ctx.VIEJAS = viejas;
+ok(run('vrFilas(VIEJAS)')[0].id === 'v1' && run('vrFilas(VIEJAS)')[0].mes === '2026-12', 'ya figura en la lista, con su mes');
+const ups = [];
+ctx.db = { batch: () => ({ update: (r, d) => ups.push([r, d]), commit: async () => {} }), collection: () => ({ doc: id => id }) };
+ctx.tpEsDueno = () => false;
+ok(await run('vrRepararFechas(VIEJAS)') === 0 && !ups.length, 'desde la cuenta de un empleado no toca nada');
+ctx.tpEsDueno = () => true;
+ok(await run('vrRepararFechas(VIEJAS)') === 1 && ups.length === 1 && ups[0][0] === 'v1' && JSON.stringify(ups[0][1]) === '{"fecha_venta":"2026-12-24T18:00:00.000Z"}', 'copia la fecha al lugar correcto, sin tocar otra cosa ni a los no vendidos', ups);
+ok(await run('vrRepararFechas(VIEJAS)') === 0, 'y una sola vez');
+const cja = leer('caja.js');
+ok(!/^\s*fechaVenta:/m.test(cja) && !/vendido: true, fechaVenta/.test(leer('api/_tienda.js')), 'el carrito y la tienda online ya guardan `fecha_venta`, como todas');
+
+console.log('\n6) Lo cobrado, no el precio de lista (28/12)');
+const cu = {}; vm.createContext(cu);
+const ut = leer('utils.js'); vm.runInContext(ut.slice(ut.indexOf('function precioCobrado')), cu);
+ok(cu.precioCobrado({ precio: 300000, ventaComprobante: { precio: 270000 } }) === 270000 && cu.precioCobrado({ precio: 300000 }) === 300000 && cu.precioCobrado(null) === 0, 'con descuento vale lo que se cobró; si no se anotó, el de lista');
+ctx.precioCobrado = cu.precioCobrado;
+vm.runInContext(leer('ventas-meses.js'), ctx, { filename: 'ventas-meses.js' });
+const mesHoy = new Date(Date.now() - 3 * 3600e3).toISOString();
+ctx.VM = [{ marca: 'A', modelo: 'B', fecha_venta: mesHoy, precio: 300000, costo: 200000, ventaComprobante: { precio: 270000 } }];
+const vmes = run('vmAgrupar(VM, 2)').slice(-1)[0];
+ok(vmes.recaudado === 270000 && vmes.ganancia === 70000, 'la ganancia sale de lo cobrado: $70.000 y no $100.000', vmes);
+const fin = leer('finanzas-report.js');
+ok((fin.match(/precioCobrado\(p\)/g) || []).length >= 4 && !/p\.precio\|\|0/.test(fin), 'el informe financiero usa lo cobrado en el total, la ganancia y la lista');
 
 console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
 process.exit(fails ? 1 : 0);

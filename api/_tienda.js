@@ -167,7 +167,9 @@ export function efectosDelPago(p, id, pago, ahoraISO, fechaAR) {
   const equipos = p.items.filter(x => x.tipo === 'equipo').map(x => ({
     id: x.id,
     patch: p.modo === 'total'
-      ? { vendido: true, fechaVenta: ahoraISO, vendedor: 'Tienda online', ventaOnline: id, compradorNombre: p.cliente.nombre, compradorTlf: p.cliente.tlf }
+      ? { vendido: true, fecha_venta: ahoraISO, vendedor: 'Tienda online', ventaOnline: id, compradorNombre: p.cliente.nombre, compradorTlf: p.cliente.tlf,
+          // Los mismos nombres que cualquier venta: así figura en Equipos vendidos con su comprador
+          clienteNombre: p.cliente.nombre, clienteTel: p.cliente.tlf }
       : { reservado: true, reservaCliente: p.cliente.nombre, reservaTelefono: p.cliente.tlf, reservaCreadaEn: ahoraISO,
           // La seña se reparte entre los equipos según su precio (la ficha muestra lo que falta)
           reservaSena: Math.round(monto * x.subtotal / p.total), reservaVendedor: 'Tienda online', reservaOnline: id },

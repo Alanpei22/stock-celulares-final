@@ -146,10 +146,11 @@ async function generarFinanzasPDF() {
         const f = String(p.fecha_venta).slice(0, 10);
         return f >= from && f <= to;
       });
-      const recaudado = vendidos.reduce((s, p) => s + (Number(p.precio) || 0), 0);
+      // Lo cobrado, no el precio de lista (precioCobrado, utils.js)
+      const recaudado = vendidos.reduce((s, p) => s + precioCobrado(p), 0);
       const conCosto  = vendidos.filter(p => p.costo > 0);
       const costoTot  = conCosto.reduce((s, p) => s + (Number(p.costo) || 0), 0);
-      const ganancia  = conCosto.reduce((s, p) => s + (Number(p.precio)||0) - (Number(p.costo)||0), 0);
+      const ganancia  = conCosto.reduce((s, p) => s + precioCobrado(p) - (Number(p.costo)||0), 0);
       data.ventas = {
         count: vendidos.length, recaudado, costoTot, ganancia,
         conCostoCount: conCosto.length,
@@ -274,8 +275,8 @@ function _renderFinanzasPDF(data) {
       <tr>
         <td>${(p.fecha_venta||'').slice(0,10).split('-').reverse().join('/')}</td>
         <td>${_esc(p.marca||'')} ${_esc(p.modelo||'')}</td>
-        <td class="num">${_finMoney(p.precio||0)}</td>
-        <td class="num">${p.costo ? _finMoney((p.precio||0)-(p.costo||0)) : '—'}</td>
+        <td class="num">${_finMoney(precioCobrado(p))}</td>
+        <td class="num">${p.costo ? _finMoney(precioCobrado(p)-(p.costo||0)) : '—'}</td>
       </tr>`).join('');
     ventasHtml = `
       <h2>📱 Ventas de equipos</h2>

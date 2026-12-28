@@ -567,6 +567,8 @@ function _arrCapGB(c) {
   const m = String(c || '').match(/(\d+)\s*(GB|TB)/i);
   return m ? Number(m[1]) * (/tb/i.test(m[2]) ? 1024 : 1) : 0;
 }
+// Lo que se cobró de verdad (utils.js), no el precio de lista
+const _arrCobrado = p => (typeof precioCobrado === 'function' ? precioCobrado(p) : Number(p && p.precio) || 0);
 function _arrMediana(v) {
   const a = v.slice().sort((x, y) => x - y), i = Math.floor(a.length / 2);
   return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2;
@@ -594,8 +596,8 @@ function arrPrecioSugerido(a, stock, opciones) {
     return { precio, moneda: enUsd ? 'usd' : 'ars', fuente, n: l.length, mismaCapacidad: conCap, costo };
   }
   if (costo > 0) {
-    const conCosto = (stock || []).filter(p => p && p.vendido && Number(p.costo) > 0 && Number(p.precio) > Number(p.costo));
-    let margen = conCosto.length >= 3 ? _arrMediana(conCosto.map(p => (p.precio - p.costo) / p.costo)) : 0.35;
+    const conCosto = (stock || []).filter(p => p && p.vendido && Number(p.costo) > 0 && _arrCobrado(p) > Number(p.costo));
+    let margen = conCosto.length >= 3 ? _arrMediana(conCosto.map(p => (_arrCobrado(p) - p.costo) / p.costo)) : 0.35;
     margen = Math.min(1, Math.max(0.15, margen));
     return { precio: _arrRedondear(costo * (1 + margen), false), moneda: 'ars', fuente: 'margen', margen, n: conCosto.length, costo };
   }
