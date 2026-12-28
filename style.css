@@ -6215,18 +6215,20 @@ body.chq-trabado #owner-pin-modal { z-index: 100001; }
 .chq-cfg-x { border: 0; background: none; font-size: 18px; color: var(--text3, #8a919b); cursor: pointer; }
 .chq-cfg-txt { font-size: 13px; color: var(--text2, #667); line-height: 1.5; margin: 0 0 14px; }
 .chq-cfg-sw { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin-bottom: 16px; }
-.chq-cfg-sw input { width: 20px; height: 20px; }
+.chq-cfg-sw input { width: 20px; height: 20px; flex: none; }
 .chq-cfg-lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text3, #8a919b); margin-bottom: 8px; }
 .chq-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .chq-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 999px;
   background: var(--bg3, #eee); font-size: 14px; font-weight: 700; }
 .chq-chip button { border: 0; background: none; color: var(--text3, #8a919b); font-size: 13px; cursor: pointer; padding: 0; }
 .chq-vacio { font-size: 13px; color: var(--text3, #8a919b); }
-.chq-cfg-add { display: flex; gap: 8px; margin-bottom: 18px; }
-.chq-cfg-add input { flex: 1; height: 42px; padding: 0 10px; font-size: 15px;
-  border: 1px solid var(--border, #dcdcdc); border-radius: 10px; background: var(--input, #fff); color: inherit; }
-.chq-cfg-add button { height: 42px; padding: 0 16px; border: 1px solid var(--border, #dcdcdc); border-radius: 10px;
-  background: var(--bg2, #f4f4f5); color: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.chq-horas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chq-hora { display: flex; align-items: center; border: 1px solid var(--border, #dcdcdc); border-radius: 12px; overflow: hidden; }
+.chq-hora input { border: 0; background: transparent; color: inherit; height: 46px; padding: 0 4px 0 12px; font-size: 17px; font-weight: 700; font-family: inherit; }
+.chq-hora button { border: 0; background: transparent; color: var(--text2, #667); width: 44px; height: 46px; font-size: 15px; cursor: pointer; }
+.chq-mas { width: 100%; min-height: 44px; border: 1px dashed var(--text3, #8a919b); border-radius: 12px; background: transparent; color: inherit; font-weight: 700; font-size: 14px; font-family: inherit; cursor: pointer; margin-bottom: 18px; }
+label.chq-cfg-lbl { display: block; }
+.chq-fondo { width: 100%; box-sizing: border-box; height: 48px; padding: 0 12px; font-size: 18px; font-weight: 700; border: 1px solid var(--border, #dcdcdc); border-radius: 12px; background: transparent; color: inherit; margin-bottom: 8px; }
 .chq-hoy-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
   padding: 10px 0; border-bottom: 1px solid var(--border, #eee); font-size: 13.5px; }
 .chq-hoy-row b { font-size: 15px; }

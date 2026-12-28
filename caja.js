@@ -1202,7 +1202,10 @@ function toggleCajaMenu() {
     sheetGrupo(toggleCajaMenu, 'Arqueo y chequeos', '🧾', 'Arqueo y chequeos', 'Contar la caja, cambio de cajero y los chequeos', [
       { icon: '🧾', label: 'Arqueo de caja', hide: no('cierre'), onClick: reopenArqueo },
       { icon: '🔄', label: 'Cierre de turno', sub: 'Cambio de cajero', hide: no('cierre'), onClick: openCierreParcialModal },
-      { icon: '⏰', label: 'Chequeo de caja', sub: 'Horarios obligatorios', hide: !isOwner, onClick: openChequeoConfig },
+      { icon: '⏰', label: 'Chequeo de caja', sub: 'Los horarios y cuánto tiene que quedar en la caja', hide: !isOwner, onClick: openChequeoConfig },
+      // 🏧 Alan (28/12): retirar para que quede tanta plata (retiro-caja.js)
+      { icon: '🏧', label: 'Retiro de caja', sub: 'Dejando un monto fijo en la caja', hide: emp && !(typeof _rtEmpleadosPueden === 'function' && _rtEmpleadosPueden()),
+        onClick: () => (typeof rtAbrir === 'function') && rtAbrir() },
       { icon: '🧾', label: 'Chequeos de hoy', sub: 'Contado vs esperado', hide: !isOwner, onClick: openChequeosHoy },
       // 🙈 Modo mostrador: en ESTA compu la cuenta del dueño no muestra la
       // plata sin el PIN (roles.js). Prenderlo y apagarlo es del dueño.
@@ -5558,7 +5561,9 @@ function openCajaChicaModal(contadoTotal) {
   const modal = document.getElementById('cajachica-modal');
   if (modal) modal.dataset.contado = String(contadoTotal || 0); // para validación
   const inp = document.getElementById('cajachica-monto');
-  if (inp) inp.value = '';
+  // Lo que "tiene que quedar en la caja" (⏰ Chequeo de caja), ya puesto
+  const fondo = (typeof CHQ_CFG !== 'undefined' && Number(CHQ_CFG.fondo)) || 0;
+  if (inp) inp.value = fondo > 0 && fondo <= (Number(contadoTotal) || 0) ? fondo : '';
   document.getElementById('cajachica-overlay')?.classList.remove('hidden');
   modal?.classList.remove('hidden');
   setTimeout(() => document.getElementById('cajachica-monto')?.focus(), 200);

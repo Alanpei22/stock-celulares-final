@@ -367,6 +367,9 @@ export default async function handler(req, res) {
       db.collection('repairs').where('fechaEntrega', '>=', desde).where('fechaEntrega', '<', hasta).get(),
     ]);
 
+    // Local cerrado (domingo, feriado): un resumen todo en cero no sirve
+    if (movsSnap.empty && inSnap.empty && outSnap.empty) return res.status(200).json({ ok: true, skipped: 'sin actividad' });
+
     const texto = armarResumen({
       dia,
       movs: movsSnap.docs.map(d => d.data()),

@@ -2,7 +2,7 @@
 //  💓 PULSO + 🛟 COPIAS DE SEGURIDAD
 // ══════════════════════════════════════════════════════════════
 //  Las tareas automáticas (el "para hacer hoy" de las 10:30, el resumen de las
-//  19:15 y la copia de seguridad) las disparaba GitHub, y no corrieron nunca:
+//  19:15, la caja sin cerrar, la copia de seguridad…) las disparaba GitHub, y no corrieron nunca:
 //  GitHub solo corre las de la rama principal, que es la app vieja (visto el
 //  28/12). Ahora las dispara la app: mientras está abierta y a la vista, cada
 //  10 minutos le pregunta al servidor si hay algo pendiente de hoy. El que
@@ -15,7 +15,8 @@
 
 const PULSO_MS = 10 * 60e3;
 // Los mismos horarios que TAREAS_DIA en api/_pulso.js (lo vigila tests/test-copias.js)
-const PULSO_TAREAS = { oficina: [630, 1020], resumen: [1155, 1440], backup: [540, 1440] };
+const PULSO_TAREAS = { oficina: [630, 1020], resumen: [1155, 1440], demoradas: [600, 1080], cierre: [1215, 1440], salidas: [1230, 1440],
+  transferencias: [1220, 1440], backup: [540, 1440] };
 const _PULSO_KEY = 'tpPulso';
 
 function _pulsoAhora(ms) {
@@ -26,6 +27,9 @@ function _pulsoAhora(ms) {
 // no empezó el horario de ninguna otra tarea. Pura.
 function pulsoToca(ultimo, ms) {
   const { dia, min } = _pulsoAhora(ms);
+  // El "estado de hoy" va a la hora que se eligió: la dice el servidor (proxima)
+  const px = ultimo && ultimo.dia === dia && ultimo.proxima;
+  if (px && min >= px && ultimo.min < px) return true;
   if (!Object.values(PULSO_TAREAS).some(([a, b]) => min >= a && min < b)) return false;
   if (!ultimo || ultimo.dia !== dia) return true;
   if (!ultimo.nada) return true;
@@ -47,7 +51,7 @@ async function pulsoLatir() {
     if (!r.ok) return;
     const d = await r.json(), a = _pulsoAhora();
     // "ocupada": la está haciendo otro aparato; se vuelve a preguntar después
-    try { localStorage.setItem(_PULSO_KEY, JSON.stringify({ dia: a.dia, min: a.min, nada: !!d.nada && !d.ocupada })); } catch (e) {}
+    try { localStorage.setItem(_PULSO_KEY, JSON.stringify({ dia: a.dia, min: a.min, nada: !!d.nada && !d.ocupada, proxima: d.proxima || 0 })); } catch (e) {}
     if (d.quedan > 0) setTimeout(pulsoLatir, 5000);
   } catch (e) { /* sin internet: la próxima */ } finally { _pulsoEnCurso = false; }
 }

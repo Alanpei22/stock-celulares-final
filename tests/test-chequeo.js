@@ -125,11 +125,13 @@ ok(run('_chqPendiente()') === null, 'a las 13:59 todavía no');
 AHORA = '2026-09-23T14:00:30-03:00';
 ok(run('_chqPendiente()') === '14:00', 'a las 14:00 sí', run('_chqPendiente()'));
 AHORA = '2026-09-23T21:00:00-03:00';
-ok(run('_chqPendiente()') === '14:00', 'si nadie lo hizo, sigue pidiendo el de las 14 antes que el de las 20');
+ok(run('_chqPendiente()') === '20:00', 'a las 21 sin ninguno hecho pide el último: contar dos veces seguidas la misma plata no sirve');
 run("_chqMarcar('14:00')");
 ok(run('_chqPendiente()') === '20:00', 'hecho el de las 14, pide el de las 20');
-run("_chqMarcar('20:00')");
-ok(run('_chqPendiente()') === null, 'y con los dos hechos, nada');
+limpiar(); run("_chqMarcar('20:00')");
+ok(run('_chqPendiente()') === null, 'hecho el último, los de antes ya no se piden');
+run("_chqPosponer('20:00', '2026-09-23T21:04:00-03:00')"); run("localStorage.removeItem('chqHechos')");
+ok(run('_chqPendiente()') === null, 'postergado el último, tampoco salta con uno de más temprano');
 // Lo de ayer no traba hoy: el local estaba cerrado y listo.
 AHORA = '2026-09-24T10:00:00-03:00';
 ok(run('_chqPendiente()') === null, 'al otro día a las 10 tampoco (los de ayer no se arrastran)');
@@ -255,6 +257,14 @@ ok(BASE.config['chequeoCaja'] && JSON.stringify(BASE.config['chequeoCaja'].horar
 ok(JSON.parse(LS['chqCfg']).cfg.activo === true,
    'y los deja cacheados: si no, es una lectura de Firebase en cada apertura');
 
+ok(!('fondo' in BASE.config['chequeoCaja']), 'sin monto fijo, no se guarda ninguno');
+run("_chqCfgEdit = { activo: true, horarios: ['14:00','20:00'] }"); mk('chq-cfg-h-0').value = '13:30'; mk('chq-cfg-h-1').value = '20:00';
+run('_chqCfgLeer(); _chqCfgEdit.horarios.push(_chqHoraNueva(_chqCfgEdit.horarios)); _chqCfgEdit.horarios.push(_chqHoraNueva(_chqCfgEdit.horarios));');
+ok(run('JSON.stringify(_chqCfgEdit.horarios)') === '["13:30","20:00","11:00","12:00"]', 'se cambia el horario ahí mismo y se agregan otros que no estaban', run('JSON.stringify(_chqCfgEdit.horarios)'));
+mk('chq-cfg-h-2').value = '11:00'; mk('chq-cfg-h-3').value = '17:00'; mk('chq-cfg-fondo').value = '100000'; mk('chq-cfg-retemp').checked = true;
+await run('guardarChequeoConfig()');
+ok(JSON.stringify(BASE.config.chequeoCaja) === JSON.stringify({ activo: true, horarios: ['11:00', '13:30', '17:00', '20:00'], fondo: 100000, retiroEmpleados: true }), 'guarda los cuatro en orden, el monto que tiene que quedar y quién retira', BASE.config.chequeoCaja);
+
 console.log('\n13) El dueño sí ve el resultado');
 const hoySrc = src.slice(src.indexOf('async function openChequeosHoy'));
 ok(/tpFrenarEmpleado/.test(hoySrc.slice(0, 300)), 'la lista de chequeos es solo del dueño');
@@ -328,6 +338,7 @@ const ctxApi = { console, Number, String, Math, JSON };
 ctxApi.globalThis = ctxApi;
 vm.createContext(ctxApi);
 vm.runInContext(trozo.replace('export function', 'function'), ctxApi, { filename: 'chequeo-aviso.js' });
+ok(/Para dejar \$100\.000 en la caja, hay \$280\.000 para retirar/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 380000, fondo: 100000 }, null)) && !/retirar/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 90000, fondo: 100000 }, null)), 'dice cuánto hay para retirar (y nada si no sobra)');
 const msg = (d, ap) => { ctxApi._d = d; ctxApi._ap = ap === undefined ? null : ap;
                          return vm.runInContext('armarMensaje(_d, _ap)', ctxApi); };
 

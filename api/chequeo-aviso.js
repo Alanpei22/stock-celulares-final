@@ -66,6 +66,10 @@ export function armarMensaje(d, aperturaDelDia) {
     else               l.push(`🔴 <b>Falta ${fmt(-dif)}</b>`);
   }
 
+  // 🏧 Lo que hay de más respecto de lo que tiene que quedar en la caja
+  const retirar = Number(d.fondo) > 0 ? contado - Number(d.fondo) : 0;
+  if (retirar >= 1000) l.push(`🏧 Para dejar ${fmt(d.fondo)} en la caja, hay ${fmt(retirar)} para retirar`);
+
   if (d.notas) l.push(`🗒 “${esc(d.notas)}”`);
   return l.join('\n');
 }

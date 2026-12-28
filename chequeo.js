@@ -125,18 +125,25 @@ function _chqNormalizar(d) {
     .filter(h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h))
     .filter((v, i, a) => a.indexOf(v) === i)
     .sort();
-  return { activo: !!(d && d.activo) && horarios.length > 0, horarios };
+  const out = { activo: !!(d && d.activo) && horarios.length > 0, horarios };
+  // 🏧 Cuánto tiene que quedar en la caja y si el retiro lo puede anotar un
+  // empleado (retiro-caja.js). Van solo si están puestos.
+  const fondo = Math.round(Number(d && d.fondo) || 0);
+  if (fondo > 0) out.fondo = fondo;
+  if (d && d.retiroEmpleados === true) out.retiroEmpleados = true;
+  return out;
 }
 
 // ── El que manda: ¿hay algo pendiente ahora? ────────────────
-// Devuelve el PRIMER horario del día que ya pasó y no se hizo.
+// Devuelve el ÚLTIMO horario que ya pasó, si no se hizo. Los anteriores no se
+// piden más: contar ahora ya dice cómo está la caja. Antes devolvía el primero
+// y, con cuatro horarios, abrir la app a la tarde hacía contar la misma plata
+// tres o cuatro veces seguidas.
 function _chqPendiente() {
   if (!CHQ_CFG.activo) return null;
-  const ahora  = _chqAhora();
-  const hechos = _chqHechosHoy();
-  return CHQ_CFG.horarios.find(h => h <= ahora
-                                 && hechos.indexOf(h) === -1
-                                 && !_chqPospuestoHasta(h)) || null;
+  const ahora = _chqAhora();
+  const h = CHQ_CFG.horarios.filter(x => x <= ahora).pop();
+  return h && _chqHechosHoy().indexOf(h) === -1 && !_chqPospuestoHasta(h) ? h : null;
 }
 
 // ── Ciclo ───────────────────────────────────────────────────
@@ -317,7 +324,9 @@ async function _chqGuardar() {
     ...(typeof tpFirma === 'function' ? tpFirma() : {}),
   };
   const detalle = { ...base, contado: total, billetes, apertura, movEfecNeto, esperado,
-                    diferencia: esperado === null ? null : total - esperado };
+                    diferencia: esperado === null ? null : total - esperado,
+                    // para que el aviso de Telegram diga cuánto hay para retirar
+                    ...(CHQ_CFG.fondo > 0 ? { fondo: CHQ_CFG.fondo } : {}) };
 
   const ok = await _chqEscribir(base, detalle);
   _chqMarcar(hora);
@@ -334,6 +343,8 @@ async function _chqGuardar() {
             d === 0 ? 'success' : 'error');
     } else toast('✅ Chequeo guardado: ' + _chqFmt(total), 'success');
   }
+  // 🏧 Si hay de más, cuánto separar para que quede lo que tiene que quedar
+  if (typeof rtOfrecer === 'function') rtOfrecer({ contado: total, billetes, hora });
 }
 
 // Aviso por Telegram con el resultado del chequeo.
@@ -424,7 +435,7 @@ function openChequeoConfig() {
   if (typeof tpFrenarEmpleado === 'function' && tpFrenarEmpleado('La configuración del chequeo')) return;
   if (typeof closeSheet === 'function') closeSheet();
   // No hace falta releer: el listener de arriba mantiene CHQ_CFG al día.
-  _chqCfgEdit = { activo: CHQ_CFG.activo, horarios: CHQ_CFG.horarios.slice() };
+  _chqCfgEdit = { activo: CHQ_CFG.activo, horarios: CHQ_CFG.horarios.slice(), fondo: CHQ_CFG.fondo || 0, retiroEmpleados: !!CHQ_CFG.retiroEmpleados };
   let m = document.getElementById('chq-cfg-modal');
   if (!m) {
     m = document.createElement('div');
@@ -443,8 +454,10 @@ function closeChequeoConfig() {
 function _chqCfgPintar() {
   const m = document.getElementById('chq-cfg-modal');
   if (!m) return;
-  const chips = _chqCfgEdit.horarios.length
-    ? _chqCfgEdit.horarios.map(h => `<span class="chq-chip">${h}<button type="button" onclick="_chqCfgQuitar('${h}')">✕</button></span>`).join('')
+  // Cada horario se cambia ahí mismo (antes había que borrarlo y cargarlo de nuevo)
+  const filas = _chqCfgEdit.horarios.length
+    ? _chqCfgEdit.horarios.map((h, i) => `<div class="chq-hora"><input type="time" id="chq-cfg-h-${i}" value="${h}" aria-label="Horario ${i + 1}">
+        <button type="button" onclick="_chqCfgQuitar(${i})" aria-label="Quitar el horario ${h}">✕</button></div>`).join('')
     : '<span class="chq-vacio">Sin horarios todavía</span>';
   m.innerHTML = `
     <div class="chq-cfg-box">
@@ -460,34 +473,54 @@ function _chqCfgPintar() {
         <span>Chequeo obligatorio</span>
       </label>
       <div class="chq-cfg-lbl">Horarios</div>
-      <div class="chq-chips">${chips}</div>
-      <div class="chq-cfg-add">
-        <input type="time" id="chq-cfg-hora" value="14:00">
-        <button type="button" onclick="_chqCfgAgregar()">Agregar</button>
-      </div>
+      <div class="chq-horas">${filas}</div>
+      <button type="button" class="chq-mas" onclick="_chqCfgAgregar()">＋ Agregar otro horario</button>
+      <label class="chq-cfg-lbl" for="chq-cfg-fondo">Tiene que quedar en la caja</label>
+      <input type="number" class="chq-fondo" id="chq-cfg-fondo" inputmode="numeric" min="0" placeholder="Ej: 100000" value="${_chqCfgEdit.fondo || ''}">
+      <p class="chq-cfg-txt">Después de contar, la app dice cuánto separar para que quede ese monto.
+        Vacío: no dice nada.</p>
+      <label class="chq-cfg-sw">
+        <input type="checkbox" id="chq-cfg-retemp" ${_chqCfgEdit.retiroEmpleados ? 'checked' : ''}>
+        <span>El retiro lo puede anotar un empleado, sin tu PIN</span>
+      </label>
       <button class="chq-ok" onclick="guardarChequeoConfig()">Guardar</button>
     </div>`;
 }
 
+// Lo que está escrito en la pantalla → _chqCfgEdit (antes de volver a pintar o guardar)
+function _chqCfgLeer() {
+  const v = id => document.getElementById(id);
+  _chqCfgEdit.activo = !!v('chq-cfg-activo')?.checked;
+  _chqCfgEdit.horarios = _chqCfgEdit.horarios.map((h, i) => (v('chq-cfg-h-' + i) ? v('chq-cfg-h-' + i).value : h));
+  if (v('chq-cfg-fondo')) _chqCfgEdit.fondo = parseInt(String(v('chq-cfg-fondo').value).replace(/[^\d]/g, ''), 10) || 0;
+  if (v('chq-cfg-retemp')) _chqCfgEdit.retiroEmpleados = !!v('chq-cfg-retemp').checked;
+}
+// Un horario que todavía no esté, dos horas después del último
+function _chqHoraNueva(horarios) {
+  const hay = (horarios || []).filter(Boolean).slice().sort();
+  let h = hay.length ? Number(hay[hay.length - 1].slice(0, 2)) + 2 : 14;
+  if (h > 20) h = 11;
+  let t = String(h).padStart(2, '0') + ':00';
+  while (hay.indexOf(t) >= 0) { h = (h + 1) % 24; t = String(h).padStart(2, '0') + ':00'; }
+  return t;
+}
 function _chqCfgAgregar() {
-  const v = (document.getElementById('chq-cfg-hora')?.value || '').trim();
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { if (typeof toast === 'function') toast('Elegí una hora', 'error'); return; }
-  const activo = !!document.getElementById('chq-cfg-activo')?.checked;
-  if (_chqCfgEdit.horarios.indexOf(v) === -1) _chqCfgEdit.horarios.push(v);
-  _chqCfgEdit.horarios.sort();
-  _chqCfgEdit.activo = activo;
+  _chqCfgLeer();
+  _chqCfgEdit.horarios.push(_chqHoraNueva(_chqCfgEdit.horarios));
   _chqCfgPintar();
+  document.getElementById('chq-cfg-h-' + (_chqCfgEdit.horarios.length - 1))?.focus();
 }
 
-function _chqCfgQuitar(h) {
-  _chqCfgEdit.activo = !!document.getElementById('chq-cfg-activo')?.checked;
-  _chqCfgEdit.horarios = _chqCfgEdit.horarios.filter(x => x !== h);
+function _chqCfgQuitar(i) {
+  _chqCfgLeer();
+  _chqCfgEdit.horarios.splice(i, 1);
   _chqCfgPintar();
 }
 
 async function guardarChequeoConfig() {
-  const activo = !!document.getElementById('chq-cfg-activo')?.checked;
-  const cfg = _chqNormalizar({ activo, horarios: _chqCfgEdit.horarios });
+  _chqCfgLeer();
+  const activo = _chqCfgEdit.activo;
+  const cfg = _chqNormalizar(_chqCfgEdit);
   if (activo && !cfg.horarios.length) {
     if (typeof toast === 'function') toast('Agregá al menos un horario', 'error');
     return;

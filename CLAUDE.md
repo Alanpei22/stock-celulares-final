@@ -38,14 +38,16 @@ usa la app en el mostrador, no un programador.
   propósito (solo lectura, lista blanca de campos).
 - Env vars en Vercel: `FIREBASE_SERVICE_ACCOUNT`, `ANTHROPIC_API_KEY`,
   `QZ_PRIVATE_KEY`, `CRON_SECRET`, Telegram, push. Nunca claves en el repo.
-- **Tareas programadas: las dispara la app, no GitHub.** Los workflows con
+- **Tareas programadas: las disparan la app y Vercel, no GitHub.** Los workflows con
   `schedule` corren solo desde la rama por defecto del repo, que es `main2`
   (la app vieja): nunca corrieron (se vio el 28/12/2026). Por eso `pulso.js`
   (cualquier equipo con la app abierta, cada 10 min) llama a
-  `/api/cron?tarea=pulso` y `api/_pulso.js` decide qué toca (`TAREAS_DIA`:
-  parte de las 10:30, resumen 19:15, copia de seguridad), una vez por día
-  (`config/tareas`). Las tareas que NO están ahí (fichadas sin salida, cierre
-  pendiente, demoradas…) siguen sin correr.
+  `/api/cron?tarea=pulso` y `api/_pulso.js` decide qué toca (`TAREAS_DIA`),
+  una vez por día (`config/tareas`). Para lo que cae con el local cerrado
+  (caja sin cerrar 20:15, salidas sin fichar 20:30…), `vercel.json` → `crons`
+  llama a lo mismo a las 11, 21 y 22 hs. Plan gratis: cada cron, como mucho
+  una vez por día y con una hora de margen (más seguido = Vercel rechaza el
+  deploy). Una tarea nueva va en `TAREAS_DIA` y en `PULSO_TAREAS` (`pulso.js`).
 - **Copias de seguridad** (`api/_cron-backup.js`, a Storage `copias/`): diaria
   y completa por partes. Se ven y se bajan en Stock → menú → 🛟.
 - **Máximo 12 funciones en `/api`** (plan gratis de Vercel). Con 13 Vercel
@@ -115,6 +117,10 @@ usa la app en el mostrador, no un programador.
   deshace con "Anular el plan" (`plan-anular.js`), nunca borrando el cobro.
 - **Semáforo de la impresora** (`impresora-semaforo.js`): la compu de la caja
   escribe `latido` y `qz` en `config/impresoraRemota` cada 5 minutos.
+- **Chequeo de caja** (`chequeo.js`, `config/chequeoCaja`): los horarios los
+  cambia el dueño en la app (Arqueo y chequeos → ⏰), no van en el código. Pide
+  solo el último horario que pasó. `fondo` = lo que tiene que quedar en la
+  caja: de ahí sale el 🏧 retiro (`retiro-caja.js`, categoría "Retiro dueño").
 - **Incidentes** (`incidentes.js`): viven en `caja_dueno_movimientos` con
   `billetera: 'incidente'` (colección solo del dueño); pide PIN.
 

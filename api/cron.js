@@ -33,8 +33,8 @@ export default async function handler(req, res) {
     const mod = await import('./_siri-saldo.js');
     return mod.default(req, res);
   }
-  // 💓 El pulso de la app (pulso.js): hace las tareas del día que falten. Lo
-  // llama una sesión del local, no un cron: lo revisa _pulso.js.
+  // 💓 El pulso: hace las tareas del día que falten. Lo llama una sesión del
+  // local (pulso.js) o Vercel (vercel.json → crons): lo revisa _pulso.js.
   if (String((req.query && req.query.tarea) || '') === 'pulso') {
     const mod = await import('./_pulso.js');
     return mod.default(req, res);
@@ -46,7 +46,9 @@ export default async function handler(req, res) {
   const cargar = Object.prototype.hasOwnProperty.call(TAREAS, tarea) ? TAREAS[tarea] : null;
   if (!cargar) return res.status(404).json({ error: 'tarea desconocida' });
   // Las que también dispara el pulso: si ya se hizo hoy, no se repite el mensaje
-  const clave = tarea === 'resumen-telegram' ? (req.body && req.body.oficina ? 'oficina' : 'resumen') : tarea === 'backup' ? 'backup' : null;
+  const b = req.body || {};
+  const clave = tarea === 'resumen-telegram' ? (b.oficina ? 'oficina' : 'resumen') : tarea === 'backup' ? 'backup'
+    : tarea === 'reparaciones-demoradas' ? 'demoradas' : tarea === 'cierre-pendiente' && !b.estado ? (b.fichadas ? 'salidas' : 'cierre') : null;
   if (!clave) return (await cargar()).default(req, res);
   const { reclamarTarea, terminarTarea } = await import('./_pulso.js');
   const { getAdmin } = await import('./_auth.js');

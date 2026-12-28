@@ -91,15 +91,16 @@ export function estAhoraAR(ms = Date.now()) {
 }
 
 // El cron pega todas las horas: acá se decide si a esta le toca.
-export function estLeToca(cfg, ahora) {
+// (`pulso`: api/_pulso.js ya eligió el momento; puede ser un rato después)
+export function estLeToca(cfg, ahora, pulso) {
   if (!cfg || !cfg.activo) return { ok: false, por: 'apagado' };
-  if (Number(cfg.hora) !== ahora.hora) return { ok: false, por: 'no es la hora' };
+  if (pulso ? ahora.hora < Number(cfg.hora) : Number(cfg.hora) !== ahora.hora) return { ok: false, por: 'no es la hora' };
   const url = cfg.urls && cfg.urls[ahora.dia];
   if (!url) return { ok: false, por: 'falta generar la imagen de ' + EST_NOMBRE[ahora.dia] };
   return { ok: true, url };
 }
 
-async function mandarEstado(db, forzar) {
+async function mandarEstado(db, forzar, pulso) {
   const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) return { skipped: 'telegram sin configurar' };
   const snap = await db.collection('config').doc('estados').get();
@@ -110,7 +111,7 @@ async function mandarEstado(db, forzar) {
     url = cfg && cfg.urls && cfg.urls[ahora.dia];
     if (!url) return { ok: false, error: 'todavía no están generadas' };
   } else {
-    const toca = estLeToca(cfg, ahora);
+    const toca = estLeToca(cfg, ahora, pulso);
     if (!toca.ok) return { ok: true, skipped: toca.por };
     url = toca.url;
   }
@@ -136,7 +137,7 @@ export default async function handler(req, res) {
 
   if (req.body && req.body.estado) {
     try {
-      return res.status(200).json(await mandarEstado(getAdmin().firestore(), !!req.body.forzar));
+      return res.status(200).json(await mandarEstado(getAdmin().firestore(), !!req.body.forzar, !!req.body.pulso));
     } catch (e) {
       console.error('cron-cierre (estado):', e);
       return res.status(500).json({ error: e.message });
@@ -169,9 +170,30 @@ export default async function handler(req, res) {
       return res.status(200).json({ skipped: 'cierre ya registrado' });
     }
 
+    // 📨 Al dueño, por Telegram (Alan, 28/12: que salgan estos avisos). Antes
+    // era solo la notificación del celular, y si no llegaba no se enteraba nadie.
+    const cfgDoc = await db.collection('caja_config').doc('notifications').get();
+    const tgApagado = cfgDoc.exists && cfgDoc.data()?.telegram?.enabled === false;
+    const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
+    let telegram = null;
+    if (token && chatId && !tgApagado) {
+      const t = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, parse_mode: 'HTML',
+          text: `⏰ <b>La caja de hoy no se cerró</b>\nEl local cierra a las ${cierreDe(today)} y todavía no está el cierre.` }),
+      });
+      telegram = !!(await t.json()).ok;
+    }
+
     // Llamar al endpoint de send-push internamente
-    const baseUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : (process.env.PUBLIC_URL || '');
+    const baseUrl = process.env.PUBLIC_URL
+      // La dirección de siempre del sitio. VERCEL_URL es la de ESE deploy, que
+      // Vercel puede tener protegida: la notificación no salía y no avisaba.
+      || `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || ''}`;
     const url = baseUrl + '/api/send-push';
+    let push = null;
+    try {
     const r = await fetch(url, {
       method: 'POST',
       headers: {
@@ -187,8 +209,10 @@ export default async function handler(req, res) {
         requireInteraction: true,
       }),
     });
-    const data = await r.json();
-    return res.status(200).json(data);
+    push = await r.json();
+    } catch (e) { console.error('cron-cierre (push):', e.message); }
+    // Con que haya llegado una de las dos alcanza
+    return res.status(200).json({ ok: telegram === true || !!(push && !push.error), telegram, push });
   } catch (e) {
     console.error('cron-cierre:', e);
     return res.status(500).json({ error: e.message });

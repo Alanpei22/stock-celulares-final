@@ -40,5 +40,19 @@
     "api/cron.js": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron?tarea=pulso",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron?tarea=pulso",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron?tarea=pulso",
+      "schedule": "0 1 * * *"
+    }
+  ]
 }
