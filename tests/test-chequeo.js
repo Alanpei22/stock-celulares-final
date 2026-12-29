@@ -278,6 +278,41 @@ AHORA = '2026-09-24T09:00:00-03:00'; LS.chqRetiro = JSON.stringify({ fecha: '202
 ok(run('_chqRetiroPendiente()') === null, 'uno de ayer no traba hoy');
 run('_getCierreEsperado = _gce;'); limpiar();
 
+ok(/si cuentan \$250\.000, hay que retirar \$150\.000 y quedan \$100\.000/.test(run('_chqEjemploTexto(100000, 200000)')), 'la configuración muestra un ejemplo con esos números', run('_chqEjemploTexto(100000, 200000)'));
+ok(/retirar \$50\.000 y quedan \$200\.000[\s\S]*Poné arriba cuánto/.test(run('_chqEjemploTexto(0, 200000)')) && /quedan \$20\.000[\s\S]*falta un cero/.test(run('_chqEjemploTexto(20000, 200000)')), 'y avisa si falta cuánto dejar, o si parece un cero de menos (Alan, 30/12)');
+
+console.log('\n12b) Un aparato contó: los demás se destraban solos (30/12)');
+limpiar(); cfg(true, ['15:30']); AHORA = '2026-09-23T15:40:00-03:00';
+run('ARQUEO = { total: 50000 }; _getCierreEsperado = () => 250000;');
+await run('_chqRevisar()');
+const oido = ESCUCHAS.filter(x => x.ruta === 'caja_chequeos/2026-09-23_1530').pop();
+ok(run('_chqAbierto') === '15:30' && !!oido, 'mientras está trabado, escucha si lo contaron en otro lado', ESCUCHAS.map(x => x.ruta));
+oido.cb({ exists: false });
+ok(run('_chqAbierto') === '15:30', 'si nadie contó, sigue trabado');
+oido.cb({ exists: true, data: () => ({ hora: '15:30', cargadoPor: 'Persona A' }) });
+ok(run('_chqAbierto') === null && overlay().classList.contains('hidden') && run('_chqPendiente()') === null && TOASTS.some(t => /Ya contó la caja Persona A/.test(t[1])), 'contó otro: se destraba, no lo pide de nuevo (ni otro retiro)', TOASTS);
+limpiar(); run("_chqTrabar('15:30', false, true)");
+ok(ESCUCHAS.filter(x => x.ruta === 'caja_chequeos/2026-09-23_1530').length === 0 && run('_chqAbierto') === '15:30', '"Conté mal": el recuento no se cierra por su propio conteo de antes');
+run('_chqDestrabar()');
+
+console.log('\n12c) Chequeo con la caja sin abrir: el conteo es la apertura (30/12)');
+BASE.caja_arqueos = {}; BASE.caja_config = {}; limpiar(); cfg(true, ['10:00']); AHORA = '2026-09-25T10:05:00-03:00';
+run('ARQUEO = null; _getCierreEsperado = () => (ARQUEO ? ARQUEO.total : 0) + 20000; tgMonto = n => n; tgHora = () => ""; esc = s => s; __TG = []; tgNotify = m => __TG.push(m);');
+let puede = false; ctx.tpPuede = () => puede;
+await run('_chqRevisar()'); montarCampos(); els['chq-b-20000'].value = '15'; await run('_chqGuardar()');
+ok(!BASE.caja_arqueos['2026-09-25'], 'quien no puede abrir la caja, no la abre');
+puede = true; delete BASE.caja_chequeos['2026-09-25_1000']; limpiar(); await run('_chqRevisar()'); montarCampos(); els['chq-b-20000'].value = '15'; await run('_chqGuardar()');
+const ap = BASE.caja_arqueos['2026-09-25'], dt = BASE.caja_chequeos_detalle['2026-09-25_1000'];
+ok(ap && ap.total === 280000 && ap.desdeChequeo === true, 'contó $300.000 y ya se habían vendido $20.000: abrió con $280.000', ap);
+ok(dt.diferencia === 0, 'el chequeo da justo (antes: "la caja no se abrió", y al abrir después daba en negativo)', dt);
+ok(run('_getCierreEsperado()') === 300000 && /Caja abierta/.test(run('__TG.join()')), 'y el efectivo de la caja es lo contado');
+run('ARQUEO = { total: 50000 }; _getCierreEsperado = () => 250000; tgNotify = undefined;'); delete ctx.tpPuede; ctx.tpPuede = undefined; limpiar();
+
+console.log('\n12d) Mirando otro día');
+AHORA = '2026-09-25T10:05:00-03:00'; run("currentDate = '2026-09-20'; __SD = []; setDate = d => { __SD.push(d); currentDate = d; }; _chqTrabar('10:00');");
+ok(run('__SD.join()') === '2026-09-25', 'vuelve a hoy antes de contar'); run('_chqDestrabar(); setDate = undefined;');
+limpiar();
+
 console.log('\n13) El dueño sí ve el resultado');
 const hoySrc = src.slice(src.indexOf('async function openChequeosHoy'));
 ok(/tpFrenarEmpleado/.test(hoySrc.slice(0, 300)), 'la lista de chequeos es solo del dueño');

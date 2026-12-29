@@ -41,6 +41,7 @@ let _chqCfgListener = null;
 let _chqEnganchado  = false;   // los handlers de la ventana, una sola vez
 let _chqAbierto  = null;    // hora del chequeo que está trabando, o null
 let _chqGuardando = false;
+let _chqOido = null;        // mientras está trabado: ¿ya lo contaron en otro aparato?
 
 // ── Reloj de acá ────────────────────────────────────────────
 function _chqHoy()   { return (typeof _todayAR === 'function') ? _todayAR() : new Date().toISOString().slice(0, 10); }
@@ -181,6 +182,7 @@ if (typeof window !== 'undefined') {
   window._chequeoCleanup = function() {
     try { if (_chqCfgListener) _chqCfgListener(); } catch {}
     _chqCfgListener = null;
+    _chqDejarDeOir();
     clearInterval(_chqTimer);
     _chqTimer = null;
   };
@@ -221,9 +223,13 @@ async function _chqRevisar() {
 // ══════════════════════════════════════════════════════════════
 function _chqEnCaja() { return typeof _getCierreEsperado === 'function'; }
 
-function _chqTrabar(hora, salteadoAntes) {
+function _chqTrabar(hora, salteadoAntes, recuento) {
   if (_chqAbierto) return;
   _chqAbierto = hora;
+  // Si estaban mirando otro día, la cuenta (y el retiro) salía con los
+  // movimientos de ese día: se vuelve a hoy
+  if (_chqEnCaja() && typeof currentDate !== 'undefined' && currentDate !== _chqHoy() && typeof setDate === 'function') setDate(_chqHoy());
+  if (hora !== 'retiro' && !recuento) _chqOirOtros(hora);
   let ov = document.getElementById('chq-overlay');
   if (!ov) {
     ov = document.createElement('div');
@@ -239,6 +245,28 @@ function _chqTrabar(hora, salteadoAntes) {
   try { document.body.classList.add('chq-trabado'); } catch {}
   if (_chqEnCaja()) _chqTotal();
 }
+
+// A la hora del chequeo se traban TODOS los aparatos. Antes, cuando uno
+// contaba, los demás seguían con la pantalla abierta hasta recargar: contaban
+// otra vez y, si había más de $200.000, la app los obligaba a OTRO retiro por
+// la misma plata (visto el 30/12). Ahora, mientras está trabado, escucha ese
+// documento: apenas alguien cuenta (o el dueño posterga), se destraba solo.
+function _chqOirOtros(hora) {
+  _chqDejarDeOir();
+  try {
+    _chqOido = db.collection('caja_chequeos').doc(_chqId(_chqHoy(), hora)).onSnapshot(snap => {
+      // Con el conteo de ESTE aparato en marcha, sigue su propio camino
+      if (!snap.exists || _chqGuardando || _chqAbierto !== hora) return;
+      const d = snap.data() || {};
+      const hasta = d.repetirDesde ? Date.parse(d.repetirDesde) : 0;
+      if (hasta && Date.now() >= hasta) return;       // un salteo que ya venció
+      if (hasta) _chqPosponer(hora, d.repetirDesde); else _chqMarcar(hora);
+      _chqDestrabar();
+      if (typeof toast === 'function') toast(hasta ? 'El dueño postergó el chequeo' : `✅ Ya contó la caja ${d.cargadoPor || 'otro aparato'}`, 'info');
+    }, e => { console.warn('[chequeo] otros:', e && e.code); });
+  } catch (e) { console.warn('[chequeo] otros:', e); }
+}
+function _chqDejarDeOir() { try { if (_chqOido) _chqOido(); } catch {} _chqOido = null; }
 
 // En index.html no están los movimientos del día, así que la cuenta no se
 // puede hacer acá. Se traba igual y se manda a la caja.
@@ -317,6 +345,7 @@ function _chqTotal() {
 }
 
 function _chqDestrabar() {
+  _chqDejarDeOir();
   const ov = document.getElementById('chq-overlay');
   if (ov) ov.classList.add('hidden');
   document.body.style.overflow = '';
@@ -334,6 +363,7 @@ async function _chqGuardar() {
   const btn = document.getElementById('chq-ok');
   if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
 
+  await _chqAbrirCaja(total, billetes);
   // La apertura del día es plata: con cuenta de empleado no está cargada, y
   // las reglas no se la dan. Se guarda lo que ESTE celular sabe y el dueño
   // completa la cuenta cuando mira los chequeos con su cuenta.
@@ -383,6 +413,30 @@ function _chqAvisar(id) {
     if (typeof apiFetch !== 'function') return;
     apiFetch('/api/chequeo-aviso', { method: 'POST', body: JSON.stringify({ id }) }).catch(() => {});
   } catch { /* un aviso nunca rompe el mostrador */ }
+}
+
+// Chequeo con la caja del día SIN ABRIR: el conteo sirve de apertura. Antes se
+// hacía el retiro igual y después, al abrir, se contaba la plata que quedaba:
+// la app restaba el retiro de nuevo y la caja daba en negativo (30/12).
+// Solo quien puede abrir la caja; sin conexión o si ya está abierta, nada.
+async function _chqAbrirCaja(contado, billetes) {
+  if (typeof ARQUEO === 'undefined' || ARQUEO || !_chqEnCaja()) return;
+  if (typeof tpPuede === 'function' && !tpPuede('cierre')) return;
+  try {
+    const ref = db.collection('caja_arqueos').doc(_chqHoy());
+    const doc = await ref.get();
+    if (doc.exists) { ARQUEO = doc.data(); return; }   // la abrió otro recién
+    const neto = Math.round((typeof _getCierreEsperado === 'function' && Number(_getCierreEsperado())) || 0);   // lo que ya se vendió en efectivo antes de abrir
+    const ahora = new Date();
+    const a = { billetes: neto ? {} : billetes, total: Math.max(0, contado - neto), fecha: _chqHoy(), savedAt: ahora.toISOString(), horaAR: _chqAhora(),
+      vendedor: localStorage.getItem('cajaVendedor') || (typeof tpFirma === 'function' && tpFirma().cargadoPor) || '', desdeChequeo: true };
+    await ref.set(a);
+    ARQUEO = a;
+    try { await db.collection('caja_config').doc('nextOpening').set({ usado: true }, { merge: true }); } catch {}
+    if (typeof closeArqueoModal === 'function') closeArqueoModal();
+    if (typeof renderStats === 'function') renderStats();
+    if (typeof tgNotify === 'function') tgNotify(`🔓 <b>Caja abierta</b> con ${tgMonto(a.total)} (salió del chequeo: no se había hecho la apertura)\n👤 ${esc(a.vendedor || '—')} · 🕐 ${tgHora()}`);
+  } catch (e) { console.warn('[chequeo] apertura:', e && (e.code || e.message)); }
 }
 
 async function _chqEscribir(base, detalle) {
@@ -501,19 +555,40 @@ function _chqCfgPintar() {
       <div class="chq-horas">${filas}</div>
       <button type="button" class="chq-mas" onclick="_chqCfgAgregar()">＋ Agregar otro horario</button>
       <label class="chq-cfg-lbl" for="chq-cfg-fondo">Tiene que quedar en la caja</label>
-      <input type="number" class="chq-fondo" id="chq-cfg-fondo" inputmode="numeric" min="0" placeholder="Ej: 100000" value="${_chqCfgEdit.fondo || ''}">
+      <input type="number" class="chq-fondo" id="chq-cfg-fondo" inputmode="numeric" min="0" placeholder="Ej: 100000" value="${_chqCfgEdit.fondo || ''}" oninput="_chqCfgEjemplo()">
       <p class="chq-cfg-txt">Después de contar, la app dice cuánto separar para que quede ese monto.
         Vacío: no dice nada.</p>
       <label class="chq-cfg-lbl" for="chq-cfg-tope">Obligar a retirar si hay más de</label>
-      <input type="number" class="chq-fondo" id="chq-cfg-tope" inputmode="numeric" min="0" placeholder="Sin obligar" value="${_chqCfgEdit.tope || ''}">
+      <input type="number" class="chq-fondo" id="chq-cfg-tope" inputmode="numeric" min="0" placeholder="Sin obligar" value="${_chqCfgEdit.tope || ''}" oninput="_chqCfgEjemplo()">
       <p class="chq-cfg-txt">Si al contar hay más que eso, la app queda trabada hasta anotar el retiro.
         Lo anota el que contó, sin tu PIN, y te llega por Telegram. Vacío: no obliga.</p>
+      <div class="chq-ejemplo" id="chq-cfg-ej" role="status"></div>
       <label class="chq-cfg-sw">
         <input type="checkbox" id="chq-cfg-retemp" ${_chqCfgEdit.retiroEmpleados ? 'checked' : ''}>
         <span>El retiro que no es obligatorio también lo puede anotar un empleado, sin tu PIN</span>
       </label>
       <button class="chq-ok" onclick="guardarChequeoConfig()">Guardar</button>
     </div>`;
+  _chqCfgEjemplo();
+}
+
+// Un ejemplo con los números que se están poniendo. Alan (30/12): "me pide
+// $200.000 o deja $22.000 en la caja". Los campos van sin puntos: un cero de
+// menos, o dejar vacío lo que tiene que quedar, no se notaba hasta el retiro.
+function _chqEjemploTexto(fondo, tope) {
+  if (!(fondo > 0) && !(tope > 0)) return 'Así no se pide ningún retiro.';
+  const hay = (tope > 0 ? tope : fondo) + 50000;
+  const queda = tope > 0 ? (fondo > 0 ? Math.min(fondo, tope) : tope) : fondo;
+  let t = `Por ejemplo: si cuentan ${_chqFmt(hay)}, ${tope > 0 ? 'hay que' : 'propone'} retirar ${_chqFmt(hay - queda)} y quedan ${_chqFmt(queda)}.`;
+  if (tope > 0 && !(fondo > 0)) t += ' Se saca solo lo que pasa: con un par de ventas lo vuelve a pedir. Poné arriba cuánto querés que quede.';
+  else if (tope > 0 && fondo > tope) t += ' Lo que tiene que quedar es más que el límite: se usa el límite.';
+  else if (fondo < 50000) t += ' Es poco para dar vuelto: ¿no falta un cero?';
+  return t;
+}
+function _chqCfgEjemplo() {
+  const n = id => parseInt(String((document.getElementById(id) || {}).value || '').replace(/[^\d]/g, ''), 10) || 0;
+  const el = document.getElementById('chq-cfg-ej');
+  if (el) el.textContent = _chqEjemploTexto(n('chq-cfg-fondo'), n('chq-cfg-tope'));
 }
 
 // Lo que está escrito en la pantalla → _chqCfgEdit (antes de volver a pintar o guardar)

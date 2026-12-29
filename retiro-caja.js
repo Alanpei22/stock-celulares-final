@@ -108,7 +108,7 @@ function rtRecontar() {
   if (!hora || !confirm('¿Contar de nuevo? Al dueño le llega también el conteo nuevo.')) return;
   // Queda pendiente hasta que termine de contar: recargar en el medio no lo saltea
   rtCerrar();
-  _chqTrabar(hora);
+  _chqTrabar(hora, false, true);   // recuento: su propio conteo ya figura como hecho
 }
 function rtSaltear() {
   requireCajaOwnerPin(() => { _rtListo(); toast('Seguís sin hacer el retiro', 'info'); }, '🏧 Seguir sin hacer el retiro: PIN de dueño');

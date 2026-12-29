@@ -123,6 +123,8 @@ usa la app en el mostrador, no un programador.
   caja: de ahí sale el 🏧 retiro (`retiro-caja.js`, categoría "Retiro dueño"). Si se
   contó más que `tope` (200.000 si no se configuró) el retiro es OBLIGATORIO:
   traba el aparato (`chqRetiro` en localStorage) y lo anota el que contó, sin PIN.
+  Mientras está trabado escucha su documento: si cuenta otro aparato, se
+  destraba solo. Con la caja sin abrir, el conteo queda como apertura.
 - **Incidentes** (`incidentes.js`): viven en `caja_dueno_movimientos` con
   `billetera: 'incidente'` (colección solo del dueño); pide PIN.
 
