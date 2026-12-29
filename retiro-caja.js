@@ -1,61 +1,48 @@
 // ══════════════════════════════════════════════════════════════
-//  🏧 RETIRO DEJANDO $TANTO EN LA CAJA
+//  🏧 RETIRO DE CAJA
 //  ─────────────────────────────────────────────────────────────
-//  Alan (28/12): "sumar la opción de hacer un retiro para que haya tanto
-//  dinero en la caja del local". Se elige una vez cuánto tiene que QUEDAR
-//  (⏰ Chequeo de caja → "Tiene que quedar en la caja") y la app dice cuánto
-//  hay que separar:
-//   · después de cada chequeo, con los billetes que se acaban de contar;
-//   · o cuando se quiera, desde el menú (Arqueo y chequeos → 🏧 Retiro).
+//  La regla (Alan, 30/12): "lo único que quiero es que haya siempre menos de
+//  $100.000 en la caja, pero si los $100.000 o más son billetes chicos hay que
+//  dejarlos". En cada chequeo, con los billetes que se acaban de contar:
+//   · menos de $100.000 → no se pide nada;
+//   · $100.000 o más → hay que separar billetes GRANDES (de $10.000 para
+//     arriba, primero los de $20.000) hasta que quede menos;
+//   · los chicos no se tocan nunca, son el vuelto: si solo hay chicos no se
+//     pide retiro, sumen lo que sumen.
+//  (El 28 y 29/12 había dos montos, "tiene que quedar" y "obligar si hay más
+//  de": confundían y con uno mal puesto dejaba $22.000. Quedó uno solo.)
+//
+//  Es OBLIGATORIO: la app queda trabada hasta anotarlo, aunque se recargue. Lo
+//  anota el que contó, SIN el PIN: si lo pidiera y el dueño no está, el local
+//  se queda sin caja. Queda quién fue y le llega a Alan por Telegram.
 //
 //  Se anota como "Retiro dueño": sale de la caja del día, no cuenta como
 //  gasto y entra solo en la Caja Dueño / Billetera (cdSincronizarRetiros).
 //
-//  Y es OBLIGATORIO si al contar hay más de $200.000 (Alan, 29/12: "si hay más
-//  de $200.000 en efectivo de caja, obligues a hacer retiro en cada chequeo").
-//  Ahí la app queda trabada hasta anotarlo, aunque se recargue la página. Lo
-//  anota el que contó, SIN el PIN: si lo pidiera y el dueño no está, el local
-//  se queda sin caja. Queda quién fue y le llega a Alan por Telegram.
-//
 //  Sigue siendo A CIEGAS: la cuenta sale de lo que se CONTÓ, nunca de lo que
 //  la app esperaba. El esperado se le muestra solo al dueño.
-//  Las cuentas (rtBilletes, rtCuenta) no tocan la pantalla: tests/test-retiro-caja.js
+//  La cuenta (rtCuenta) no toca la pantalla: tests/test-retiro-caja.js
 // ══════════════════════════════════════════════════════════════
 'use strict';
 
-const RT_MINIMO = 1000;   // por menos de esto no se molesta a nadie
+const RT_MAXIMO = 100000;   // tiene que haber MENOS de esto. Se cambia en ⏰ Chequeo de caja; 0 = apagado
+const RT_GRANDE = 10000;    // de acá para arriba es un billete grande
+const _rtMaximo = () => (typeof CHQ_CFG !== 'undefined' && CHQ_CFG.maximo != null) ? Math.max(0, Number(CHQ_CFG.maximo) || 0) : RT_MAXIMO;
 
-// Qué billetes separar para llegar a `sacar` SIN pasarse, con los que hay.
-// Primero los grandes: en la caja quedan los chicos, que sirven para el vuelto.
-function rtBilletes(billetes, sacar) {
-  let resta = Math.max(0, Math.round(Number(sacar) || 0)), total = 0;
+// Qué separar para que quede menos de `maximo`. billetes: { 20000: 3, … }.
+// → { sacar, lista: [{ d, n }], quedan }. sacar 0 = no hace falta (o son chicos)
+function rtCuenta(billetes, maximo) {
+  const hay = Object.keys(billetes || {}).map(d => ({ d: Number(d), n: Math.max(0, Math.floor(Number(billetes[d]) || 0)) })).filter(x => x.d > 0);
+  let quedan = hay.reduce((t, x) => t + x.d * x.n, 0), sacar = 0;
   const lista = [];
-  Object.keys(billetes || {}).map(Number).filter(d => d > 0).sort((a, b) => b - a).forEach(d => {
-    const n = Math.min(Math.max(0, Number(billetes[d]) || 0), Math.floor(resta / d));
-    if (n > 0) { lista.push({ d, n }); resta -= n * d; total += n * d; }
+  if (maximo > 0) hay.filter(x => x.d >= RT_GRANDE).sort((a, b) => b.d - a.d).forEach(({ d, n }) => {
+    // cuántos de estos hacen falta para quedar por DEBAJO del máximo
+    const k = Math.min(n, quedan >= maximo ? Math.floor((quedan - maximo) / d) + 1 : 0);
+    if (k > 0) { lista.push({ d, n: k }); sacar += d * k; quedan -= d * k; }
   });
-  return { total, lista };
-}
-// hay: el efectivo que hay. queda: el que tiene que quedar. billetes (opcional):
-// si se contó, el retiro sale justo con esos billetes.
-function rtCuenta({ hay, queda, billetes }) {
-  hay = Math.max(0, Math.round(Number(hay) || 0));
-  queda = Math.max(0, Math.round(Number(queda) || 0));
-  const sobra = Math.max(0, hay - queda);
-  if (!billetes) return { sobra, sacar: sobra, lista: [], quedan: hay - sobra };
-  const b = rtBilletes(billetes, sobra);
-  return { sobra, sacar: b.total, lista: b.lista, quedan: hay - b.total };
+  return { sacar, lista, quedan };
 }
 
-// Más de esto en la caja = retiro obligatorio. Sin configurar vale 200.000; en 0, apagado
-const RT_TOPE = 200000;
-const _rtTope = () => (typeof CHQ_CFG !== 'undefined' && CHQ_CFG.tope != null) ? Math.max(0, Number(CHQ_CFG.tope) || 0) : RT_TOPE;
-// ¿Hay que retirar sí o sí? → cuánto tiene que quedar, o null. Pura.
-function rtObligatorio(contado, tope, fondo) {
-  if (!(tope > 0) || !(contado > tope)) return null;
-  return fondo > 0 ? Math.min(fondo, tope) : tope;
-}
-const _rtFondo = () => (typeof CHQ_CFG !== 'undefined' && Number(CHQ_CFG.fondo)) || 0;
 const _rtEmpleadosPueden = () => typeof CHQ_CFG !== 'undefined' && CHQ_CFG.retiroEmpleados === true;
 const _rtDuenoYa = () => typeof _cajaIsOwner !== 'undefined' && !!_cajaIsOwner;
 const _rtEmpleado = () => typeof tpEsEmpleado === 'function' && tpEsEmpleado();
@@ -67,30 +54,21 @@ let _rtGuardando = false;
 // ── Después de un chequeo (lo llama chequeo.js) ──────────────
 function rtOfrecer({ contado, billetes, hora }) {
   if (_chqRetiroPendiente()) _chqSet(_CHQ_RETIRO, null);   // volvió a contar: vale este conteo
-  const fondo = _rtFondo();
-  const queda = rtObligatorio(contado, _rtTope(), fondo);
-  if (queda !== null && rtCuenta({ hay: contado, queda, billetes }).sacar >= RT_MINIMO) {
-    // Anotado en el aparato: recargar la página no lo saltea (chequeo.js lo
-    // vuelve a mostrar, también en Stock y Reparaciones)
-    _chqSet(_CHQ_RETIRO, { fecha: _chqHoy(), contado, billetes, hora, queda });
-    rtPendienteMostrar();
-    return true;
-  }
-  if (!(fondo > 0) || rtCuenta({ hay: contado, queda: fondo, billetes }).sacar < RT_MINIMO) return false;
-  // Una cuenta de empleado sin permiso no puede hacer nada con esto: no se le
-  // muestra (al dueño le llega igual en el aviso de Telegram del chequeo)
-  if (_rtEmpleado() && !_rtEmpleadosPueden()) return false;
-  _rt = { hay: contado, billetes, hora };
-  _rtPintar();
-  return true;
+  if (!(rtCuenta(billetes, _rtMaximo()).sacar > 0)) return false;
+  // Anotado en el aparato: recargar la página no lo saltea (chequeo.js lo
+  // vuelve a mostrar, también en Stock y Reparaciones)
+  _chqSet(_CHQ_RETIRO, { fecha: _chqHoy(), contado, billetes, hora });
+  return rtPendienteMostrar();
 }
 
-// El retiro obligatorio que falta hacer. true = está trabado por eso.
+// El retiro que falta hacer. true = está trabado por eso.
 function rtPendienteMostrar() {
-  const p = _chqRetiroPendiente();
+  let p = _chqRetiroPendiente();
+  // Si el dueño subió el monto mientras tanto y ya no hace falta, se libera
+  if (p && !(rtCuenta(p.billetes, _rtMaximo()).sacar > 0)) { _chqSet(_CHQ_RETIRO, null); p = null; }
   if (!p) { if (_rt && _rt.obligatorio && !_rtGuardando) _rtListo(); return false; }   // ya se hizo en otra ventana
   if (_rt && _rt.obligatorio && document.getElementById('rt-ov')) return true;
-  _rt = { hay: p.contado, billetes: p.billetes, hora: p.hora, queda: p.queda, obligatorio: true };
+  _rt = { hay: p.contado, billetes: p.billetes, hora: p.hora, obligatorio: true };
   _rtPintar();
   return true;
 }
@@ -138,8 +116,8 @@ function _rtPintar() {
     <div class="rt-hd"><b>🏧 ${ob ? 'Hay que hacer un retiro' : 'Retiro de caja'}</b>${ob ? '' : '<button type="button" onclick="rtCerrar()" aria-label="Cerrar">✕</button>'}</div>
     ${_rt.aMano ? `<label>¿Cuánto efectivo hay ahora?<input id="rt-hay" type="number" inputmode="numeric" value="${_rt.hay || ''}" placeholder="$" oninput="_rtCalcular()"></label>
       ${_rt.dueno ? '<small>Es lo que calcula la app. Si contaste otra cosa, corregilo.</small>' : '<small>Contalo y ponelo acá.</small>'}`
-    : `<p>Contaste <b>${fmt(_rt.hay)}</b>.${ob ? ' Es mucha plata para dejar en la caja. Separá esto y guardalo aparte para seguir usando la app.' : ''}</p>`}
-    ${ob ? '' : `<label>Tiene que quedar en la caja<input id="rt-queda" type="number" inputmode="numeric" value="${_rtFondo() || ''}" placeholder="$" oninput="_rtCalcular()"></label>`}
+    : `<p>Contaste <b>${fmt(_rt.hay)}</b>.${ob ? ` En la caja tiene que haber menos de ${fmt(_rtMaximo())}. Separá estos billetes y guardalos aparte para seguir usando la app.` : ''}</p>`}
+    ${ob ? '' : `<label>¿Cuánto dejás en la caja?<input id="rt-queda" type="number" inputmode="numeric" value="${_rtMaximo() > 20000 ? _rtMaximo() - 20000 : ''}" placeholder="$" oninput="_rtCalcular()"></label>`}
     <div id="rt-res"></div>
     <button type="button" class="rt-ok" id="rt-si" onclick="rtConfirmar()">${ob ? 'Ya lo separé: anotar el retiro' : 'Anotar el retiro'}</button>
     ${ob ? '<button type="button" class="rt-no" onclick="rtRecontar()">Conté mal: contar de nuevo</button><button type="button" class="rt-no rt-chico" onclick="rtSaltear()">Soy el dueño: seguir sin retirar</button>'
@@ -149,19 +127,19 @@ function _rtPintar() {
   _rtCalcular();
 }
 function _rtDatos() {
-  const hay = _rt.aMano ? _rtNum('rt-hay') : _rt.hay;
-  const queda = _rt.obligatorio ? _rt.queda : _rtNum('rt-queda');
-  return Object.assign({ hay, queda }, rtCuenta({ hay, queda, billetes: _rt.billetes }));
+  if (_rt.obligatorio) return Object.assign({ hay: _rt.hay, queda: _rtMaximo() }, rtCuenta(_rt.billetes, _rtMaximo()));
+  const hay = _rtNum('rt-hay'), queda = _rtNum('rt-queda'), sacar = Math.max(0, hay - queda);
+  return { hay, queda, sacar, lista: [], quedan: hay - sacar };
 }
 function _rtCalcular() {
   const el = document.getElementById('rt-res'), btn = document.getElementById('rt-si');
   if (!el || !_rt) return;
   const c = _rtDatos();
   if (btn) btn.disabled = !(c.sacar > 0);
-  if (!(c.sacar > 0)) { el.innerHTML = `<p class="rt-nada">${c.hay > 0 ? `No hay nada para retirar: ${c.sobra > 0 ? 'con estos billetes no se puede separar sin dejar de menos' : 'hay ' + fmt(c.hay) + ' y tienen que quedar ' + fmt(c.queda)}.` : 'Poné cuánto hay.'}</p>`; return; }
+  if (!(c.sacar > 0)) { el.innerHTML = `<p class="rt-nada">${c.hay > 0 ? `No hay nada para retirar: hay ${fmt(c.hay)} y dejás ${fmt(c.queda)}.` : 'Poné cuánto hay.'}</p>`; return; }
   el.innerHTML = `<div class="rt-sacar"><span>Separá</span><b>${fmt(c.sacar)}</b>
     ${c.lista.length ? `<ul>${c.lista.map(x => `<li><b>${x.n}</b> de $${x.d.toLocaleString('es-AR')}</li>`).join('')}</ul>` : ''}
-    <small>Quedan ${fmt(c.quedan)} en la caja</small></div>`;
+    <small>Quedan ${fmt(c.quedan)} en la caja${_rt.obligatorio && c.quedan >= _rtMaximo() ? ', en billetes chicos para el vuelto' : ''}</small></div>`;
 }
 
 function rtConfirmar(duenoOk) {
@@ -246,4 +224,4 @@ function _rtEstilos() {
   .rt-no{border:0;background:transparent;color:inherit;margin-top:4px}`;
   document.head.appendChild(s);
 }
-if (typeof module !== 'undefined') module.exports = { rtBilletes, rtCuenta, rtObligatorio };
+if (typeof module !== 'undefined') module.exports = { rtCuenta };

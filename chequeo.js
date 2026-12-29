@@ -134,13 +134,10 @@ function _chqNormalizar(d) {
     .filter((v, i, a) => a.indexOf(v) === i)
     .sort();
   const out = { activo: !!(d && d.activo) && horarios.length > 0, horarios };
-  // 🏧 Cuánto tiene que quedar en la caja y si el retiro lo puede anotar un
-  // empleado (retiro-caja.js). Van solo si están puestos.
-  const fondo = Math.round(Number(d && d.fondo) || 0);
-  if (fondo > 0) out.fondo = fondo;
+  // 🏧 Tiene que haber menos de `maximo` (retiro-caja.js). Sin poner vale el de
+  // siempre (100.000); 0 = apagado. Los `fondo` y `tope` viejos no se usan más.
+  if (d && d.maximo != null) out.maximo = Math.max(0, Math.round(Number(d.maximo) || 0));
   if (d && d.retiroEmpleados === true) out.retiroEmpleados = true;
-  // Más de esto = retiro obligatorio. Sin poner vale el de siempre (200.000); 0 = apagado
-  if (d && d.tope != null) out.tope = Math.max(0, Math.round(Number(d.tope) || 0));
   return out;
 }
 
@@ -378,9 +375,8 @@ async function _chqGuardar() {
   };
   const detalle = { ...base, contado: total, billetes, apertura, movEfecNeto, esperado,
                     diferencia: esperado === null ? null : total - esperado,
-                    // para que el aviso de Telegram diga cuánto hay para retirar
-                    ...(CHQ_CFG.fondo > 0 ? { fondo: CHQ_CFG.fondo } : {}),
-                    ...(typeof _rtTope === 'function' && _rtTope() > 0 ? { tope: _rtTope() } : {}) };
+                    // para que el aviso de Telegram diga si hay que retirar
+                    ...(typeof _rtMaximo === 'function' && _rtMaximo() > 0 ? { maximo: _rtMaximo() } : {}) };
 
   const ok = await _chqEscribir(base, detalle);
   _chqMarcar(hora);
@@ -397,7 +393,7 @@ async function _chqGuardar() {
             d === 0 ? 'success' : 'error');
     } else toast('✅ Chequeo guardado: ' + _chqFmt(total), 'success');
   }
-  // 🏧 Si hay de más, cuánto separar para que quede lo que tiene que quedar
+  // 🏧 Si hay de más en billetes grandes, qué separar
   if (typeof rtOfrecer === 'function') rtOfrecer({ contado: total, billetes, hora });
 }
 
@@ -513,8 +509,8 @@ function openChequeoConfig() {
   if (typeof tpFrenarEmpleado === 'function' && tpFrenarEmpleado('La configuración del chequeo')) return;
   if (typeof closeSheet === 'function') closeSheet();
   // No hace falta releer: el listener de arriba mantiene CHQ_CFG al día.
-  _chqCfgEdit = { activo: CHQ_CFG.activo, horarios: CHQ_CFG.horarios.slice(), fondo: CHQ_CFG.fondo || 0, retiroEmpleados: !!CHQ_CFG.retiroEmpleados,
-    tope: CHQ_CFG.tope != null ? CHQ_CFG.tope : (typeof RT_TOPE !== 'undefined' ? RT_TOPE : 200000) };
+  _chqCfgEdit = { activo: CHQ_CFG.activo, horarios: CHQ_CFG.horarios.slice(), retiroEmpleados: !!CHQ_CFG.retiroEmpleados,
+    maximo: CHQ_CFG.maximo != null ? CHQ_CFG.maximo : (typeof RT_MAXIMO !== 'undefined' ? RT_MAXIMO : 100000) };
   let m = document.getElementById('chq-cfg-modal');
   if (!m) {
     m = document.createElement('div');
@@ -554,41 +550,29 @@ function _chqCfgPintar() {
       <div class="chq-cfg-lbl">Horarios</div>
       <div class="chq-horas">${filas}</div>
       <button type="button" class="chq-mas" onclick="_chqCfgAgregar()">＋ Agregar otro horario</button>
-      <label class="chq-cfg-lbl" for="chq-cfg-fondo">Tiene que quedar en la caja</label>
-      <input type="number" class="chq-fondo" id="chq-cfg-fondo" inputmode="numeric" min="0" placeholder="Ej: 100000" value="${_chqCfgEdit.fondo || ''}" oninput="_chqCfgEjemplo()">
-      <p class="chq-cfg-txt">Después de contar, la app dice cuánto separar para que quede ese monto.
-        Vacío: no dice nada.</p>
-      <label class="chq-cfg-lbl" for="chq-cfg-tope">Obligar a retirar si hay más de</label>
-      <input type="number" class="chq-fondo" id="chq-cfg-tope" inputmode="numeric" min="0" placeholder="Sin obligar" value="${_chqCfgEdit.tope || ''}" oninput="_chqCfgEjemplo()">
-      <p class="chq-cfg-txt">Si al contar hay más que eso, la app queda trabada hasta anotar el retiro.
-        Lo anota el que contó, sin tu PIN, y te llega por Telegram. Vacío: no obliga.</p>
+      <label class="chq-cfg-lbl" for="chq-cfg-max">Siempre menos de este monto en la caja</label>
+      <input type="number" class="chq-fondo" id="chq-cfg-max" inputmode="numeric" min="0" placeholder="Sin retiros" value="${_chqCfgEdit.maximo || ''}" oninput="_chqCfgEjemplo()">
       <div class="chq-ejemplo" id="chq-cfg-ej" role="status"></div>
       <label class="chq-cfg-sw">
         <input type="checkbox" id="chq-cfg-retemp" ${_chqCfgEdit.retiroEmpleados ? 'checked' : ''}>
-        <span>El retiro que no es obligatorio también lo puede anotar un empleado, sin tu PIN</span>
+        <span>Un empleado puede hacer otros retiros desde el menú, sin tu PIN</span>
       </label>
       <button class="chq-ok" onclick="guardarChequeoConfig()">Guardar</button>
     </div>`;
   _chqCfgEjemplo();
 }
 
-// Un ejemplo con los números que se están poniendo. Alan (30/12): "me pide
-// $200.000 o deja $22.000 en la caja". Los campos van sin puntos: un cero de
-// menos, o dejar vacío lo que tiene que quedar, no se notaba hasta el retiro.
-function _chqEjemploTexto(fondo, tope) {
-  if (!(fondo > 0) && !(tope > 0)) return 'Así no se pide ningún retiro.';
-  const hay = (tope > 0 ? tope : fondo) + 50000;
-  const queda = tope > 0 ? (fondo > 0 ? Math.min(fondo, tope) : tope) : fondo;
-  let t = `Por ejemplo: si cuentan ${_chqFmt(hay)}, ${tope > 0 ? 'hay que' : 'propone'} retirar ${_chqFmt(hay - queda)} y quedan ${_chqFmt(queda)}.`;
-  if (tope > 0 && !(fondo > 0)) t += ' Se saca solo lo que pasa: con un par de ventas lo vuelve a pedir. Poné arriba cuánto querés que quede.';
-  else if (tope > 0 && fondo > tope) t += ' Lo que tiene que quedar es más que el límite: se usa el límite.';
-  else if (fondo < 50000) t += ' Es poco para dar vuelto: ¿no falta un cero?';
-  return t;
+// Qué va a pasar con el número que se está poniendo: el campo va sin puntos y
+// un cero de menos no se notaba hasta el retiro (Alan, 30/12)
+function _chqEjemploTexto(max) {
+  if (!(max > 0)) return 'Vacío: no se pide ningún retiro.';
+  return `Si al contar hay ${_chqFmt(max)} o más, la app obliga a separar billetes de $20.000 y $10.000 hasta que quede menos. `
+    + `Los de $2.000 o menos no se tocan, aunque sumen más. Lo anota el que contó, sin tu PIN, y te llega por Telegram.${max < 50000 ? ' ⚠️ Es poco: ¿no falta un cero?' : ''}`;
 }
 function _chqCfgEjemplo() {
   const n = id => parseInt(String((document.getElementById(id) || {}).value || '').replace(/[^\d]/g, ''), 10) || 0;
   const el = document.getElementById('chq-cfg-ej');
-  if (el) el.textContent = _chqEjemploTexto(n('chq-cfg-fondo'), n('chq-cfg-tope'));
+  if (el) el.textContent = _chqEjemploTexto(n('chq-cfg-max'));
 }
 
 // Lo que está escrito en la pantalla → _chqCfgEdit (antes de volver a pintar o guardar)
@@ -596,8 +580,7 @@ function _chqCfgLeer() {
   const v = id => document.getElementById(id);
   _chqCfgEdit.activo = !!v('chq-cfg-activo')?.checked;
   _chqCfgEdit.horarios = _chqCfgEdit.horarios.map((h, i) => (v('chq-cfg-h-' + i) ? v('chq-cfg-h-' + i).value : h));
-  if (v('chq-cfg-fondo')) _chqCfgEdit.fondo = parseInt(String(v('chq-cfg-fondo').value).replace(/[^\d]/g, ''), 10) || 0;
-  if (v('chq-cfg-tope')) _chqCfgEdit.tope = parseInt(String(v('chq-cfg-tope').value).replace(/[^\d]/g, ''), 10) || 0;
+  if (v('chq-cfg-max')) _chqCfgEdit.maximo = parseInt(String(v('chq-cfg-max').value).replace(/[^\d]/g, ''), 10) || 0;
   if (v('chq-cfg-retemp')) _chqCfgEdit.retiroEmpleados = !!v('chq-cfg-retemp').checked;
 }
 // Un horario que todavía no esté, dos horas después del último

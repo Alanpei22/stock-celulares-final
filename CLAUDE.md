@@ -119,9 +119,10 @@ usa la app en el mostrador, no un programador.
   escribe `latido` y `qz` en `config/impresoraRemota` cada 5 minutos.
 - **Chequeo de caja** (`chequeo.js`, `config/chequeoCaja`): los horarios los
   cambia el dueño en la app (Arqueo y chequeos → ⏰), no van en el código. Pide
-  solo el último horario que pasó. `fondo` = lo que tiene que quedar en la
-  caja: de ahí sale el 🏧 retiro (`retiro-caja.js`, categoría "Retiro dueño"). Si se
-  contó más que `tope` (200.000 si no se configuró) el retiro es OBLIGATORIO:
+  solo el último horario que pasó. Si al contar
+  hay `maximo` o más (100.000 si no se configuró), el 🏧 retiro
+  (`retiro-caja.js`, categoría "Retiro dueño") es OBLIGATORIO: billetes de
+  $10.000 y $20.000 hasta que quede menos; los chicos no se tocan nunca. Eso
   traba el aparato (`chqRetiro` en localStorage) y lo anota el que contó, sin PIN.
   Mientras está trabado escucha su documento: si cuenta otro aparato, se
   destraba solo. Con la caja sin abrir, el conteo queda como apertura.

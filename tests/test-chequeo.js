@@ -257,17 +257,18 @@ ok(BASE.config['chequeoCaja'] && JSON.stringify(BASE.config['chequeoCaja'].horar
 ok(JSON.parse(LS['chqCfg']).cfg.activo === true,
    'y los deja cacheados: si no, es una lectura de Firebase en cada apertura');
 
-ok(!('fondo' in BASE.config['chequeoCaja']), 'sin monto fijo, no se guarda ninguno');
+ok(!('maximo' in BASE.config['chequeoCaja']), 'sin tocar el monto, vale el de siempre');
 run("_chqCfgEdit = { activo: true, horarios: ['14:00','20:00'] }"); mk('chq-cfg-h-0').value = '13:30'; mk('chq-cfg-h-1').value = '20:00';
 run('_chqCfgLeer(); _chqCfgEdit.horarios.push(_chqHoraNueva(_chqCfgEdit.horarios)); _chqCfgEdit.horarios.push(_chqHoraNueva(_chqCfgEdit.horarios));');
 ok(run('JSON.stringify(_chqCfgEdit.horarios)') === '["13:30","20:00","11:00","12:00"]', 'se cambia el horario ahí mismo y se agregan otros que no estaban', run('JSON.stringify(_chqCfgEdit.horarios)'));
-mk('chq-cfg-h-2').value = '11:00'; mk('chq-cfg-h-3').value = '17:00'; mk('chq-cfg-fondo').value = '100000'; mk('chq-cfg-retemp').checked = true;
+mk('chq-cfg-h-2').value = '11:00'; mk('chq-cfg-h-3').value = '17:00'; mk('chq-cfg-max').value = '120000'; mk('chq-cfg-retemp').checked = true;
 await run('guardarChequeoConfig()');
-ok(JSON.stringify(BASE.config.chequeoCaja) === JSON.stringify({ activo: true, horarios: ['11:00', '13:30', '17:00', '20:00'], fondo: 100000, retiroEmpleados: true }), 'guarda los cuatro en orden, el monto que tiene que quedar y quién retira', BASE.config.chequeoCaja);
+ok(JSON.stringify(BASE.config.chequeoCaja) === JSON.stringify({ activo: true, horarios: ['11:00', '13:30', '17:00', '20:00'], maximo: 120000, retiroEmpleados: true }), 'guarda los cuatro en orden, cuánto puede haber y quién retira', BASE.config.chequeoCaja);
 
-mk('chq-cfg-tope').value = '';
+mk('chq-cfg-max').value = '';
 await run('guardarChequeoConfig()');
-ok(BASE.config.chequeoCaja.tope === 0, 'vaciar "obligar a retirar" lo apaga (no vuelve solo a 200.000)', BASE.config.chequeoCaja);
+ok(BASE.config.chequeoCaja.maximo === 0, 'vaciar el monto apaga los retiros (no vuelve solo a 100.000)', BASE.config.chequeoCaja);
+ok(run("JSON.stringify(_chqNormalizar({ activo: true, horarios: ['14:00'], fondo: 22000, tope: 200000 }))") === '{"activo":true,"horarios":["14:00"]}', 'los dos montos viejos, que confundían, ya no cuentan (Alan, 30/12)');
 LS.chqRetiro = JSON.stringify({ fecha: '2026-09-23', contado: 380000, hora: '14:00' }); AHORA = '2026-09-23T15:00:00-03:00';
 run('var _gce = _getCierreEsperado; _getCierreEsperado = undefined; _chqAbierto = null;');
 await run('_chqRevisar()');
@@ -278,8 +279,8 @@ AHORA = '2026-09-24T09:00:00-03:00'; LS.chqRetiro = JSON.stringify({ fecha: '202
 ok(run('_chqRetiroPendiente()') === null, 'uno de ayer no traba hoy');
 run('_getCierreEsperado = _gce;'); limpiar();
 
-ok(/si cuentan \$250\.000, hay que retirar \$150\.000 y quedan \$100\.000/.test(run('_chqEjemploTexto(100000, 200000)')), 'la configuración muestra un ejemplo con esos números', run('_chqEjemploTexto(100000, 200000)'));
-ok(/retirar \$50\.000 y quedan \$200\.000[\s\S]*Poné arriba cuánto/.test(run('_chqEjemploTexto(0, 200000)')) && /quedan \$20\.000[\s\S]*falta un cero/.test(run('_chqEjemploTexto(20000, 200000)')), 'y avisa si falta cuánto dejar, o si parece un cero de menos (Alan, 30/12)');
+ok(/hay \$100\.000 o más[\s\S]*hasta que quede menos[\s\S]*\$2\.000 o menos no se tocan/.test(run('_chqEjemploTexto(100000)')) && !/cero/.test(run('_chqEjemploTexto(100000)')), 'la configuración explica la regla con el monto puesto', run('_chqEjemploTexto(100000)'));
+ok(/falta un cero/.test(run('_chqEjemploTexto(10000)')) && /ningún retiro/.test(run('_chqEjemploTexto(0)')), 'avisa si parece un cero de menos, o si queda apagado');
 
 console.log('\n12b) Un aparato contó: los demás se destraban solos (30/12)');
 limpiar(); cfg(true, ['15:30']); AHORA = '2026-09-23T15:40:00-03:00';
@@ -386,8 +387,9 @@ const ctxApi = { console, Number, String, Math, JSON };
 ctxApi.globalThis = ctxApi;
 vm.createContext(ctxApi);
 vm.runInContext(trozo.replace('export function', 'function'), ctxApi, { filename: 'chequeo-aviso.js' });
-ok(/Para dejar \$100\.000 en la caja, hay \$280\.000 para retirar/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 380000, fondo: 100000 }, null)) && !/retirar/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 90000, fondo: 100000 }, null)), 'dice cuánto hay para retirar (y nada si no sobra)');
-ok(/Hay más de \$200\.000/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 200100, tope: 200000 }, null)) && !/Hay más/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 200000, tope: 200000 }, null)), 'y si está obligado a retirar');
+const mj = (contado, billetes) => ctxApi.armarMensaje({ hora: '14:00', contado, billetes, maximo: 100000 }, null);
+ok(/Hay \$100\.000 o más<\/b>: tiene que hacer un retiro/.test(mj(100000, { 20000: 5 })) && !/🏧/.test(mj(99900, { 20000: 4 })), 'dice si hay que retirar (desde $100.000 justos)');
+ok(/son billetes chicos: quedan para el vuelto/.test(mj(130000, { 20000: 0, 2000: 65 })), 'o que son chicos y quedan');
 const msg = (d, ap) => { ctxApi._d = d; ctxApi._ap = ap === undefined ? null : ap;
                          return vm.runInContext('armarMensaje(_d, _ap)', ctxApi); };
 

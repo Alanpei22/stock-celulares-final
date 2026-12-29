@@ -66,11 +66,13 @@ export function armarMensaje(d, aperturaDelDia) {
     else               l.push(`🔴 <b>Falta ${fmt(-dif)}</b>`);
   }
 
-  // 🏧 Lo que hay de más respecto de lo que tiene que quedar en la caja
-  const obliga = Number(d.tope) > 0 && contado > Number(d.tope);
-  const retirar = Number(d.fondo) > 0 ? contado - Number(d.fondo) : 0;
-  if (obliga) l.push(`🏧 <b>Hay más de ${fmt(d.tope)}</b>: tiene que hacer un retiro para seguir. Te aviso cuando lo anote`);
-  else if (retirar >= 1000) l.push(`🏧 Para dejar ${fmt(d.fondo)} en la caja, hay ${fmt(retirar)} para retirar`);
+  // 🏧 Tiene que haber menos de `maximo`; los billetes chicos (menos de
+  // $10.000) no se retiran (retiro-caja.js)
+  if (Number(d.maximo) > 0 && contado >= Number(d.maximo)) {
+    const grandes = Object.keys(d.billetes || {}).some(b => Number(b) >= 10000 && Number(d.billetes[b]) > 0);
+    l.push(grandes ? `🏧 <b>Hay ${fmt(d.maximo)} o más</b>: tiene que hacer un retiro para seguir. Te aviso cuando lo anote`
+      : `🏧 Hay ${fmt(d.maximo)} o más, pero son billetes chicos: quedan para el vuelto`);
+  }
 
   if (d.notas) l.push(`🗒 “${esc(d.notas)}”`);
   return l.join('\n');
