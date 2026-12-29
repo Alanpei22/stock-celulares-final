@@ -399,7 +399,7 @@ ok(/codEl\.value = r\.codigo \|\| ''/.test(rep2), 'y se vuelve a cargar al edita
 ok(/r\.proveedor, r\.codigo, r\.codigoCorto\]/.test(rep2),
    'el buscador lo encuentra por el código (si está impreso, tiene que servir para buscarlo)');
 const buscaRepu = caja.slice(caja.indexOf('const repu = '), caja.indexOf('const repu = ') + 200);
-ok(/CAJA_REPUESTOS/.test(buscaRepu) && /\.find\(esSuyo\)/.test(buscaRepu),
+ok(/_ventaRepuestos\(\)/.test(buscaRepu) && /function _ventaRepuestos\(\) \{[^\n]*CAJA_REPUESTOS/.test(caja) && /\.find\(esSuyo\)/.test(buscaRepu),
    'y la caja lo encuentra al escanear ese código', buscaRepu.slice(0, 120));
 ok(/onclick="imprimirEtiquetaRepuesto\(\)"/.test(idx), 'con su botón de etiqueta en la ficha');
 ok(/label: 'Imprimir etiquetas'/.test(fs.readFileSync(DIR + 'app.js', 'utf8')),

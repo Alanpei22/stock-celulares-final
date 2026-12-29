@@ -56,7 +56,7 @@ ok(/≈ \$/.test(hint) && /≈ u\$/.test(hint),
 
 console.log('\n3) La caja usa el mismo costo');
 const cj = leer('caja.js');
-ok((cj.match(/invCostoARS\(p(rod)?\)/g) || []).length === 2, 'al buscar y al escanear un accesorio');
+ok((cj.match(/invCostoARS\(p(rod)?\)/g) || []).length === 3, 'al buscar, al escanear un accesorio y al corregirlo cuando llega la lista');
 ok((cj.match(/costoUSD: Number\(p(rod)?\.precioCostoUSD\) \|\| 0/g) || []).length === 2, 'con su costo en dólares');
 
 console.log('\n4) Cargar costos en lista');

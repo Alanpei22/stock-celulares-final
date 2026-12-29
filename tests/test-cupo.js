@@ -84,9 +84,13 @@ ok(alAbrir.includes('caja_movimientos'), 'sí lee los movimientos del día (es l
 const movs = ATACHES.find(a => a.coleccion === 'caja_movimientos');
 ok(movs && movs.filtros.some(f => f.startsWith('fecha')), 'y filtrados por fecha', movs);
 
+(async () => {
 console.log('\n2) Recién al ir a vender se traen productos y equipos');
 ATACHES.length = 0;
 run('_asegurarDatosVenta()');
+ok(leidas().join() === 'productos,repuestos', 'primero lo que más se vende: accesorios y repuestos (30/12: iban atrás de las reparaciones, que pesan)', leidas());
+run("_snapLlego('productos'); _snapLlego('repuestos')");
+for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r));
 const alVender = leidas();
 ok(alVender.includes('repuestos') && alVender.includes('stock') && alVender.includes('repairs'),
    'ahí sí: repuestos, stock y reparaciones', alVender);
@@ -201,3 +205,4 @@ ok(/id="cupo-panel"/.test(fs.readFileSync(DIR + 'index.html', 'utf8')), 'se ve e
 
 console.log(fails ? `\n${fails} FALLARON` : '\nTodo OK');
 process.exit(fails ? 1 : 0);
+})();

@@ -1,4 +1,4 @@
-const CACHE = 'cel-v514';
+const CACHE = 'cel-v515';
 const SHELL = ['manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'mp-logo.png',
   // Banners de las notificaciones: cacheados para que el aviso salga completo
   // aunque el celu esté con mala señal cuando llega el push.
@@ -20,6 +20,18 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 
+// ¿Lo publicado es esta misma versión? Una sola consulta por pantalla, con un
+// tope de 1,5 segundos. true = sí; false = no, o no se pudo saber.
+let _version = { t: 0, p: null };
+function mismaVersion() {
+  if (!_version.p || Date.now() - _version.t > 20000) {
+    const pregunta = fetch('sw.js', { cache: 'no-store' }).then(r => (r && r.ok ? r.text() : ''))
+      .then(t => t.includes(`const CACHE = '${CACHE}'`)).catch(() => false);
+    _version = { t: Date.now(), p: Promise.race([pregunta, new Promise(ok => setTimeout(() => ok(false), 1500))]) };
+  }
+  return _version.p;
+}
+
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   const ext = url.pathname.split('.').pop();
@@ -31,6 +43,8 @@ self.addEventListener('fetch', e => {
 
   // HTML: network-first — siempre busca la versión más nueva
   if (ext === 'html' || url.pathname.endsWith('/')) {
+    _version = { t: 0, p: null };   // cada entrada a una pantalla vuelve a preguntar la versión
+    mismaVersion();
     e.respondWith(
       fetch(e.request).then(res => {
         caches.open(CACHE).then(c => c.put(e.request, res.clone()));
@@ -49,9 +63,18 @@ self.addEventListener('fetch', e => {
   // Ahora se pide lo nuevo; lo guardado se usa solo si no hay internet o si
   // la red tarda más de 4 segundos (señal mala en el local), para no quedar
   // con la pantalla en blanco.
+  // ⚡ Alan (30/12): "demora mucho" al entrar a la caja: eran 60 archivos
+  // pedidos a la red en cada entrada, casi siempre iguales. Ahora se hace UNA
+  // pregunta: ¿la versión publicada es la mía? (mismaVersion). Si es la misma,
+  // salen los guardados al instante; si cambió, o no se sabe, primero la red
+  // como antes. Por eso hay que subir el número de CACHE en CADA cambio.
   if (['js', 'css', 'json'].includes(ext)) {
     e.respondWith(
-      caches.open(CACHE).then(cache => {
+      caches.open(CACHE).then(async cache => {
+        if (self.location && url.origin === self.location.origin) {
+          const guardado = await cache.match(e.request);
+          if (guardado && await mismaVersion()) return guardado;
+        }
         const red = fetch(e.request).then(res => {
           if (res && res.ok) cache.put(e.request, res.clone());
           return res;

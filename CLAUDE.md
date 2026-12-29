@@ -9,7 +9,9 @@ usa la app en el mostrador, no un programador.
 - **Todo cambio terminado va a `main`** con `git push origin HEAD:main`. Vercel
   deploya `main` solo, en un par de minutos.
 - **En cada cambio, subí la versión del service worker** en `sw.js`
-  (`const CACHE = 'cel-vNNN'`, +1). Si no, los celulares siguen con lo viejo.
+  (`const CACHE = 'cel-vNNN'`, +1). Si no, los celulares siguen con lo viejo:
+  si la versión publicada es la misma, el JS y el CSS salen del caché sin
+  preguntar archivo por archivo (`mismaVersion`, 30/12/2026).
   Igual, después de un deploy hay que hacer Ctrl+Shift+R (JS y CSS se sirven
   del caché y se actualizan atrás).
 - **Antes de subir: `npm test`, y tiene que dar TODO verde.** (Hasta el 03/12
@@ -126,6 +128,10 @@ usa la app en el mostrador, no un programador.
   traba el aparato (`chqRetiro` en localStorage) y lo anota el que contó, sin PIN.
   Mientras está trabado escucha su documento: si cuenta otro aparato, se
   destraba solo. Con la caja sin abrir, el conteo queda como apertura.
+- **Buscador de la venta** (`venta-rapida.js`): arranca con una copia liviana de
+  accesorios y repuestos guardada en el aparato y se corrige al llegar la
+  lista. En la venta usar `_ventaProductos()` / `_ventaRepuestos()`; para
+  editar o ajustar, siempre `PRODUCTOS`.
 - **Incidentes** (`incidentes.js`): viven en `caja_dueno_movimientos` con
   `billetera: 'incidente'` (colección solo del dueño); pide PIN.
 

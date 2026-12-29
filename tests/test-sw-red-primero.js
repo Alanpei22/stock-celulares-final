@@ -12,7 +12,7 @@ function armar(red) {
   const handlers = {};
   const cache = { match: async r => guardado[r.path], put: (r, res) => { guardado[r.path] = res; }, addAll: async () => {} };
   const ctx = { console, URL, Promise, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 40)),
-    self: { addEventListener: (n, f) => { handlers[n] = f; }, skipWaiting() {}, clients: { claim() {} } },
+    self: { location: { origin: 'https://x.app' }, addEventListener: (n, f) => { handlers[n] = f; }, skipWaiting() {}, clients: { claim() {} } },
     caches: { open: async () => cache, keys: async () => [], match: async r => guardado[r.path], delete: async () => {} },
     fetch: red, clients: {} };
   vm.createContext(ctx); vm.runInContext(src, ctx);
@@ -29,6 +29,16 @@ const res = v => ({ ok: true, v, clone() { return this; } });
   ok((await pedir('/print.js')).v === 'VIEJO', 'red muy lenta: no se queda colgada, usa lo guardado');
   pedir = armar(() => new Promise(ok2 => setTimeout(() => ok2(res('NUEVO')), 200)));
   ok((await pedir('/nuevo.js')).v === 'NUEVO', 'red lenta y nada guardado: espera a la red');
+  // 30/12: "demora mucho" al entrar a la caja
+  const VER = /const CACHE = '([^']+)'/.exec(src)[1];
+  const conVersion = (v, pedidos) => async r => { if (r === 'sw.js') return { ok: true, text: async () => `const CACHE = '${v}';` }; pedidos.push(r.path); return res('NUEVO'); };
+  let ped = []; pedir = armar(conVersion(VER, ped));
+  ok((await pedir('/print.js')).v === 'VIEJO' && !ped.length, 'la versión publicada es la misma: sale lo guardado al instante, sin pedir el archivo');
+  ok((await pedir('/nuevo.js')).v === 'NUEVO', 'lo que no está guardado se pide igual');
+  ped = []; pedir = armar(conVersion('cel-vOTRA', ped));
+  ok((await pedir('/print.js')).v === 'NUEVO' && ped.length === 1, 'se publicó otra versión: primero la red (los cambios se ven en la primera entrada)');
+  pedir = armar(r => (r === 'sw.js' ? new Promise(() => {}) : Promise.resolve(res('NUEVO'))));
+  ok((await pedir('/print.js')).v === 'NUEVO', 'si la pregunta no contesta, no se queda esperando');
   console.log(fails ? `\n❌ ${fails} fallas` : '\n✅ todo bien');
   process.exit(fails ? 1 : 0);
 })();

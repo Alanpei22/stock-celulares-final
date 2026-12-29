@@ -1193,6 +1193,7 @@
 <script src="sync-status.js"></script>
 <script src="tp-fases.js"></script>
 <script src="seguimiento.js"></script>
+<script src="venta-rapida.js"></script>
 <script src="caja.js"></script>
 <script src="ticket-gasto.js"></script>
 <!-- Comprobante de venta A5: el mismo que usa Stock. qr.js va antes porque
@@ -1434,6 +1435,7 @@ function switchCajaTab(tab) {
   if (backdrop) backdrop.style.display = 'none';
   // CUPO: la colección de productos se lee recién al entrar a Accesorios
   if (tab === 'inventario' && typeof _listenProductos === 'function') _listenProductos();
+  if (tab === 'inventario' && typeof _invSinDibujar !== 'undefined' && _invSinDibujar) renderInventario();
   if (tab === 'inventario') focusInvScan();
   if (tab === 'reparaciones' && typeof openReparTab === 'function') openReparTab();
 }

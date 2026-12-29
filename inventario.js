@@ -73,6 +73,7 @@ function invCostoARS(p) {
 let PRODUCTOS = [];        // array completo (onSnapshot)
 let PRODUCTOS_MAP = new Map(); // codigo → producto (O(1) lookup para POS e inventario)
 let _invListener = null;
+let _invSinDibujar = false;
 let _invEditingId = null;
 let _invScanBuf = '';
 let _invScanTimer = null;
@@ -204,10 +205,15 @@ function _listenProductos() {
     PRODUCTOS = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     PRODUCTOS_MAP.clear();
     PRODUCTOS.forEach(p => { if (p.codigo) PRODUCTOS_MAP.set(String(p.codigo), p); });
+    // ⚡ Avisar a la venta que ya están. Nadie lo avisaba: al escanear apenas se
+    // abría la caja, SIEMPRE se esperaban los 6 segundos del tope (30/12).
+    if (typeof vrapLlego === 'function') vrapLlego('productos', PRODUCTOS);
+    if (typeof _snapLlego === 'function') _snapLlego('productos');
     _invLlenarCats();   // por si algún producto trae una categoría que no está en la lista
     renderInventario();
   }, err => {
     console.error('Inventario Firestore:', err);
+    if (typeof _snapLlego === 'function') _snapLlego('productos');   // que la venta no se quede esperando
     toast('Error cargando inventario', 'error');
   });
 }
@@ -248,6 +254,11 @@ function _invFiltrados() {
 }
 
 function renderInventario() {
+  // Con la pestaña Accesorios cerrada no se dibuja: eran cientos de renglones
+  // que nadie veía, justo mientras se estaba cobrando. Se dibuja al entrar.
+  const tab = document.getElementById('inv-tab');
+  if (tab && tab.classList && tab.classList.contains('section-hidden')) { _invSinDibujar = true; return; }
+  _invSinDibujar = false;
   const search = (document.getElementById('inv-search')?.value || '').trim();
   const catF   = document.getElementById('inv-f-cat')?.value || '';
   const estF   = document.getElementById('inv-f-estado')?.value || '';

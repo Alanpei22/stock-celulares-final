@@ -269,7 +269,9 @@ function _handleUrlAction() {
         else if (retry < 10) setTimeout(() => tryAct(retry + 1), 300);
       }
     };
-    setTimeout(() => tryAct(0), 600);
+    // Para vender no hay nada que esperar: el cartel se abre enseguida (los 600
+    // ms son para el cierre y el arqueo, que necesitan los datos del día)
+    setTimeout(() => tryAct(0), action === 'venta' || action === 'escanear' ? 50 : 600);
   } catch (e) { console.error('handleUrlAction:', e); }
 }
 
@@ -3508,6 +3510,7 @@ function _markError(el, on) {
 // es el 99% de lo que se escanea. Si Firestore tarda, se corta a los 6
 // segundos para no dejar el mostrador esperando.
 let _datosVentaListos = null;
+let _datosVentaResto = false;   // ya se pidieron equipos y reparaciones
 function datosVentaListos() {
   return _datosVentaListos || Promise.resolve();
 }
@@ -3519,9 +3522,15 @@ function _asegurarDatosVenta() {
       new Promise(ok => setTimeout(ok, 6000)),
     ]);
   }
+  // Primero lo que más se vende. Los equipos y las reparaciones (que traen
+  // fotos viejas adentro y pesan mucho) se piden cuando eso llegó, o al
+  // segundo: antes iban los cuatro juntos y los accesorios esperaban atrás.
   listenCajaRepuestos();
-  listenCajaStock();
-  listenCajaRepairs();
+  if (!_datosVentaResto) {
+    _datosVentaResto = true;
+    const resto = () => { listenCajaStock(); listenCajaRepairs(); };
+    Promise.race([_datosVentaListos, new Promise(ok => setTimeout(ok, 1000))]).then(resto, resto);
+  }
   // Los accesorios son lo que más se vende. Vivían en `PRODUCTOS`, que solo
   // se llenaba al entrar a la pestaña Accesorios: si abrías la caja y cobrabas
   // sin pasar por ahí, ni el buscador ni el lector los encontraban.
@@ -3533,8 +3542,8 @@ function _asegurarDatosVenta() {
 // Se cumple cuando esa lista trajo su primer snapshot (o ya tenía datos).
 const _snapEspera = {};
 function _primerSnap(cual) {
-  const ya = cual === 'productos'
-    ? (typeof PRODUCTOS !== 'undefined' && PRODUCTOS.length)
+  const ya = cual === 'productos' ? (typeof PRODUCTOS !== 'undefined' && PRODUCTOS.length)
+    : cual === 'stock' ? CAJA_STOCK.length : cual === 'repairs' ? CAJA_REPAIRS.length
     : (typeof CAJA_REPUESTOS !== 'undefined' && CAJA_REPUESTOS.length);
   if (ya) return Promise.resolve();
   if (!_snapEspera[cual]) {
@@ -3544,13 +3553,40 @@ function _primerSnap(cual) {
   return _snapEspera[cual].p;
 }
 function _snapLlego(cual) {
+  // Lo que ya está escrito en el buscador se busca de nuevo con la lista
+  // recién llegada: antes había que borrar y volver a escribir
+  if (typeof setTimeout === 'function') setTimeout(_movListaNueva, 0, cual);
   if (_snapEspera[cual] && _snapEspera[cual].ok) { _snapEspera[cual].ok(); _snapEspera[cual].ok = null; }
 }
+
+// Llegó una lista: corrige lo cargado desde la copia (venta-rapida.js) y
+// refresca las sugerencias si se está buscando
+function _movListaNueva(cual) {
+  if (typeof vrapCorregir === 'function' && Array.isArray(_cart) && _cart.some(it => it && it.deCopia)) {
+    const dolar = getCurrentDolar() || 0;
+    const n = cual === 'productos'
+      ? vrapCorregir(_cart, 'producto', PRODUCTOS, p => (typeof invCostoARS === 'function' ? invCostoARS(p) : Number(p.precioCosto) || 0))
+      : cual === 'repuestos' ? vrapCorregir(_cart, 'repuesto', CAJA_REPUESTOS, r => { const u = Number(r.precioCostoUSD) || 0; return u > 0 && dolar > 0 ? Math.round(u * dolar) : (Number(r.precioCompra) || 0); }) : 0;
+    if (n > 0) {
+      _renderCart(); _syncMontoFromCart(); _updateMovResumen();
+      toast('💲 Un precio había cambiado: ya está al día, mirá el total', 'info');
+    }
+  }
+  const input = document.getElementById('mov-fi-desc');
+  if (input && document.activeElement === input && input.value.trim()) _onMovDescInput();
+}
+// Las listas del buscador y el lector: la de verdad o, mientras llega, la copia
+function _ventaProductos() {
+  const l = typeof PRODUCTOS !== 'undefined' && Array.isArray(PRODUCTOS) ? PRODUCTOS : [];
+  return typeof vrapLista === 'function' ? vrapLista('productos', l) : l;
+}
+function _ventaRepuestos() { return typeof vrapLista === 'function' ? vrapLista('repuestos', CAJA_REPUESTOS) : CAJA_REPUESTOS; }
 
 function listenCajaRepuestos() {
   if (_cajaRepuestosListener) return;
   _cajaRepuestosListener = db.collection('repuestos').onSnapshot(snap => {
     CAJA_REPUESTOS = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (typeof vrapLlego === 'function') vrapLlego('repuestos', CAJA_REPUESTOS);
     _snapLlego('repuestos');
   }, err => { console.error('Repuestos (caja):', err); _snapLlego('repuestos'); });
 }
@@ -3561,6 +3597,7 @@ function listenCajaStock() {
   _cajaStockListener = db.collection('stock').where('vendido', '==', false).onSnapshot(snap => {
     CAJA_STOCK = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     _cajaStockEstado = 'ok';
+    if (typeof _snapLlego === 'function') _snapLlego('stock');
     _comprobanteRepintar();
     // El alta de un plan abierta esperando la lista de equipos
     const pf = document.getElementById('planform-modal');
@@ -3582,7 +3619,8 @@ function listenCajaRepairs() {
     .onSnapshot(snap => {
       CAJA_REPAIRS = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       CAJA_REPAIRS.sort((a, b) => (b.nOrden || 0) - (a.nOrden || 0));
-    }, err => console.error('Repairs (caja):', err));
+      _snapLlego('repairs');
+    }, err => { console.error('Repairs (caja):', err); _snapLlego('repairs'); });
 }
 
 function listenCierresParciales() {
@@ -3663,6 +3701,12 @@ async function _movEnterBuscador(cod) {
     _movAviso('Buscando…');
     await datosVentaListos();
     if (_movDesdeCodigo(cod, { silencioso: true })) { _movLimpiarBuscador(); _movAviso(''); return; }
+    // No es un accesorio ni un repuesto: puede ser un equipo o una orden, que
+    // se piden después. Se los espera antes de decir que no está.
+    if (_datosVentaResto) {
+      await Promise.race([Promise.all([_primerSnap('stock'), _primerSnap('repairs')]), new Promise(ok => setTimeout(ok, 4000))]);
+      if (_movDesdeCodigo(cod, { silencioso: true })) { _movLimpiarBuscador(); _movAviso(''); return; }
+    }
     _movAviso('');
     toast('Ese código no está en el inventario ni en el stock', 'error');
     // No se agrega como "producto libre": un artículo llamado
@@ -3720,8 +3764,9 @@ function _onMovDescInput() {
   const dolar = getCurrentDolar() || 0;
 
   // ── Productos (inventario) ──
-  if (typeof PRODUCTOS !== 'undefined' && Array.isArray(PRODUCTOS)) {
-    PRODUCTOS.forEach(p => {
+  {
+    const deCopia = typeof vrapFalta === 'function' && vrapFalta('productos');
+    _ventaProductos().forEach(p => {
       if (p.activo === false) return;
       if (searchMatch([p.nombre, p.codigo, p.categoria], q)) {
         results.push({
@@ -3734,7 +3779,7 @@ function _onMovDescInput() {
           precio: Number(p.precioVenta) || 0,
           costoUSD: Number(p.precioCostoUSD) || 0,
           costoARS: (typeof invCostoARS === 'function') ? invCostoARS(p) : (Number(p.precioCosto) || 0),
-          icon: '📦',
+          icon: '📦', deCopia,
         });
       }
     });
@@ -3755,7 +3800,8 @@ function _onMovDescInput() {
     return [base, ...faltan].join(' ').trim();
   };
 
-  CAJA_REPUESTOS.forEach(r => {
+  const repDeCopia = typeof vrapFalta === 'function' && vrapFalta('repuestos');
+  _ventaRepuestos().forEach(r => {
     if (searchMatch([r.nombre, r.marca, r.modelo, r.tipo], q)) {
       const precioVenta = Number(r.precioVenta) || 0;
       const costoUSD    = Number(r.precioCostoUSD) || 0;
@@ -3780,7 +3826,7 @@ function _onMovDescInput() {
         sinPrecio: precioVenta === 0, // flag para avisar en la UI
         costoUSD,
         costoARS,
-        icon: '🔧',
+        icon: '🔧', deCopia: repDeCopia,
       });
     }
   });
@@ -3882,6 +3928,9 @@ function _onMovDescInput() {
     return a.nombre.localeCompare(b.nombre);
   });
 
+  // Sin resultados porque las listas todavía no llegaron: que se vea que está
+  // cargando (antes parecía que el producto no existía)
+  if (!results.length && typeof vrapFalta === 'function' && _datosVentaListos && (vrapFalta('productos') || vrapFalta('repuestos'))) { _movAviso('Cargando los productos…'); return; }
   _showMovSuggestions(_cortarSugerencias(results), q);
 }
 
@@ -4062,7 +4111,7 @@ function _movDesdeCodigo(cod, opts = {}) {
     : (String(x.codigo || '').trim() === txt || String(x.codigoCorto || '').trim() === txt);
 
   // 1) Accesorio del inventario, por su código de barras
-  const prod = (typeof PRODUCTOS !== 'undefined' ? PRODUCTOS : [])
+  const prod = _ventaProductos()
     .find(p => p.activo !== false && esSuyo(p));
   if (prod) {
     _addToCart({
@@ -4072,12 +4121,13 @@ function _movDesdeCodigo(cod, opts = {}) {
       stock: Number(prod.stock) || 0, precio: Number(prod.precioVenta) || 0,
       costoUSD: Number(prod.precioCostoUSD) || 0,
       costoARS: (typeof invCostoARS === 'function') ? invCostoARS(prod) : (Number(prod.precioCosto) || 0), icon: '📦',
+      deCopia: typeof vrapFalta === 'function' && vrapFalta('productos'),
     });
     return true;
   }
 
   // 2) Repuesto
-  const repu = (typeof CAJA_REPUESTOS !== 'undefined' ? CAJA_REPUESTOS : [])
+  const repu = _ventaRepuestos()
     .find(esSuyo);
   if (repu) {
     const dolar = (typeof getCurrentDolar === 'function' ? getCurrentDolar() : 0) || 0;
@@ -4088,7 +4138,7 @@ function _movDesdeCodigo(cod, opts = {}) {
       extra: '', stock: Number(repu.cantidad) || 0,
       precio: Number(repu.precioVenta) || 0, sinPrecio: !(Number(repu.precioVenta) > 0),
       costoUSD, costoARS: costoUSD > 0 && dolar > 0 ? Math.round(costoUSD * dolar) : (Number(repu.precioCompra) || 0),
-      icon: '🔧',
+      icon: '🔧', deCopia: typeof vrapFalta === 'function' && vrapFalta('repuestos'),
     });
     return true;
   }
@@ -4124,7 +4174,7 @@ function _movDesdeCodigo(cod, opts = {}) {
 
   // Un artículo desactivado no se vende, pero decir "no está en el
   // inventario" manda a cargarlo de nuevo y termina duplicado.
-  const apagado = (typeof PRODUCTOS !== 'undefined' ? PRODUCTOS : []).find(p => p.activo === false && esSuyo(p));
+  const apagado = _ventaProductos().find(p => p.activo === false && esSuyo(p));
   if (apagado) {
     toast(`⏸️ ${apagado.nombre || 'Ese artículo'} está desactivado: activalo en Accesorios`, 'error');
     return false;
@@ -4311,6 +4361,7 @@ function _addToCart(r) {
       icon: r.icon || '📦', stock: r.stock, qty: 1,
       extra: r.extra || '',
       categoria: r.categoria || '',   // 🏷️ para las promos por categoría
+      ...(r.deCopia ? { deCopia: true } : {}),   // venta-rapida.js: se corrige al llegar la lista
     });
     // Con una reparación vinculada (retiro + un vidrio, por ejemplo) la
     // categoría sigue siendo Reparación/Seña: el cobro es el de la reparación

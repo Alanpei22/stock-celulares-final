@@ -28,6 +28,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-venta-rapida.js': '⚡ Entrar a cobrar: los productos salen al instante de la copia del aparato y se corrigen solos cuando llegan los de Firebase',
   'test-retiro-caja.js': '🏧 Retiro obligatorio en cada chequeo: siempre menos de $100.000 en la caja, separando billetes grandes; los chicos no se tocan',
   'test-incidentes.js': '⚠️ Registro de incidentes: solo el dueño con PIN, foto y constancia; no toca la caja del dueño ni los informes',
   'test-impresora-semaforo.js': '🟢🔴 Semáforo de la impresora: si la compu de la caja no avisa o QZ Tray está cerrado, el celu lo dice en vez de "Mandado"',
