@@ -28,7 +28,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
-  'test-retiro-caja.js': '🏧 Retiro dejando $tanto en la caja: qué billetes separar, a ciegas, quién puede y que entre como retiro del dueño',
+  'test-retiro-caja.js': '🏧 Retiro dejando $tanto en la caja: qué billetes separar, a ciegas, quién puede, que entre como retiro del dueño y que sea obligatorio con más de $200.000',
   'test-incidentes.js': '⚠️ Registro de incidentes: solo el dueño con PIN, foto y constancia; no toca la caja del dueño ni los informes',
   'test-impresora-semaforo.js': '🟢🔴 Semáforo de la impresora: si la compu de la caja no avisa o QZ Tray está cerrado, el celu lo dice en vez de "Mandado"',
   'test-comprador-resena.js': '👤 Al vender un equipo pide el teléfono (se puede seguir sin) y ⭐ al entregar una reparación ofrece pedir la reseña una sola vez',

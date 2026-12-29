@@ -28,6 +28,7 @@
 const _CHQ_CFG_KEY   = 'chqCfg';          // cache local de la config
 const _CHQ_HECHOS    = 'chqHechos';       // { '2026-09-23': ['14:00'] }
 const _CHQ_PEND      = 'chqPendientes';   // los que no se pudieron guardar
+const _CHQ_RETIRO    = 'chqRetiro';       // retiro obligatorio sin hacer (retiro-caja.js)
 const _CHQ_POSPUESTOS = 'chqPospuestos';  // { '2026-09-23_1400': <ISO> }
 // Saltear no perdona el chequeo: lo patea 5 minutos. Sirve para terminar la
 // venta que estabas haciendo, no para saltearlo y seguir todo el día.
@@ -52,6 +53,12 @@ function _chqFmt(n) { return '$' + (Number(n) || 0).toLocaleString('es-AR'); }
 function _chqId(fecha, hora) { return fecha + '_' + hora.replace(':', ''); }
 function _chqLS(k, def) { try { return JSON.parse(localStorage.getItem(k)) || def; } catch { return def; } }
 function _chqSet(k, v)  { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+// El retiro obligatorio de HOY que falta anotar en este aparato, o null
+function _chqRetiroPendiente() {
+  const p = _chqLS(_CHQ_RETIRO, null);
+  return p && p.fecha === _chqHoy() && p.contado > 0 ? p : null;
+}
 
 // ── Qué ya se hizo hoy ──────────────────────────────────────
 function _chqHechosHoy() {
@@ -131,6 +138,8 @@ function _chqNormalizar(d) {
   const fondo = Math.round(Number(d && d.fondo) || 0);
   if (fondo > 0) out.fondo = fondo;
   if (d && d.retiroEmpleados === true) out.retiroEmpleados = true;
+  // Más de esto = retiro obligatorio. Sin poner vale el de siempre (200.000); 0 = apagado
+  if (d && d.tope != null) out.tope = Math.max(0, Math.round(Number(d.tope) || 0));
   return out;
 }
 
@@ -178,7 +187,14 @@ if (typeof window !== 'undefined') {
 }
 
 async function _chqRevisar() {
+  if (_chqAbierto === 'retiro' && !_chqRetiroPendiente()) _chqDestrabar();   // ya lo anotaron en la caja
   if (_chqAbierto || _chqGuardando) return;
+  // 🏧 Primero, el retiro que quedó sin hacer: recargar o irse a Stock no lo saltea
+  if (_chqRetiroPendiente()) {
+    if (typeof rtPendienteMostrar === 'function') { if (_chqEnCaja()) rtPendienteMostrar(); } else _chqTrabar('retiro');
+    return;
+  }
+  if (typeof rtPendienteMostrar === 'function') rtPendienteMostrar();   // cierra el cartel si se hizo en otra ventana
   const hora = _chqPendiente();
   if (!hora) return;
   // Puede haberlo hecho otro celular hace un minuto: una lectura antes de
@@ -227,6 +243,13 @@ function _chqTrabar(hora, salteadoAntes) {
 // En index.html no están los movimientos del día, así que la cuenta no se
 // puede hacer acá. Se traba igual y se manda a la caja.
 function _chqHtmlIrACaja(hora, salteadoAntes) {
+  if (hora === 'retiro') return `
+    <div class="chq-box">
+      <div class="chq-ico">🏧</div>
+      <h2 class="chq-ttl">Falta hacer el retiro de caja</h2>
+      <p class="chq-sub">Hay que separar la plata y anotarlo para poder seguir usando la app.</p>
+      <button class="chq-ok" onclick="location.href='caja.html'">Ir a la caja</button>
+    </div>`;
   return `
     <div class="chq-box">
       <div class="chq-ico">🔒</div>
@@ -326,7 +349,8 @@ async function _chqGuardar() {
   const detalle = { ...base, contado: total, billetes, apertura, movEfecNeto, esperado,
                     diferencia: esperado === null ? null : total - esperado,
                     // para que el aviso de Telegram diga cuánto hay para retirar
-                    ...(CHQ_CFG.fondo > 0 ? { fondo: CHQ_CFG.fondo } : {}) };
+                    ...(CHQ_CFG.fondo > 0 ? { fondo: CHQ_CFG.fondo } : {}),
+                    ...(typeof _rtTope === 'function' && _rtTope() > 0 ? { tope: _rtTope() } : {}) };
 
   const ok = await _chqEscribir(base, detalle);
   _chqMarcar(hora);
@@ -435,7 +459,8 @@ function openChequeoConfig() {
   if (typeof tpFrenarEmpleado === 'function' && tpFrenarEmpleado('La configuración del chequeo')) return;
   if (typeof closeSheet === 'function') closeSheet();
   // No hace falta releer: el listener de arriba mantiene CHQ_CFG al día.
-  _chqCfgEdit = { activo: CHQ_CFG.activo, horarios: CHQ_CFG.horarios.slice(), fondo: CHQ_CFG.fondo || 0, retiroEmpleados: !!CHQ_CFG.retiroEmpleados };
+  _chqCfgEdit = { activo: CHQ_CFG.activo, horarios: CHQ_CFG.horarios.slice(), fondo: CHQ_CFG.fondo || 0, retiroEmpleados: !!CHQ_CFG.retiroEmpleados,
+    tope: CHQ_CFG.tope != null ? CHQ_CFG.tope : (typeof RT_TOPE !== 'undefined' ? RT_TOPE : 200000) };
   let m = document.getElementById('chq-cfg-modal');
   if (!m) {
     m = document.createElement('div');
@@ -479,9 +504,13 @@ function _chqCfgPintar() {
       <input type="number" class="chq-fondo" id="chq-cfg-fondo" inputmode="numeric" min="0" placeholder="Ej: 100000" value="${_chqCfgEdit.fondo || ''}">
       <p class="chq-cfg-txt">Después de contar, la app dice cuánto separar para que quede ese monto.
         Vacío: no dice nada.</p>
+      <label class="chq-cfg-lbl" for="chq-cfg-tope">Obligar a retirar si hay más de</label>
+      <input type="number" class="chq-fondo" id="chq-cfg-tope" inputmode="numeric" min="0" placeholder="Sin obligar" value="${_chqCfgEdit.tope || ''}">
+      <p class="chq-cfg-txt">Si al contar hay más que eso, la app queda trabada hasta anotar el retiro.
+        Lo anota el que contó, sin tu PIN, y te llega por Telegram. Vacío: no obliga.</p>
       <label class="chq-cfg-sw">
         <input type="checkbox" id="chq-cfg-retemp" ${_chqCfgEdit.retiroEmpleados ? 'checked' : ''}>
-        <span>El retiro lo puede anotar un empleado, sin tu PIN</span>
+        <span>El retiro que no es obligatorio también lo puede anotar un empleado, sin tu PIN</span>
       </label>
       <button class="chq-ok" onclick="guardarChequeoConfig()">Guardar</button>
     </div>`;
@@ -493,6 +522,7 @@ function _chqCfgLeer() {
   _chqCfgEdit.activo = !!v('chq-cfg-activo')?.checked;
   _chqCfgEdit.horarios = _chqCfgEdit.horarios.map((h, i) => (v('chq-cfg-h-' + i) ? v('chq-cfg-h-' + i).value : h));
   if (v('chq-cfg-fondo')) _chqCfgEdit.fondo = parseInt(String(v('chq-cfg-fondo').value).replace(/[^\d]/g, ''), 10) || 0;
+  if (v('chq-cfg-tope')) _chqCfgEdit.tope = parseInt(String(v('chq-cfg-tope').value).replace(/[^\d]/g, ''), 10) || 0;
   if (v('chq-cfg-retemp')) _chqCfgEdit.retiroEmpleados = !!v('chq-cfg-retemp').checked;
 }
 // Un horario que todavía no esté, dos horas después del último

@@ -67,8 +67,10 @@ export function armarMensaje(d, aperturaDelDia) {
   }
 
   // 🏧 Lo que hay de más respecto de lo que tiene que quedar en la caja
+  const obliga = Number(d.tope) > 0 && contado > Number(d.tope);
   const retirar = Number(d.fondo) > 0 ? contado - Number(d.fondo) : 0;
-  if (retirar >= 1000) l.push(`🏧 Para dejar ${fmt(d.fondo)} en la caja, hay ${fmt(retirar)} para retirar`);
+  if (obliga) l.push(`🏧 <b>Hay más de ${fmt(d.tope)}</b>: tiene que hacer un retiro para seguir. Te aviso cuando lo anote`);
+  else if (retirar >= 1000) l.push(`🏧 Para dejar ${fmt(d.fondo)} en la caja, hay ${fmt(retirar)} para retirar`);
 
   if (d.notas) l.push(`🗒 “${esc(d.notas)}”`);
   return l.join('\n');

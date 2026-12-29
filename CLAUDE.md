@@ -120,7 +120,9 @@ usa la app en el mostrador, no un programador.
 - **Chequeo de caja** (`chequeo.js`, `config/chequeoCaja`): los horarios los
   cambia el dueño en la app (Arqueo y chequeos → ⏰), no van en el código. Pide
   solo el último horario que pasó. `fondo` = lo que tiene que quedar en la
-  caja: de ahí sale el 🏧 retiro (`retiro-caja.js`, categoría "Retiro dueño").
+  caja: de ahí sale el 🏧 retiro (`retiro-caja.js`, categoría "Retiro dueño"). Si se
+  contó más que `tope` (200.000 si no se configuró) el retiro es OBLIGATORIO:
+  traba el aparato (`chqRetiro` en localStorage) y lo anota el que contó, sin PIN.
 - **Incidentes** (`incidentes.js`): viven en `caja_dueno_movimientos` con
   `billetera: 'incidente'` (colección solo del dueño); pide PIN.
 

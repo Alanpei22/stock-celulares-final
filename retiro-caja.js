@@ -11,6 +11,12 @@
 //  Se anota como "Retiro dueño": sale de la caja del día, no cuenta como
 //  gasto y entra solo en la Caja Dueño / Billetera (cdSincronizarRetiros).
 //
+//  Y es OBLIGATORIO si al contar hay más de $200.000 (Alan, 29/12: "si hay más
+//  de $200.000 en efectivo de caja, obligues a hacer retiro en cada chequeo").
+//  Ahí la app queda trabada hasta anotarlo, aunque se recargue la página. Lo
+//  anota el que contó, SIN el PIN: si lo pidiera y el dueño no está, el local
+//  se queda sin caja. Queda quién fue y le llega a Alan por Telegram.
+//
 //  Sigue siendo A CIEGAS: la cuenta sale de lo que se CONTÓ, nunca de lo que
 //  la app esperaba. El esperado se le muestra solo al dueño.
 //  Las cuentas (rtBilletes, rtCuenta) no tocan la pantalla: tests/test-retiro-caja.js
@@ -41,6 +47,14 @@ function rtCuenta({ hay, queda, billetes }) {
   return { sobra, sacar: b.total, lista: b.lista, quedan: hay - b.total };
 }
 
+// Más de esto en la caja = retiro obligatorio. Sin configurar vale 200.000; en 0, apagado
+const RT_TOPE = 200000;
+const _rtTope = () => (typeof CHQ_CFG !== 'undefined' && CHQ_CFG.tope != null) ? Math.max(0, Number(CHQ_CFG.tope) || 0) : RT_TOPE;
+// ¿Hay que retirar sí o sí? → cuánto tiene que quedar, o null. Pura.
+function rtObligatorio(contado, tope, fondo) {
+  if (!(tope > 0) || !(contado > tope)) return null;
+  return fondo > 0 ? Math.min(fondo, tope) : tope;
+}
 const _rtFondo = () => (typeof CHQ_CFG !== 'undefined' && Number(CHQ_CFG.fondo)) || 0;
 const _rtEmpleadosPueden = () => typeof CHQ_CFG !== 'undefined' && CHQ_CFG.retiroEmpleados === true;
 const _rtDuenoYa = () => typeof _cajaIsOwner !== 'undefined' && !!_cajaIsOwner;
@@ -52,7 +66,16 @@ let _rtGuardando = false;
 
 // ── Después de un chequeo (lo llama chequeo.js) ──────────────
 function rtOfrecer({ contado, billetes, hora }) {
+  if (_chqRetiroPendiente()) _chqSet(_CHQ_RETIRO, null);   // volvió a contar: vale este conteo
   const fondo = _rtFondo();
+  const queda = rtObligatorio(contado, _rtTope(), fondo);
+  if (queda !== null && rtCuenta({ hay: contado, queda, billetes }).sacar >= RT_MINIMO) {
+    // Anotado en el aparato: recargar la página no lo saltea (chequeo.js lo
+    // vuelve a mostrar, también en Stock y Reparaciones)
+    _chqSet(_CHQ_RETIRO, { fecha: _chqHoy(), contado, billetes, hora, queda });
+    rtPendienteMostrar();
+    return true;
+  }
   if (!(fondo > 0) || rtCuenta({ hay: contado, queda: fondo, billetes }).sacar < RT_MINIMO) return false;
   // Una cuenta de empleado sin permiso no puede hacer nada con esto: no se le
   // muestra (al dueño le llega igual en el aviso de Telegram del chequeo)
@@ -60,6 +83,35 @@ function rtOfrecer({ contado, billetes, hora }) {
   _rt = { hay: contado, billetes, hora };
   _rtPintar();
   return true;
+}
+
+// El retiro obligatorio que falta hacer. true = está trabado por eso.
+function rtPendienteMostrar() {
+  const p = _chqRetiroPendiente();
+  if (!p) { if (_rt && _rt.obligatorio && !_rtGuardando) _rtListo(); return false; }   // ya se hizo en otra ventana
+  if (_rt && _rt.obligatorio && document.getElementById('rt-ov')) return true;
+  _rt = { hay: p.contado, billetes: p.billetes, hora: p.hora, queda: p.queda, obligatorio: true };
+  _rtPintar();
+  return true;
+}
+function _rtListo() {
+  if (_rt && _rt.obligatorio) {
+    if (_chqRetiroPendiente()) _chqSet(_CHQ_RETIRO, null);
+    document.body.style.overflow = '';
+    document.body.classList.remove('chq-trabado');
+  }
+  rtCerrar();
+}
+// Un billete mal cargado no puede obligar a sacar plata que no está
+function rtRecontar() {
+  const hora = _rt && _rt.hora;
+  if (!hora || !confirm('¿Contar de nuevo? Al dueño le llega también el conteo nuevo.')) return;
+  // Queda pendiente hasta que termine de contar: recargar en el medio no lo saltea
+  rtCerrar();
+  _chqTrabar(hora);
+}
+function rtSaltear() {
+  requireCajaOwnerPin(() => { _rtListo(); toast('Seguís sin hacer el retiro', 'info'); }, '🏧 Seguir sin hacer el retiro: PIN de dueño');
 }
 
 // ── Cuando se quiera (menú de la caja) ───────────────────────
@@ -80,22 +132,25 @@ function _rtPintar() {
   document.getElementById('rt-ov')?.remove();
   const ov = document.createElement('div');
   ov.id = 'rt-ov';
+  const ob = !!_rt.obligatorio;
+  if (ob) { ov.className = 'rt-ob'; document.body.style.overflow = 'hidden'; document.body.classList.add('chq-trabado'); }
   ov.innerHTML = `<div class="rt-box">
-    <div class="rt-hd"><b>🏧 Retiro de caja</b><button type="button" onclick="rtCerrar()" aria-label="Cerrar">✕</button></div>
+    <div class="rt-hd"><b>🏧 ${ob ? 'Hay que hacer un retiro' : 'Retiro de caja'}</b>${ob ? '' : '<button type="button" onclick="rtCerrar()" aria-label="Cerrar">✕</button>'}</div>
     ${_rt.aMano ? `<label>¿Cuánto efectivo hay ahora?<input id="rt-hay" type="number" inputmode="numeric" value="${_rt.hay || ''}" placeholder="$" oninput="_rtCalcular()"></label>
       ${_rt.dueno ? '<small>Es lo que calcula la app. Si contaste otra cosa, corregilo.</small>' : '<small>Contalo y ponelo acá.</small>'}`
-    : `<p>Contaste <b>${fmt(_rt.hay)}</b>.</p>`}
-    <label>Tiene que quedar en la caja<input id="rt-queda" type="number" inputmode="numeric" value="${_rtFondo() || ''}" placeholder="$" oninput="_rtCalcular()"></label>
+    : `<p>Contaste <b>${fmt(_rt.hay)}</b>.${ob ? ' Es mucha plata para dejar en la caja. Separá esto y guardalo aparte para seguir usando la app.' : ''}</p>`}
+    ${ob ? '' : `<label>Tiene que quedar en la caja<input id="rt-queda" type="number" inputmode="numeric" value="${_rtFondo() || ''}" placeholder="$" oninput="_rtCalcular()"></label>`}
     <div id="rt-res"></div>
-    <button type="button" class="rt-ok" id="rt-si" onclick="rtConfirmar()">Anotar el retiro</button>
-    <button type="button" class="rt-no" onclick="rtCerrar()">Ahora no</button>
+    <button type="button" class="rt-ok" id="rt-si" onclick="rtConfirmar()">${ob ? 'Ya lo separé: anotar el retiro' : 'Anotar el retiro'}</button>
+    ${ob ? '<button type="button" class="rt-no" onclick="rtRecontar()">Conté mal: contar de nuevo</button><button type="button" class="rt-no rt-chico" onclick="rtSaltear()">Soy el dueño: seguir sin retirar</button>'
+      : '<button type="button" class="rt-no" onclick="rtCerrar()">Ahora no</button>'}
   </div>`;
   document.body.appendChild(ov);
   _rtCalcular();
 }
 function _rtDatos() {
   const hay = _rt.aMano ? _rtNum('rt-hay') : _rt.hay;
-  const queda = _rtNum('rt-queda');
+  const queda = _rt.obligatorio ? _rt.queda : _rtNum('rt-queda');
   return Object.assign({ hay, queda }, rtCuenta({ hay, queda, billetes: _rt.billetes }));
 }
 function _rtCalcular() {
@@ -111,9 +166,11 @@ function _rtCalcular() {
 
 function rtConfirmar(duenoOk) {
   if (!_rt || _rtGuardando) return;
+  // Con la caja abierta en dos ventanas, que no se anote dos veces
+  if (_rt.obligatorio && !_chqRetiroPendiente()) { _rtListo(); return; }
   const c = _rtDatos();
   if (!(c.sacar > 0)) return;
-  if (!(_rtDuenoYa() || _rt.dueno || duenoOk === true)) {
+  if (!_rt.obligatorio && !(_rtDuenoYa() || _rt.dueno || duenoOk === true)) {
     if (!_rtEmpleadosPueden()) { requireCajaOwnerPin(() => rtConfirmar(true), `🏧 Retirar ${fmt(c.sacar)}: PIN de dueño`); return; }
     // Las reglas piden el permiso de gastos para sacar plata de la caja
     if (typeof tpFrenar === 'function' && tpFrenar('gastos', 'anotar retiros')) return;
@@ -125,29 +182,42 @@ async function _rtGuardar(c) {
   _rtGuardando = true;
   const btn = document.getElementById('rt-si');
   if (btn) { btn.disabled = true; btn.textContent = 'Anotando…'; }
-  const hora = _rt.hora;
+  const hora = _rt.hora, obligatorio = !!_rt.obligatorio;
   const quien = localStorage.getItem('cajaVendedor') || (typeof ARQUEO !== 'undefined' && ARQUEO && ARQUEO.vendedor) || '';
   try {
-    await db.collection('caja_movimientos').add({
+    const guardar = db.collection('caja_movimientos').add({
       tipo: 'egreso', categoria: 'Retiro dueño', monto: c.sacar, metodoPago: 'Efectivo',
       descripcion: `Retiro${hora ? ' en el chequeo de las ' + hora : ''} — quedan ${fmt(c.quedan)} en la caja`,
       fecha: _todayAR(), createdAt: new Date().toISOString(), retiroQuedan: c.quedan,
       vendedor: quien || null, _sourceDevice: (typeof getDeviceId === 'function') ? getDeviceId() : null,
+      ...(obligatorio ? { retiroObligatorio: true } : {}),
       ...(typeof tpFirma === 'function' ? tpFirma() : {}),
     });
+    // Sin internet Firestore lo deja en cola y no contesta: a los 10 segundos
+    // se sigue igual (reintentar lo anotaría dos veces)
+    await Promise.race([guardar, new Promise(r => setTimeout(r, 10e3))]);
+    guardar.catch(e => console.error('retiro de caja (en cola):', e && e.code));
   } catch (e) {
     console.error('retiro de caja:', e && e.code);
+    if (obligatorio && e && e.code === 'permission-denied') {
+      // Su cuenta no puede anotar gastos: trabarle el mostrador no arregla nada
+      if (typeof tgNotify === 'function') tgNotify(`⚠️ <b>Falta un retiro de ${tgMonto(c.sacar)}</b>\nEn el chequeo de las ${hora} había ${tgMonto(c.hay)}, pero la cuenta que contó no tiene permiso para anotarlo (👥 Empleados → 🔐 Gastos). 🕐 ${tgHora()}`);
+      _rtGuardando = false;
+      _rtListo();
+      toast('Tu cuenta no puede anotar retiros. Ya le avisamos al dueño', 'error');
+      return;
+    }
     toast('No se pudo anotar el retiro. Probá de nuevo', 'error');
-    if (btn) { btn.disabled = false; btn.textContent = 'Anotar el retiro'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Probar de nuevo'; }
     _rtGuardando = false;
     return;
   }
   _rtGuardando = false;
   if (typeof tgNotify === 'function') {
     const firma = (typeof tpFirma === 'function' && tpFirma().cargadoPor) || quien;
-    tgNotify(`🏧 <b>Retiro ${tgMonto(c.sacar)}</b> · quedan ${tgMonto(c.quedan)} en la caja\n${hora ? 'En el chequeo de las ' + hora + '\n' : ''}${firma ? '👤 ' + esc(firma) + ' · ' : ''}🕐 ${tgHora()}`);
+    tgNotify(`🏧 <b>Retiro${obligatorio ? ' obligatorio' : ''} ${tgMonto(c.sacar)}</b> · quedan ${tgMonto(c.quedan)} en la caja\n${hora ? 'En el chequeo de las ' + hora + '\n' : ''}${firma ? '👤 ' + esc(firma) + ' · ' : ''}🕐 ${tgHora()}`);
   }
-  rtCerrar();
+  _rtListo();
   toast(`🏧 Retiro anotado: ${fmt(c.sacar)}. Quedan ${fmt(c.quedan)}`, 'success');
 }
 
@@ -158,6 +228,8 @@ function _rtEstilos() {
   // Por debajo del cartel del PIN de dueño, que se abre encima
   s.textContent = `
   #rt-ov{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+  #rt-ov.rt-ob{z-index:99990;background:rgba(10,12,15,.88)}
+  .rt-chico{font-size:13px!important;font-weight:600!important;text-decoration:underline;margin-top:0!important}
   .rt-box{background:var(--card,#fff);color:var(--t1,#1a1a1a);border-radius:18px;padding:16px;width:min(400px,100%);max-height:90vh;overflow:auto;font-size:15px;line-height:1.4}
   .rt-hd{display:flex;justify-content:space-between;align-items:center;font-size:17px;margin-bottom:8px}
   .rt-hd button{border:0;background:transparent;color:inherit;font-size:18px;width:44px;height:44px;cursor:pointer}
@@ -174,4 +246,4 @@ function _rtEstilos() {
   .rt-no{border:0;background:transparent;color:inherit;margin-top:4px}`;
   document.head.appendChild(s);
 }
-if (typeof module !== 'undefined') module.exports = { rtBilletes, rtCuenta };
+if (typeof module !== 'undefined') module.exports = { rtBilletes, rtCuenta, rtObligatorio };

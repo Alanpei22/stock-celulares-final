@@ -265,6 +265,19 @@ mk('chq-cfg-h-2').value = '11:00'; mk('chq-cfg-h-3').value = '17:00'; mk('chq-cf
 await run('guardarChequeoConfig()');
 ok(JSON.stringify(BASE.config.chequeoCaja) === JSON.stringify({ activo: true, horarios: ['11:00', '13:30', '17:00', '20:00'], fondo: 100000, retiroEmpleados: true }), 'guarda los cuatro en orden, el monto que tiene que quedar y quién retira', BASE.config.chequeoCaja);
 
+mk('chq-cfg-tope').value = '';
+await run('guardarChequeoConfig()');
+ok(BASE.config.chequeoCaja.tope === 0, 'vaciar "obligar a retirar" lo apaga (no vuelve solo a 200.000)', BASE.config.chequeoCaja);
+LS.chqRetiro = JSON.stringify({ fecha: '2026-09-23', contado: 380000, hora: '14:00' }); AHORA = '2026-09-23T15:00:00-03:00';
+run('var _gce = _getCierreEsperado; _getCierreEsperado = undefined; _chqAbierto = null;');
+await run('_chqRevisar()');
+ok(/Falta hacer el retiro de caja/.test(overlay().innerHTML) && run('_chqAbierto') === 'retiro', 'en Stock: trabado hasta hacer el retiro');
+LS.chqRetiro = 'null'; run("CHQ_CFG = { activo: false, horarios: [] }"); await run('_chqRevisar()');
+ok(run('_chqAbierto') === null, 'y se destraba solo cuando se anotó');
+AHORA = '2026-09-24T09:00:00-03:00'; LS.chqRetiro = JSON.stringify({ fecha: '2026-09-23', contado: 1 });
+ok(run('_chqRetiroPendiente()') === null, 'uno de ayer no traba hoy');
+run('_getCierreEsperado = _gce;'); limpiar();
+
 console.log('\n13) El dueño sí ve el resultado');
 const hoySrc = src.slice(src.indexOf('async function openChequeosHoy'));
 ok(/tpFrenarEmpleado/.test(hoySrc.slice(0, 300)), 'la lista de chequeos es solo del dueño');
@@ -339,6 +352,7 @@ ctxApi.globalThis = ctxApi;
 vm.createContext(ctxApi);
 vm.runInContext(trozo.replace('export function', 'function'), ctxApi, { filename: 'chequeo-aviso.js' });
 ok(/Para dejar \$100\.000 en la caja, hay \$280\.000 para retirar/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 380000, fondo: 100000 }, null)) && !/retirar/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 90000, fondo: 100000 }, null)), 'dice cuánto hay para retirar (y nada si no sobra)');
+ok(/Hay más de \$200\.000/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 200100, tope: 200000 }, null)) && !/Hay más/.test(ctxApi.armarMensaje({ hora: '14:00', contado: 200000, tope: 200000 }, null)), 'y si está obligado a retirar');
 const msg = (d, ap) => { ctxApi._d = d; ctxApi._ap = ap === undefined ? null : ap;
                          return vm.runInContext('armarMensaje(_d, _ap)', ctxApi); };
 
