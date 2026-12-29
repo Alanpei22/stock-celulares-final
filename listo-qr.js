@@ -9,15 +9,20 @@
 //     con el acceso directo "Escanear reparación" o con la cámara del celu
 //     (el link ?r=N de la etiqueta, app.js abrirRepairPorOrden).
 //   · Si el equipo está en reparación, sale "✅ Equipo listo" con dos
-//     recuadros: 📷 ADELANTE y 📷 ATRÁS. Hasta que no estén las dos fotos no
-//     se puede marcar.
+//     recuadros: 📷 ADELANTE y 📷 ATRÁS.
+//   · Las fotos son OPTATIVAS desde el 29/12 (Alan: "una opción para poner
+//     listos los equipos sin necesidad de poner la foto"): cualquiera toca
+//     "Marcar listo sin fotos". También se puede con una sola.
+//   · Pero SIEMPRE hay que tocar quién lo puso listo (Alan, 29/12: "tiene que
+//     seleccionar quién lo puso listo"). No viene ninguno elegido: en el local
+//     todos usan la misma cuenta y quedaría siempre el mismo. Se guarda en
+//     `listoPor`, y sale en la ficha, en la actividad y en el Telegram.
 //   · Las fotos se achican (fotos-subir.js) y se suben a Storage
 //     (reparaciones/{id}/), se anotan en la reparación (`fotosListo`) y recién
 //     ahí pasa a Listo por el MISMO camino que el botón del tablero
 //     (tpCambiarFase → changeRepairStatus): cobro, repuesto, aviso al
 //     cliente, seguimiento del QR, todo igual.
-//   · El botón "✅ Listo para retirar" de la ficha también pide las fotos. Solo
-//     el dueño puede marcarlo sin fotos (por si se rompió la cámara).
+//   · El botón "✅ Listo para retirar" de la ficha pasa por el mismo lugar.
 //   · Si ya está listo, entregado o cerrado, el QR abre la ficha como siempre.
 //
 //  Para qué las fotos: queda cómo se entregó el equipo (pantalla sana, tapa
@@ -77,16 +82,48 @@ function repEscanearListo() {
 }
 
 // Llamado al encontrar la reparación por QR (y por el botón Listo de la ficha)
-function lqAbrir(id) {
+function lqAbrir(id, op = {}) {
   const r = (typeof REPAIRS !== 'undefined' ? REPAIRS : []).find(x => x.id === id);
   if (!r || !lqPuedeListo(r)) {
     if (typeof openRepairDetail === 'function') openRepairDetail(id);
     if (r && r.estado === 'listo' && typeof toast === 'function') toast(`N°${r.nOrden} ya estaba listo`, 'info');
     return 'ficha';
   }
-  _lq = { id, fotos: {}, urls: {} };
+  _lq = { id, fotos: {}, urls: {}, quien: '', otro: false, desdeCard: !!op.desdeCard };
   _lqPintar(r);
+  // Los nombres de la base (una lectura por sesión); mientras, los de este aparato
+  if (typeof cvCargarVendedoras === 'function') cvCargarVendedoras().then(() => { if (_lq && _lq.id === id && !_lq.otro) _lqPintar(r); }).catch(() => {});
   return 'fotos';
+}
+
+// Los del local: los de "¿Quién vendió?" más el personal técnico, sin repetir
+function lqNombres() {
+  const real = n => (typeof cvNombreDeLista === 'function') ? cvNombreDeLista(n) : String(n || '').trim();
+  const clave = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const vistos = new Set();
+  return [].concat(typeof cvVendedoras === 'function' ? cvVendedoras() : [], typeof STAFF !== 'undefined' && Array.isArray(STAFF) ? STAFF : [])
+    .map(real).filter(n => { const k = clave(n); if (!k || vistos.has(k)) return false; vistos.add(k); return true; })
+    .sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+}
+function lqQuien(i) {
+  if (!_lq) return;
+  _lq.otro = i < 0;
+  _lq.quien = i < 0 ? '' : (_lq.nombres[i] || '');
+  const r = REPAIRS.find(x => x.id === _lq.id);
+  if (r) _lqPintar(r);
+  if (i < 0) document.getElementById('lq-quien')?.focus();
+}
+// Escribiendo otro nombre: se prende el botón sin repintar (se iría el cursor)
+function lqQuienTxt(v) {
+  if (!_lq) return;
+  _lq.quien = String(v || '').trim().slice(0, 30);
+  const b = document.getElementById('lq-ok'), r = REPAIRS.find(x => x.id === _lq.id);
+  if (b && r) { b.disabled = !_lq.quien; b.textContent = _lqBoton(); }
+}
+function _lqBoton() {
+  if (!_lq.quien) return 'Elegí quién lo puso listo';
+  if (_lq.error) return '🔄 Probar de nuevo';
+  return ['✅ Marcar listo sin fotos', '✅ Marcar listo con una sola foto', '✅ Marcar como listo'][LQ_LADOS.filter(([k]) => _lq.fotos[k]).length];
 }
 
 function _lqPintar(r) {
@@ -100,16 +137,16 @@ function _lqPintar(r) {
     m.setAttribute('aria-label', 'Equipo listo');
     document.body.appendChild(m);
   }
-  const dueno = (typeof tpEsDueno === 'function') && tpEsDueno();
   const trabajo = (typeof _arreglosResumen === 'function' ? _arreglosResumen(r.arreglos) : '') || r.arreglo || '';
-  const listas = LQ_LADOS.every(([k]) => _lq.fotos[k]);
+  const cuantas = LQ_LADOS.filter(([k]) => _lq.fotos[k]).length;
+  _lq.nombres = lqNombres();
   m.innerHTML = `<div class="lq-hoja">
     <div class="lq-cab">
       <div><b>✅ Equipo listo</b><small>N°${esc(r.nOrden)} · ${esc([r.marca, r.modelo].filter(Boolean).join(' '))}${r.nombre ? ' · ' + esc(r.nombre) : ''}</small></div>
       <button type="button" class="lq-x" onclick="lqCerrar()" aria-label="Cerrar">✕</button>
     </div>
     ${trabajo ? `<p class="lq-trab">🔧 ${esc(trabajo)}</p>` : ''}
-    <p class="lq-pide">Sacale una foto <b>adelante</b> y otra <b>atrás</b> antes de marcarlo:</p>
+    <p class="lq-pide">Si podés, sacale una foto <b>adelante</b> y otra <b>atrás</b></p>
     <div class="lq-fotos">${LQ_LADOS.map(([k, nom, ayuda]) => `
       <label class="lq-foto${_lq.fotos[k] ? ' ok' : ''}">
         <input type="file" accept="image/*,.heic,.heif" capture="environment" onchange="lqFoto('${k}', this)">
@@ -119,11 +156,14 @@ function _lqPintar(r) {
     </div>
     ${_lq.error ? `<div class="lq-error" role="alert"><b>⚠️ No se pudieron subir las fotos</b>
         <span>${esc(_lq.error.motivo)}</span>${_lq.error.cuenta ? `<small>Cuenta: ${esc(_lq.error.cuenta)}</small>` : ''}</div>` : ''}
-    <button type="button" id="lq-ok" class="lq-ok" ${listas ? '' : 'disabled'} onclick="lqConfirmar(this)">${listas ? (_lq.error ? '🔄 Probar de nuevo' : '✅ Marcar como listo') : 'Faltan las dos fotos'}</button>
-    ${_lq.error ? `<button type="button" class="lq-igual" onclick="lqListoIgual()">Marcar listo igual (las fotos quedan sin subir)</button>` : ''}
+    <p class="lq-pide"><b>¿Quién lo puso listo?</b></p>
+    <div class="lq-quien">${_lq.nombres.map((n, i) => `<button type="button" class="${!_lq.otro && _lq.quien === n ? 'on' : ''}" onclick="lqQuien(${i})">${esc(n)}</button>`).join('')}
+      <button type="button" class="${_lq.otro ? 'on' : ''}" onclick="lqQuien(-1)">${_lq.nombres.length ? 'Otra persona…' : 'Escribir el nombre…'}</button></div>
+    ${_lq.otro ? `<input id="lq-quien" class="lq-nom" maxlength="30" autocomplete="off" placeholder="Nombre" value="${esc(_lq.quien)}" oninput="lqQuienTxt(this.value)">` : ''}
+    <button type="button" id="lq-ok" class="lq-ok" ${_lq.quien ? '' : 'disabled'} onclick="${cuantas ? 'lqConfirmar' : 'lqSinFotos'}(this)">${_lqBoton()}</button>
+    ${_lq.error && _lq.quien ? `<button type="button" class="lq-igual" onclick="lqListoIgual()">Marcar listo igual (las fotos quedan sin subir)</button>` : ''}
     <div class="lq-pie">
       <button type="button" class="lq-link" onclick="lqVerFicha()">Ver la ficha</button>
-      ${dueno ? `<button type="button" class="lq-link lq-sin" onclick="lqSinFotos()">Marcarlo sin fotos</button>` : ''}
     </div>
   </div>`;
   m.classList.remove('hidden');
@@ -170,6 +210,18 @@ async function lqSubirFoto(id, lado, file, op = {}) {
   }
 }
 
+function _lqFaltaQuien() {
+  if (_lq && _lq.quien) return false;
+  toast('Elegí quién lo puso listo', 'error');
+  return true;
+}
+// Lo que se guarda al ponerlo listo: quién (el tocado) y, si las hay, las fotos
+function _lqDatos(fotosListo) {
+  const quien = (typeof cvNombreDeLista === 'function') ? cvNombreDeLista(_lq.quien) : _lq.quien;
+  const d = { listoPor: quien, listoPorEn: new Date().toISOString() };
+  if (fotosListo) d.fotosListo = Object.assign(fotosListo, { por: quien });
+  return d;
+}
 function _lqQuien() {
   const u = (typeof tpUsuario === 'function') ? tpUsuario() : null;
   return u ? String(u.nombre || '').slice(0, 40) : '';
@@ -179,15 +231,19 @@ async function lqConfirmar(btn) {
   if (!_lq) return;
   const id = _lq.id;
   const r = REPAIRS.find(x => x.id === id);
-  if (!r) return;
-  if (!LQ_LADOS.every(([k]) => _lq.fotos[k])) { toast('Faltan las fotos: adelante y atrás', 'error'); return; }
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Subiendo las fotos…'; }
+  if (!r || _lqFaltaQuien()) return;
+  const lados = LQ_LADOS.map(([k]) => k).filter(k => _lq.fotos[k]);   // las dos, o la que haya
+  if (!lados.length) return;
+  if (btn) { btn.disabled = true; btn.textContent = lados.length > 1 ? '⏳ Subiendo las fotos…' : '⏳ Subiendo la foto…'; }
   try {
-    const [adelante, atras] = await Promise.all(LQ_LADOS.map(([k]) => lqSubirFoto(id, k, _lq.fotos[k])));
-    const fotosListo = { adelante, atras, fecha: new Date().toISOString(), por: _lqQuien() };
-    await db.collection('repairs').doc(id).update({ fotosListo });
-    Object.assign(r, { fotosListo });
-    if (typeof _repPatchLocal === 'function') _repPatchLocal(id, { fotosListo });
+    const urls = await Promise.all(lados.map(k => lqSubirFoto(id, k, _lq.fotos[k])));
+    if (!_lq || _lq.id !== id) return;   // cerró mientras subían: no se marca solo
+    const fotosListo = { fecha: new Date().toISOString() };
+    lados.forEach((k, i) => { fotosListo[k] = urls[i]; });
+    const d = _lqDatos(fotosListo);
+    await db.collection('repairs').doc(id).update(d);
+    Object.assign(r, d);
+    if (typeof _repPatchLocal === 'function') _repPatchLocal(id, d);
   } catch (e) {
     // Antes decía siempre "Revisá la señal", fallara por lo que fallara, y el
     // equipo quedaba trabado sin poder pasar a Listo (Alan, 17/12: "a los
@@ -202,8 +258,9 @@ async function lqConfirmar(btn) {
     _lqPintar(r);
     return;
   }
+  const card = _lq && _lq.desdeCard;
   lqCerrar();
-  await _lqMarcarListo(id);
+  await _lqMarcarListo(id, card);
 }
 
 function _lqMotivo(e) {
@@ -223,14 +280,14 @@ function _lqCuenta() {
 // ficha y por Telegram al dueño). Así un problema de Firebase no frena las
 // entregas, pero tampoco se pierde de vista.
 async function lqListoIgual() {
-  if (!_lq || !_lq.error) return;
-  const id = _lq.id, err = _lq.error;
+  if (!_lq || !_lq.error || _lqFaltaQuien()) return;
+  const id = _lq.id, err = _lq.error, card = _lq.desdeCard;
   const r = REPAIRS.find(x => x.id === id);
-  const fotosListo = { fallo: err.motivo, codigo: err.codigo || null, fecha: new Date().toISOString(), por: _lqQuien() };
+  const d = _lqDatos({ fallo: err.motivo, codigo: err.codigo || null, fecha: new Date().toISOString() });
   try {
-    await db.collection('repairs').doc(id).update({ fotosListo });
-    if (r) Object.assign(r, { fotosListo });
-    if (typeof _repPatchLocal === 'function') _repPatchLocal(id, { fotosListo });
+    await db.collection('repairs').doc(id).update(d);
+    if (r) Object.assign(r, d);
+    if (typeof _repPatchLocal === 'function') _repPatchLocal(id, d);
   } catch (e) { console.warn('fotos de listo (anotar la falla):', e && e.code); }
   if (typeof tgNotify === 'function') {
     try {
@@ -239,25 +296,34 @@ async function lqListoIgual() {
         + `${esc([r && r.marca, r && r.modelo].filter(Boolean).join(' '))}
 `
         + `No se pudieron subir: ${esc(err.motivo)}
-👤 ${esc(err.cuenta || fotosListo.por || '')}`);
+👤 ${esc(d.listoPor)}${err.cuenta ? ` (cuenta: ${esc(err.cuenta)})` : ''}`);
     } catch {}
   }
   lqCerrar();
-  await _lqMarcarListo(id);
+  await _lqMarcarListo(id, card);
 }
 
-function lqSinFotos() {
-  if (!_lq || !((typeof tpEsDueno === 'function') && tpEsDueno())) return;
-  if (!confirm('¿Marcarlo listo SIN fotos? Si el cliente reclama, no va a haber cómo se entregó.')) return;
-  const id = _lq.id;
+// Sin fotos, cualquiera y de un toque. Queda en la ficha quién lo marcó, por
+// si el cliente reclama. Anotarlo no frena: si falla, pasa a Listo igual.
+async function lqSinFotos(btn) {
+  if (!_lq || _lqFaltaQuien()) return;
+  if (btn) btn.disabled = true;   // un doble toque no lo marca dos veces
+  const id = _lq.id, card = _lq.desdeCard;
+  const r = REPAIRS.find(x => x.id === id);
+  // Si vuelve al taller y ya tenía fotos de antes, no se borran
+  const tenia = r && r.fotosListo && (r.fotosListo.adelante || r.fotosListo.atras);
+  const d = _lqDatos(tenia ? null : { sinFotos: true, fecha: new Date().toISOString() });
   lqCerrar();
-  _lqMarcarListo(id);
+  db.collection('repairs').doc(id).update(d).catch(e => console.warn('listo sin fotos (anotar):', e && e.code));
+  if (r) Object.assign(r, d);
+  if (typeof _repPatchLocal === 'function') _repPatchLocal(id, d);
+  await _lqMarcarListo(id, card);
 }
 
 // El mismo camino que el botón del tablero (con la marca de que ya pasó por
 // las fotos, para que no las vuelva a pedir)
-async function _lqMarcarListo(id) {
-  if (typeof tpCambiarFase === 'function') return tpCambiarFase(id, 'listo', { conFotos: true });
+async function _lqMarcarListo(id, desdeCard) {
+  if (typeof tpCambiarFase === 'function') return tpCambiarFase(id, 'listo', desdeCard ? { conFotos: true, desdeCard: true } : { conFotos: true });
   if (typeof changeRepairStatus === 'function') return changeRepairStatus(id, 'listo');
 }
 
@@ -266,10 +332,10 @@ function lqFotosHtml(r) {
   return _lqFotosBloque(r && r.fotosIngreso, '📥 Cómo ingresó') + _lqFotosBloque(r && r.fotosListo, '📷 Cómo quedó');
 }
 function _lqFotosBloque(f, titulo) {
-  if (f && f.fallo && !(f.adelante || f.atras)) {
+  if (f && (f.fallo || f.sinFotos) && !(f.adelante || f.atras)) {
     const cuando = (typeof tpFechaCorta === 'function' && f.fecha) ? tpFechaCorta(f.fecha) : String(f.fecha || '').slice(0, 10);
     return `<div class="det-row det-row--full tp-bloque"><span class="det-label">${titulo}${cuando ? ' · ' + esc(cuando) : ''}${f.por ? ' · ' + esc(f.por) : ''}</span>
-      <span class="det-val">⚠️ Sin fotos: no se pudieron subir (${esc(f.fallo)})</span></div>`;
+      <span class="det-val">${f.fallo ? `⚠️ Sin fotos: no se pudieron subir (${esc(f.fallo)})` : 'Se marcó listo sin fotos'}</span></div>`;
   }
   if (!f || !(f.adelante || f.atras)) return '';
   const cuando = (typeof tpFechaCorta === 'function' && f.fecha) ? tpFechaCorta(f.fecha) : String(f.fecha || '').slice(0, 10);
@@ -365,15 +431,19 @@ function _lqEstilos() {
   .lq-trab { margin: 10px 0 0; font-size: 14px; background: var(--bg2, rgba(128,128,128,.08)); border-radius: 10px; padding: 8px 10px; }
   .lq-pide { margin: 12px 0 8px; font-size: 14.5px; }
   .lq-fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .lq-foto { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 190px; padding: 10px; border: 2px dashed var(--border, rgba(128,128,128,.4)); border-radius: 16px; text-align: center; cursor: pointer; overflow: hidden; background: var(--bg2, rgba(128,128,128,.06)); }
+  .lq-foto { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 150px; padding: 10px; border: 2px dashed var(--border, rgba(128,128,128,.4)); border-radius: 16px; text-align: center; cursor: pointer; overflow: hidden; background: var(--bg2, rgba(128,128,128,.06)); }
   .lq-foto input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .lq-foto.ok { border-style: solid; border-color: var(--grn, #10b981); }
-  .lq-foto img { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; }
+  .lq-foto img { width: 100%; height: 96px; object-fit: cover; border-radius: 10px; }
   .lq-cam { font-size: 44px; line-height: 1; }
   .lq-foto b { font-size: 15px; }
   .lq-foto small { font-size: 12px; color: var(--t2, #666); }
   .lq-ok { width: 100%; margin-top: 14px; padding: 15px; border: 0; border-radius: 14px; background: var(--grn, #10b981); color: #fff; font: inherit; font-size: 16.5px; font-weight: 800; cursor: pointer; }
   .lq-ok:disabled { background: var(--border, rgba(128,128,128,.35)); color: var(--t2, #666); cursor: default; }
+  .lq-quien { display: flex; flex-wrap: wrap; gap: 8px; }
+  .lq-quien button { min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1.5px solid var(--border, rgba(128,128,128,.4)); background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .lq-quien button.on { background: var(--text, #111); color: var(--card, #fff); border-color: var(--text, #111); }
+  .lq-nom { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--border, rgba(128,128,128,.4)); background: none; color: inherit; font: inherit; font-size: 16px; }
   .lq-pie { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
   .lq-error { margin-top: 12px; display: flex; flex-direction: column; gap: 3px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 12px; padding: 10px 12px; font-size: 13.5px; }
   .lq-error small { color: #7f1d1d; opacity: .8; }
@@ -381,7 +451,6 @@ function _lqEstilos() {
   body.dark .lq-error small { color: #fecaca; }
   .lq-igual { width: 100%; margin-top: 8px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--border, rgba(128,128,128,.35)); background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
   .lq-link { border: 0; background: none; color: var(--accent, #3b82f6); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 2px; cursor: pointer; }
-  .lq-sin { color: var(--t2, #666); font-weight: 500; }
   .lq-minis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
   .lq-mini { position: relative; display: block; border-radius: 12px; overflow: hidden; background: var(--bg2, rgba(128,128,128,.08)); }
   .lq-mini img { display: block; width: 100%; height: 150px; object-fit: cover; }

@@ -885,8 +885,9 @@ async function tpCambiarFase(id, nuevaFase, opts = {}) {
   if (!r || !TP_FASES[nuevaFase]) return;
   const actual = tpFaseDe(r);
   if (actual === nuevaFase) return;
-  // ✅ Alan (22/11): cada equipo pasa a Listo con foto de adelante y de atrás.
-  // Antes de mover nada, se piden las fotos (listo-qr.js); de ahí vuelve acá
+  // ✅ Alan (22/11): cada equipo pasa a Listo con foto de adelante y de atrás
+  // (optativas desde el 29/12) y diciendo quién lo puso listo.
+  // Antes de mover nada, se pide eso (listo-qr.js); de ahí vuelve acá
   // con conFotos. Solo si el equipo está en el taller (lqPuedeListo).
   if (nuevaFase === 'listo' && !opts.conFotos && typeof lqAbrir === 'function'
       && typeof lqPuedeListo === 'function' && lqPuedeListo(r)) {
@@ -928,7 +929,8 @@ async function tpCambiarFase(id, nuevaFase, opts = {}) {
       if (typeof toast === 'function') toast('Esta acción solo funciona desde Reparaciones', 'error');
       return;
     }
-    await changeRepairStatus(id, estadoNuevo, faseExtra);
+    if (opts.desdeCard) await changeRepairStatus(id, estadoNuevo, faseExtra, { desdeCard: true });
+    else await changeRepairStatus(id, estadoNuevo, faseExtra);
     return;
   }
 

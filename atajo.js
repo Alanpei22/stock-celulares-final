@@ -26,7 +26,7 @@
 const ATAJOS = [
   { id: 'caja',       corto: 'Caja',       nombre: 'Caja',             sub: 'La caja del día, para cobrar y ver movimientos', icono: 'atajo-caja-180.png' },
   { id: 'reparacion', corto: 'Reparación', nombre: 'Nueva reparación', sub: 'Abre directo la toma de un equipo',              icono: 'atajo-reparacion-180.png' },
-  { id: 'listo',      corto: 'Equipo listo', nombre: 'Equipo listo (QR)', sub: 'Leés la etiqueta del equipo, le sacás foto adelante y atrás, y queda Listo', icono: 'atajo-listo-180.png' },
+  { id: 'listo',      corto: 'Equipo listo', nombre: 'Equipo listo (QR)', sub: 'Leés la etiqueta del equipo, elegís quién lo hizo, foto si querés, y queda Listo', icono: 'atajo-listo-180.png' },
   { id: 'escanear',   corto: 'Escanear',   nombre: 'Escanear venta',   sub: 'La venta abierta con la cámara lista para leer el código', icono: 'atajo-escanear-180.png' },
 ];
 

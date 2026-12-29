@@ -108,7 +108,7 @@ run('entregarSinCargarCosto()');
   // que el modal se abre desde un solo lugar y vale para los dos.
   ok((src.match(/openCostoRequeridoModal\(/g) || []).length >= 2,
      'el modal se sigue abriendo al entregar');
-  ok(/async function quickStatusChange[\s\S]{0,200}return changeRepairStatus\(/.test(src),
+  ok(/async function quickStatusChange[\s\S]{0,600}return changeRepairStatus\(/.test(src),
      'y la card entrega por el mismo camino que la ficha');
   ok(/function confirmCostoRequerido/.test(src),
      'cargar el costo de verdad sigue funcionando igual');

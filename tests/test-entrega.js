@@ -262,7 +262,7 @@ ok(!/confirm\([^)]*se llev/i.test(repSrc), 'repairs.js');
 // y vale para los dos (antes eran dos copias de la misma lógica).
 ok((repSrc.match(/tpEntregaModal\(/g) || []).length === 1,
    'repairs.js pregunta desde un solo lugar', (repSrc.match(/tpEntregaModal\(/g) || []).length);
-ok(/async function quickStatusChange[\s\S]{0,200}return changeRepairStatus\(/.test(repSrc),
+ok(/async function quickStatusChange[\s\S]{0,600}return changeRepairStatus\(/.test(repSrc),
    'y la card usa ese mismo camino');
 ['index.html', 'caja.html'].forEach(f => {
   const h = fs.readFileSync(DIR + f, 'utf8');

@@ -35,8 +35,9 @@ const ctx = {
   ],
   openRepairDetail: id => LLAMADAS.push(['ficha', id]),
   tpCambiarFase: (id, f, op) => { LLAMADAS.push(['fase', id, f, op]); return Promise.resolve(); },
+  STAFF: ['Tomás', 'nacho '], cvVendedoras: () => ['Daniela', 'Nacho'], cvNombreDeLista: n => ({ dani: 'Daniela', nacho: 'Nacho' }[String(n).trim().toLowerCase()] || String(n).trim()),
   tpEsDueno: () => false,
-  tpUsuario: () => ({ nombre: 'Nacho' }),
+  tpUsuario: () => ({ nombre: 'Cuenta Local' }),
   fotoAchicar: f => Promise.resolve({ blob: { size: 1000, de: f.name }, ext: 'webp', tipo: 'image/webp' }),
   _fotoPut: (ref) => ref.put(),
   firebase: { storage: () => ({ ref: ruta => ({ put: () => {
@@ -67,23 +68,27 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   let h = els['lq-modal'].innerHTML;
   ok((h.match(/type="file" accept="image\/\*,\.heic,\.heif" capture="environment"/g) || []).length === 2, 'dos recuadros que abren la cámara: adelante y atrás');
   ok(/Adelante/.test(h) && /Atrás/.test(h) && /N°1234/.test(h) && /Pin de carga/.test(h), 'con el N° de orden, el equipo y el trabajo');
-  ok(/id="lq-ok" class="lq-ok" disabled/.test(h) && /Faltan las dos fotos/.test(h), 'sin fotos, el botón está apagado');
-  ok(!/Marcarlo sin fotos/.test(h), 'el empleado no puede marcarlo sin fotos');
+  ok(/Quién lo puso listo/.test(h) && ['Daniela', 'Nacho', 'Tomás', 'Otra persona…'].every(n => h.includes('>' + n + '</button>')) && (h.match(/lqQuien\(\d\)/g) || []).length === 3, 'pide quién: los de las ventas y los técnicos, sin repetir', ctx.lqNombres());
+  ok(/id="lq-ok" class="lq-ok" disabled/.test(h) && /Elegí quién lo puso listo/.test(h) && !/class="on"/.test(h), 'no viene nadie elegido y sin elegir no se puede');
+  await ctx.lqSinFotos(null);
+  ok(!LLAMADAS.length && !UPDATES.length && /Elegí quién/.test(TOASTS.pop()[0]), 'aunque lo fuerce, sin nombre no pasa a Listo');
+  ctx.lqQuien(1); h = els['lq-modal'].innerHTML;
+  ok(/class="on" onclick="lqQuien\(1\)">Nacho/.test(h) && /onclick="lqSinFotos\(this\)">✅ Marcar listo sin fotos/.test(h) && !/id="lq-ok" class="lq-ok" disabled/.test(h), 'elegido el nombre: "Marcar listo sin fotos", para cualquiera (Alan, 29/12)');
   await ctx.lqConfirmar(null);
-  ok(!LLAMADAS.length && /Faltan las fotos/.test(TOASTS.pop()[0]), 'y aunque lo fuerce, sin las dos fotos no pasa a Listo');
+  ok(!LLAMADAS.length && !UPDATES.length, 'el camino de las fotos, sin ninguna, no hace nada');
   ctx.lqFoto('adelante', { files: [{ name: 'a.jpg' }] });
   h = els['lq-modal'].innerHTML;
-  ok(/blob:a\.jpg/.test(h) && /disabled/.test(h), 'con una sola foto: se ve, pero sigue apagado');
+  ok(/blob:a\.jpg/.test(h) && /Marcar listo con una sola foto/.test(h), 'con una sola foto también se puede');
   ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] });
   h = els['lq-modal'].innerHTML;
-  ok(!/id="lq-ok" class="lq-ok" disabled/.test(h) && /Marcar como listo/.test(h), 'con las dos: "✅ Marcar como listo"');
+  ok(/Marcar como listo/.test(h), 'con las dos: "✅ Marcar como listo"');
 
   console.log('\n3) Sube las fotos, las anota y recién ahí pasa a Listo');
   await ctx.lqConfirmar(null);
   await espera();
   ok(SUBIDAS.length === 2 && SUBIDAS.every(s => s.startsWith('reparaciones/r1/')) && SUBIDAS.some(s => /adelante_/.test(s)) && SUBIDAS.some(s => /atras_/.test(s)), 'sube las dos a reparaciones/r1/', SUBIDAS);
   const u = UPDATES[0];
-  ok(u && u.c === 'repairs' && u.id === 'r1' && /adelante_/.test(u.d.fotosListo.adelante) && /atras_/.test(u.d.fotosListo.atras) && u.d.fotosListo.por === 'Nacho',
+  ok(u && u.c === 'repairs' && u.id === 'r1' && /adelante_/.test(u.d.fotosListo.adelante) && /atras_/.test(u.d.fotosListo.atras) && u.d.fotosListo.por === 'Nacho' && u.d.listoPor === 'Nacho',
     'anota fotosListo (adelante, atrás, quién) en la reparación', u);
   const f = LLAMADAS.find(x => x[0] === 'fase');
   ok(f && f[1] === 'r1' && f[2] === 'listo' && f[3].conFotos === true, 'y pasa a Listo por el camino del tablero (tpCambiarFase), marcando que ya tiene fotos', f);
@@ -93,21 +98,28 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   console.log('\n4) Si Storage todavía no tiene la regla nueva, se guardan igual');
   ctx.REPAIRS[0].estado = 'reparando';
   SUBIDAS.length = 0; UPDATES.length = 0; LLAMADAS.length = 0; storageCerrado = true;
-  ctx.lqAbrir('r1'); ctx.lqFoto('adelante', { files: [{ name: 'a.jpg' }] }); ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] });
+  ctx.lqAbrir('r1'); ctx.lqQuien(1); ctx.lqFoto('adelante', { files: [{ name: 'a.jpg' }] }); ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] });
   await ctx.lqConfirmar(null); await espera();
   ok(SUBIDAS.length === 2 && SUBIDAS.every(s => s.startsWith('stock-photos/rep-r1/')), 'van a stock-photos/rep-r1/ (la carpeta que ya está permitida)', SUBIDAS);
   ok(LLAMADAS.some(x => x[0] === 'fase'), 'y pasa a Listo igual');
   storageCerrado = false;
 
-  console.log('\n5) Sin fotos: solo el dueño');
-  LLAMADAS.length = 0;
-  ctx.lqAbrir('r1'); ctx.lqSinFotos();
-  ok(!LLAMADAS.length, 'el empleado no puede');
-  ctx.tpEsDueno = () => true;
-  ctx.lqAbrir('r1');
-  ok(/Marcarlo sin fotos/.test(els['lq-modal'].innerHTML), 'el dueño ve "Marcarlo sin fotos"');
-  ctx.lqSinFotos(); await espera();
-  ok(LLAMADAS.some(x => x[0] === 'fase' && x[3].conFotos), 'y con confirmación, pasa a Listo');
+  console.log('\n5) Sin fotos (Alan, 29/12), o con una sola');
+  LLAMADAS.length = 0; UPDATES.length = 0; SUBIDAS.length = 0;
+  const viejas = ctx.REPAIRS[0].fotosListo;
+  ctx.lqAbrir('r1', { desdeCard: true }); ctx.lqQuien(-1); els['lq-ok'] = nuevoEl(); ctx.lqQuienTxt(' dani ');
+  ok(els['lq-ok'].disabled === false && /sin fotos/.test(els['lq-ok'].textContent), 'escribiendo otro nombre se prende el botón');
+  await ctx.lqSinFotos(null);
+  ok(LLAMADAS.filter(x => x[0] === 'fase' && x[2] === 'listo' && x[3].conFotos).length === 1, 'un empleado lo pasa a Listo de un toque');
+  ok(viejas && viejas.adelante && UPDATES.length === 1 && !UPDATES[0].d.fotosListo && UPDATES[0].d.listoPor === 'Daniela' && LLAMADAS[0][3].desdeCard === true && ctx.REPAIRS[0].fotosListo === viejas, 'si ya tenía fotos de antes, no se borran');
+  delete ctx.REPAIRS[0].fotosListo; LLAMADAS.length = 0; UPDATES.length = 0;
+  ctx.lqAbrir('r1'); ctx.lqQuien(1); await ctx.lqSinFotos(null);
+  ok(UPDATES.length === 1 && UPDATES[0].d.fotosListo.sinFotos === true && UPDATES[0].d.fotosListo.por === 'Nacho' && !SUBIDAS.length, 'queda anotado que fue sin fotos y quién', UPDATES);
+  ok(/Se marcó listo sin fotos/.test(ctx.lqFotosHtml(ctx.REPAIRS[0])) && /Nacho/.test(ctx.lqFotosHtml(ctx.REPAIRS[0])), 'y se ve en la ficha');
+  await ctx.lqSinFotos(null);
+  ok(LLAMADAS.filter(x => x[0] === 'fase').length === 1, 'un segundo toque no lo marca dos veces');
+  UPDATES.length = 0; ctx.lqAbrir('r1'); ctx.lqQuien(1); ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] }); await ctx.lqConfirmar(null); await espera();
+  ok(SUBIDAS.length === 1 && /atras_/.test(UPDATES[0].d.fotosListo.atras) && !('adelante' in UPDATES[0].d.fotosListo), 'con una sola foto sube esa', UPDATES);
 
   console.log('\n6) En la ficha se ven las fotos');
   const fh = ctx.lqFotosHtml({ fotosListo: { adelante: 'https://f/a.webp', atras: 'https://f/b.webp', fecha: '2026-11-22T10:00:00Z', por: 'Nacho' } });
@@ -115,6 +127,9 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   ok(ctx.lqFotosHtml({}) === '', 'sin fotos, nada');
 
   console.log('\n7) Enganches');
+  const rq = leer('repairs.js');
+  ok(/newStatus === 'listo' && typeof lqAbrir === 'function' && lqPuedeListo\(r\)\) \{ lqAbrir\(id, \{ desdeCard: true \}\); return; \}/.test(rq), 'desde la lista también pregunta quién (antes pasaba derecho)');
+  ok(/Lo puso listo/.test(rq) && /Listo para retirar<\/b> \$\{eq\}\$\{r\.listoPor/.test(rq), 'se ve en la ficha y en el Telegram');
   const tp = leer('tp-fases.js'), app = leer('app.js'), idx = leer('index.html');
   ok(/nuevaFase === 'listo' && !opts\.conFotos[\s\S]{0,160}lqAbrir\(id\)/.test(tp), 'el botón "Listo para retirar" de la ficha también pide las fotos');
   // (desde el 13/12 pasa por `abrir`: el QR va a "Equipo listo"; solo "Buscar
@@ -180,12 +195,12 @@ const espera = () => new Promise(r => setTimeout(r, 10));
   SUBIDAS.length = 0; UPDATES.length = 0; LLAMADAS.length = 0; TOASTS.length = 0;
   const putOrig = ctx.firebase.storage;
   ctx.firebase.storage = () => ({ ref: () => ({ put: () => Promise.reject({ code: 'storage/unauthorized', message: 'User does not have permission' }) }) });
-  ctx.lqAbrir('r1'); ctx.lqFoto('adelante', { files: [{ name: 'a.jpg' }] }); ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] });
+  ctx.lqAbrir('r1'); ctx.lqQuien(1); ctx.lqFoto('adelante', { files: [{ name: 'a.jpg' }] }); ctx.lqFoto('atras', { files: [{ name: 'b.jpg' }] });
   await ctx.lqConfirmar(null); await espera();
   let he = els['lq-modal'].innerHTML;
   ok(!LLAMADAS.some(x => x[0] === 'fase') && !UPDATES.length, 'con la falla no pasa a Listo solo');
   ok(/No se pudieron subir las fotos/.test(he) && /permiso/.test(he) && !/Revisá la señal/.test(he), 'dice el motivo real (permiso), no "revisá la señal"');
-  ok(/Nacho · nacho@techpoint\.local/.test(he), 'muestra con qué cuenta se entró');
+  ok(/Cuenta Local · nacho@techpoint\.local/.test(he), 'muestra con qué cuenta se entró');
   ok(/Probar de nuevo/.test(he) && /Marcar listo igual/.test(he), '"🔄 Probar de nuevo" y "Marcar listo igual"');
   ok(TOASTS.some(t => /permiso/.test(t[0])), 'el aviso de abajo también dice el motivo');
   ctx.firebase.storage = () => ({ ref: () => ({ put: () => Promise.reject({ code: 'storage/retry-limit-exceeded' }) }) });

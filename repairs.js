@@ -2957,6 +2957,10 @@ function openRepairDetail(id) {
       <span class="det-label">Tomado por</span>
       <span class="det-val">👤 ${esc(r.tecnico)}</span>
     </div>` : ''}
+    ${r.listoPor && (r.estado === 'listo' || r.estado === 'entregado') ? `<div class="det-row">
+      <span class="det-label">Lo puso listo</span>
+      <span class="det-val">✅ ${esc(r.listoPor)}</span>
+    </div>` : ''}
     ${r.fechaEstimada ? `<div class="det-row">
       <span class="det-label">Entrega est.</span>
       <span class="det-val">${fmtDate(r.fechaEstimada)}</span>
@@ -3228,7 +3232,7 @@ function _tgEstadoRepair(newStatus, r, update = {}) {
   if (typeof tgNotify !== 'function' || !r) return;
   const eq = `#${r.nOrden || '?'} — ${esc(r.marca || '')} ${esc(r.modelo || '')}`;
   if (newStatus === 'listo') {
-    tgNotify(`✅ <b>Listo para retirar</b> ${eq} · 🕐 ${tgHora()}`);
+    tgNotify(`✅ <b>Listo para retirar</b> ${eq}${r.listoPor ? ' · 👤 ' + esc(r.listoPor) : ''} · 🕐 ${tgHora()}`);
   } else if (newStatus === 'entregado') {
     tgNotify(`📦 <b>Entregado</b> ${eq}${r.monto > 0 ? ' · ' + tgMonto(r.monto) : ''} · 🕐 ${tgHora()}`);
   } else if (newStatus === 'no va' || newStatus === 'cancelado') {
@@ -3276,7 +3280,7 @@ async function _doChangeRepairStatus(id, newStatus, r, extra = {}, opts = {}) {
       tipo: 'estado',
       desc: `${r.marca} ${r.modelo} N°${r.nOrden} → ${estadoLabel}`,
       repairId: id,
-      tecnico: r.tecnico || null,
+      tecnico: (newStatus === 'listo' && r.listoPor) || r.tecnico || null,
       extra: { estadoAnterior: r.estado, estadoNuevo: newStatus, nOrden: r.nOrden }
     });
 
@@ -5052,6 +5056,10 @@ document.addEventListener('DOMContentLoaded', () => {
 // sentido es que desde la lista no se abre la ficha después.
 async function quickStatusChange(e, id, newStatus) {
   if (e && e.stopPropagation) e.stopPropagation();
+  // ✅ Listo: primero quién lo puso listo (listo-qr.js). Desde la lista se
+  // pasaba derecho y no quedaba anotado nadie.
+  const r = REPAIRS.find(x => x.id === id);
+  if (newStatus === 'listo' && typeof lqAbrir === 'function' && lqPuedeListo(r)) { lqAbrir(id, { desdeCard: true }); return; }
   return changeRepairStatus(id, newStatus, {}, { desdeCard: true });
 }
 
