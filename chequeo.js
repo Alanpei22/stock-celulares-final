@@ -29,6 +29,8 @@ const _CHQ_CFG_KEY   = 'chqCfg';          // cache local de la config
 const _CHQ_HECHOS    = 'chqHechos';       // { '2026-09-23': ['14:00'] }
 const _CHQ_PEND      = 'chqPendientes';   // los que no se pudieron guardar
 const _CHQ_RETIRO    = 'chqRetiro';       // retiro obligatorio sin hacer (retiro-caja.js)
+const _CHQ_PRIMERO   = 'chqPrimero';      // { id, total }: el primer conteo no coincidió y se pidió otro
+const _CHQ_MARGEN    = 500;               // hasta acá es redondeo (igual que FALTA_AVISO en api/chequeo-aviso.js)
 const _CHQ_POSPUESTOS = 'chqPospuestos';  // { '2026-09-23_1400': <ISO> }
 // Saltear no perdona el chequeo: lo patea 5 minutos. Sirve para terminar la
 // venta que estabas haciendo, no para saltearlo y seguir todo el día.
@@ -220,6 +222,34 @@ async function _chqRevisar() {
 // ══════════════════════════════════════════════════════════════
 function _chqEnCaja() { return typeof _getCierreEsperado === 'function'; }
 
+// ── No coincide: que cuente otra vez ────────────────────────
+//  (Alan, 30/12.) Muchas veces falta porque se contó mal un billete. Se avisa
+//  que NO COINCIDE y nada más: ni cuánto, ni si falta o sobra, porque con eso
+//  se acomoda el conteo. Se pide UNA sola vez por chequeo (queda anotado en el
+//  aparato, recargar no da otro intento): si no, probando números se llega al
+//  que "da bien". El segundo conteo vale, dé lo que dé, y el dueño ve los dos.
+function _chqPrimero(hora) {
+  const p = _chqLS(_CHQ_PRIMERO, null);
+  return p && p.id === _chqId(_chqHoy(), hora) ? p : null;
+}
+// true = coincide · false = no · null = no se puede saber (se sigue de largo)
+async function _chqCoincide(hora, total, apertura, movEfecNeto) {
+  if (movEfecNeto === null) return null;
+  if (apertura !== null) return Math.abs(total - apertura - movEfecNeto) <= _CHQ_MARGEN;
+  // El celular del empleado no tiene la apertura: contesta el server, sí o no.
+  // Sin internet o si tarda, no se traba a nadie por esto.
+  if (typeof apiFetch !== 'function') return null;
+  try {
+    const pregunta = apiFetch('/api/chequeo-aviso', { method: 'POST',
+      body: JSON.stringify({ id: _chqId(_chqHoy(), hora), revisar: true, contado: total, movEfecNeto }) }).then(r => r.json());
+    const d = await Promise.race([pregunta, new Promise(ok => setTimeout(() => ok(null), 5000))]);
+    return d && typeof d.coincide === 'boolean' ? d.coincide : null;
+  } catch { return null; }
+}
+const _chqHtmlNoCoincide = () => `
+      <p class="chq-otravez chq-nocoincide" role="alert"><b>⚠️ No coincide</b> Contá otra vez, billete por billete.
+        Si quedó algo sin anotar (una venta, un gasto), ponelo en la nota.</p>`;
+
 function _chqTrabar(hora, salteadoAntes, recuento) {
   if (_chqAbierto) return;
   _chqAbierto = hora;
@@ -300,7 +330,7 @@ function _chqHtmlContar(hora, salteadoAntes) {
     <div class="chq-box">
       <div class="chq-ico">🧾</div>
       <h2 class="chq-ttl">Chequeo de caja de las ${hora}</h2>
-      ${salteadoAntes ? '<p class="chq-otravez">Lo salteaste hace un rato. Ahora hay que contar.</p>' : ''}
+      ${_chqPrimero(hora) ? _chqHtmlNoCoincide() : salteadoAntes ? '<p class="chq-otravez">Lo salteaste hace un rato. Ahora hay que contar.</p>' : ''}
       <p class="chq-sub">Contá el efectivo que hay ahora. La app sigue cuando termines.</p>
       <div class="chq-rows">${filas}</div>
       <div class="chq-total-row"><span>Contaste</span><b id="chq-total">$0</b></div>
@@ -369,12 +399,28 @@ async function _chqGuardar() {
   const movEfecNeto = esperadoCrudo === null ? null : esperadoCrudo - (apertura || 0);
   const esperado = (apertura === null || movEfecNeto === null) ? null : apertura + movEfecNeto;
 
+  const primero = _chqPrimero(hora);
+  if (!primero && await _chqCoincide(hora, total, apertura, movEfecNeto) === false) {
+    _chqSet(_CHQ_PRIMERO, { id: _chqId(_chqHoy(), hora), total });
+    _chqGuardando = false;
+    if (_chqAbierto !== hora) return;   // mientras tanto el dueño lo apagó
+    const ov = document.getElementById('chq-overlay');
+    ov.innerHTML = _chqHtmlContar(hora);   // de cero: con los números puestos se confirma sin contar
+    ov.scrollTop = 0;
+    const n = document.getElementById('chq-notas');
+    if (n && notas) n.value = notas;
+    _chqTotal();
+    if (_chqOido) _chqOirOtros(hora);   // por si otro aparato contó justo mientras se revisaba
+    return;
+  }
+
   const base = {
     fecha: _chqHoy(), hora, cuando: new Date().toISOString(), notas,
     ...(typeof tpFirma === 'function' ? tpFirma() : {}),
   };
   const detalle = { ...base, contado: total, billetes, apertura, movEfecNeto, esperado,
                     diferencia: esperado === null ? null : total - esperado,
+                    ...(primero ? { primerConteo: primero.total } : {}),
                     // para que el aviso de Telegram diga si hay que retirar
                     ...(typeof _rtMaximo === 'function' && _rtMaximo() > 0 ? { maximo: _rtMaximo() } : {}) };
 
@@ -542,7 +588,8 @@ function _chqCfgPintar() {
       </div>
       <p class="chq-cfg-txt">A la hora que pongas, la app se traba en todos los
         celulares hasta que alguien cuente el efectivo. El que cuenta no ve
-        cuánto tendría que haber: eso lo mirás vos después.</p>
+        cuánto tendría que haber: eso lo mirás vos después. Si no coincide, le
+        pide contar otra vez, sin decirle cuánto.</p>
       <label class="chq-cfg-sw">
         <input type="checkbox" id="chq-cfg-activo" ${_chqCfgEdit.activo ? 'checked' : ''}>
         <span>Chequeo obligatorio</span>
@@ -663,6 +710,7 @@ async function openChequeosHoy() {
         <span class="chq-hoy-quien">${f.cargadoPor || '—'}</span>
         <span class="chq-hoy-num">contó ${_chqFmt(f.contado)}${esp !== null ? ' · esperado ' + _chqFmt(esp) : ''}</span>
         ${txt}
+        ${f.primerConteo != null ? `<span class="chq-hoy-nota">🔁 contó dos veces: primero ${_chqFmt(f.primerConteo)}</span>` : ''}
         ${f.notas ? `<span class="chq-hoy-nota">“${f.notas}”</span>` : ''}
       </div>`;
   }).join('');

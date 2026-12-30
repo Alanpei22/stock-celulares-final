@@ -1,5 +1,7 @@
 // Vercel Function — POST /api/chequeo-aviso
 // Body: { id } → el id del chequeo (ej. "2026-09-23_1400").
+//       { id, revisar, contado, movEfecNeto } → { coincide: true|false|null },
+//       sin mandar nada.
 //
 // Manda por Telegram el resultado de un chequeo de caja: cuánto se contó y
 // cuánto tendría que haber.
@@ -93,6 +95,12 @@ export function armarMensaje(d, aperturaDelDia, antes) {
     else               l.push(`🔴 <b>Falta ${fmt(-dif)}</b>`);
   }
 
+  // No coincidió y la app le pidió contar otra vez (chequeo.js)
+  if (d.primerConteo != null) {
+    l.push(Number(d.primerConteo) === contado ? '🔁 No coincidía: contó dos veces y le dio lo mismo'
+      : `🔁 No coincidía: contó dos veces. El primer conteo dio ${fmt(d.primerConteo)}`);
+  }
+
   // 🏧 Tiene que haber menos de `maximo`; los billetes chicos (menos de
   // $10.000) no se retiran (retiro-caja.js)
   if (Number(d.maximo) > 0 && contado >= Number(d.maximo)) {
@@ -111,6 +119,19 @@ export default async function handler(req, res) {
 
   const id = String((req.body || {}).id || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}_\d{4}$/.test(id)) return res.status(400).json({ error: 'id inválido' });
+
+  // El que cuenta con un celular que no tiene la apertura pregunta si coincide.
+  // Se contesta sí o no: ni cuánto, ni si falta o sobra (el conteo es a ciegas).
+  if (req.body.revisar) {
+    try {
+      const arq = await getAdmin().firestore().collection('caja_arqueos').doc(id.slice(0, 10)).get();
+      const dif = arq.exists ? diferenciaDe({ contado: req.body.contado, movEfecNeto: req.body.movEfecNeto }, Number(arq.data().total) || 0) : null;
+      return res.status(200).json({ coincide: dif === null ? null : Math.abs(dif) <= FALTA_AVISO });
+    } catch (e) {
+      console.error('chequeo-aviso revisar:', e && e.code);
+      return res.status(200).json({ coincide: null });
+    }
+  }
 
   const token  = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;

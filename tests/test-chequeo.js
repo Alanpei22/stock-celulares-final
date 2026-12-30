@@ -172,6 +172,20 @@ console.log('\n6) Confirmar');
 els['chq-notas'].value = 'saqué 5 lucas para el flete';
 await run('_chqGuardar()');
 const id = '2026-09-23_1400';
+// Contó $42.000 y tendría que haber $250.000: pide contar otra vez, UNA vez
+const av2 = overlay().innerHTML;
+ok(!BASE.caja_chequeos[id] && run('_chqAbierto') === '14:00' && !overlay().classList.contains('hidden'), 'no coincide: no guarda y sigue trabado');
+ok(/No coincide/.test(av2) && /Contá otra vez/.test(av2), 'y le pide contar otra vez');
+ok(!/falta(n|\s+\$)|sobra|208|250\.?000|esperado/i.test(av2) && !TOASTS.some(t => /falta|sobra|208/i.test(t[1])), 'sin decir cuánto, ni si falta o sobra', av2);
+ok((av2.match(/class="chq-inp"[^>]*value="0"/g) || []).length === DENOM.length, 'arranca de cero: no se confirma sin contar');
+ok(els['chq-notas'].value === 'saqué 5 lucas para el flete', 'pero no pierde la nota');
+ok(APIS.length === 0, 'y todavía no avisa a nadie', APIS);
+run("_chqAbierto = null"); await run('_chqRevisar()');
+ok(/No coincide/.test(overlay().innerHTML), 'recargar no da otro intento gratis');
+els['chq-b-10000'].value = '4'; els['chq-b-1000'].value = '2';
+await run('_chqGuardar()');
+ok(BASE.caja_chequeos_detalle[id] && BASE.caja_chequeos_detalle[id].primerConteo === 42000, 'el segundo vale, dé lo que dé, y queda cuánto dio el primero');
+ok(BASE.caja_chequeos[id] && BASE.caja_chequeos[id].primerConteo === undefined, 'eso solo en el detalle, que lee el dueño');
 const guardado = BASE.caja_chequeos[id];
 const detalle  = BASE.caja_chequeos_detalle[id];
 ok(!!guardado, 'queda registrado que se hizo');
@@ -202,6 +216,30 @@ const d2 = BASE.caja_chequeos_detalle['2026-09-23_1600'];
 ok(d2 && d2.apertura === null && d2.esperado === null && d2.diferencia === null,
    'no dice una diferencia que no puede saber', d2);
 ok(d2 && d2.movEfecNeto === 250000, 'pero guarda el movimiento de efectivo, que sí sabe', d2 && d2.movEfecNeto);
+
+console.log('\n8b) Sin la apertura en el celu, contesta el server si coincide');
+{
+  const apiAntes = ctx.apiFetch, stAntes = ctx.setTimeout; let resp;
+  ctx.setTimeout = f => setTimeout(f, 30);   // la espera máxima, pero sin esperar 5 segundos
+  ctx.apiFetch = (url, o) => { const b = JSON.parse(o.body); if (b.revisar) { ctx.__REV = b; return resp(); } return Promise.resolve({ ok: true }); };
+  const contar = async h => { limpiar(); cfg(true, [h]); AHORA = '2026-09-23T' + h + ':30-03:00'; await run('_chqRevisar()'); montarCampos(); els['chq-b-10000'].value = '3'; await run('_chqGuardar()'); return !!BASE.caja_chequeos['2026-09-23_' + h.replace(':', '')]; };
+  resp = () => Promise.resolve({ json: async () => ({ coincide: false }) });
+  ok(!await contar('16:10') && /No coincide/.test(overlay().innerHTML), 'dice que no: cuenta otra vez');
+  ok(ctx.__REV.contado === 30000 && ctx.__REV.movEfecNeto === 250000 && ctx.__REV.id === '2026-09-23_1610', 'le manda lo que contó', ctx.__REV);
+  resp = () => Promise.resolve({ json: async () => ({ coincide: true }) });
+  ok(await contar('16:20'), 'dice que sí: queda guardado');
+  resp = () => Promise.resolve({ json: async () => ({ coincide: null }) });
+  ok(await contar('16:30'), 'no se puede saber: sigue de largo');
+  resp = () => Promise.reject(new Error('sin internet'));
+  ok(await contar('16:40'), 'sin internet no traba el mostrador');
+  resp = () => new Promise(() => {});
+  ok(await contar('16:50'), 'y si el server no contesta, tampoco');
+  ctx.apiFetch = apiAntes; ctx.setTimeout = stAntes;
+}
+run('ARQUEO = { total: 50000 }'); limpiar(); cfg(true, ['16:55']); AHORA = '2026-09-23T16:56:00-03:00';
+await run('_chqRevisar()'); montarCampos(); els['chq-b-10000'].value = '25'; els['chq-b-500'].value = '1'; await run('_chqGuardar()');
+ok(BASE.caja_chequeos_detalle['2026-09-23_1655'].primerConteo === undefined, 'si coincide (hasta $500), no molesta');
+run('ARQUEO = null');
 
 console.log('\n9) Si falla el guardado, la app se destraba igual');
 limpiar(); cfg(true, ['17:00']); AHORA = '2026-09-23T17:05:00-03:00';
@@ -348,7 +386,7 @@ run('ARQUEO = { total: 50000 };');
 await run('_chqRevisar()');
 montarCampos();
 APIS.length = 0;
-els['chq-b-10000'].value = '2';
+els['chq-b-10000'].value = '25';   // coincide: no pide otro conteo
 await run('_chqGuardar()');
 ok(APIS.length === 1 && APIS[0].url === '/api/chequeo-aviso', 'se avisa al confirmar el conteo', APIS);
 ok(APIS[0].body.id === '2026-09-23_1100', 'mandando el id del chequeo, no los numeros', APIS[0].body);
@@ -363,7 +401,7 @@ await run('_chqRevisar()');
 montarCampos();
 APIS.length = 0;
 FALLAR = 'caja_chequeos';
-els['chq-b-1000'].value = '3';
+els['chq-b-10000'].value = '25';
 await run('_chqGuardar()');
 ok(APIS.length === 0, 'si no se pudo guardar, no se avisa de algo que no esta', APIS);
 FALLAR = null;
@@ -375,7 +413,9 @@ await run('_chqRevisar()');
 montarCampos();
 APIS.length = 0;
 NOTIF_CFG = { telegram: { enabled: false } };
+els['chq-b-10000'].value = '25';
 await run('_chqGuardar()');
+ok(!!BASE.caja_chequeos['2026-09-23_1300'], 'se guarda igual');
 ok(APIS.length === 0, 'con Telegram apagado no manda nada', APIS);
 NOTIF_CFG = { telegram: { enabled: true } };
 
@@ -432,6 +472,10 @@ ok(/a las 11:00 faltaban \$2\.000: desde ahí faltan \$3\.000 más/i.test(al(950
 ok(/ahora falta menos/.test(al(95000, { hora: '11:00', dif: -9000 })), 'y si bajó, también');
 ok(!/🚨/.test(vm.runInContext("armarMensaje({ hora: '14:00', contado: 0, apertura: null, movEfecNeto: 9000 }, null)", ctxApi)), 'sin apertura no se puede saber: no alarma');
 
+const dos = (contado, primerConteo) => { ctxApi._d = { hora: '14:00', contado, apertura: 0, movEfecNeto: 9000, primerConteo }; return vm.runInContext('armarMensaje(_d)', ctxApi); };
+ok(/contó dos veces\. El primer conteo dio \$5\.000/.test(dos(9000, 5000)) && /Justo/.test(dos(9000, 5000)), 'si contó dos veces, dice cuánto dio el primero');
+ok(/le dio lo mismo/.test(dos(5000, 5000)) && !/dos veces/.test(dos(9000)), 'o que le dio lo mismo');
+
 // El handler entero, con Firebase y Telegram de mentira
 {
   const docs = [
@@ -451,6 +495,9 @@ ok(!/🚨/.test(vm.runInContext("armarMensaje({ hora: '14:00', contado: 0, apert
   const llamar = () => ctxH.handler({ method: 'POST', body: { id: '2026-09-23_1400' } }, { status() { return this; }, json(x) { return x; } });
   await llamar();
   ok(/^🚨 <b>FALTAN \$5\.000/.test(enviados[0]) && /A las 11:00 no faltaba/.test(enviados[0]), 'el server compara con el chequeo anterior de hoy', enviados[0]);
+  const revisar = body => ctxH.handler({ method: 'POST', body: Object.assign({ id: '2026-09-23_1400', revisar: true }, body) }, { status() { return this; }, json(x) { return x; } });
+  const rv = [await revisar({ contado: 95000, movEfecNeto: 50000 }), await revisar({ contado: 100300, movEfecNeto: 50000 }), await revisar({ contado: 95000, movEfecNeto: null }), await revisar({ contado: 95000, movEfecNeto: 50000, apertura: 45000 })];
+  ok(JSON.stringify(rv) === '[{"coincide":false},{"coincide":true},{"coincide":null},{"coincide":false}]' && enviados.length === 1, 'preguntar si coincide: contesta solo sí o no, y no manda nada', rv);
   ctxH._romper = true;
   await llamar();
   ok(/^🚨 <b>FALTAN \$5\.000/.test(enviados[1]), 'y si no lo puede leer, la alerta sale igual', enviados[1]);
@@ -583,7 +630,7 @@ ok(run('_chqAbierto') === '08:00', 'y cuando se vence, tambien traba');
 
 // Contar despues de un salteo pisa el salteo y ahi si queda hecho
 montarCampos();
-els['chq-b-1000'].value = '2';
+els['chq-b-10000'].value = '25';
 await run('_chqGuardar()');
 ok(!BASE.caja_chequeos['2026-09-23_0800'].repetirDesde,
    'el conteo pisa el salteo', BASE.caja_chequeos['2026-09-23_0800']);

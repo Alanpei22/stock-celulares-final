@@ -128,6 +128,9 @@ usa la app en el mostrador, no un programador.
   traba el aparato (`chqRetiro` en localStorage) y lo anota el que contó, sin PIN.
   Mientras está trabado escucha su documento: si cuenta otro aparato, se
   destraba solo. Con la caja sin abrir, el conteo queda como apertura.
+  Si no coincide (más de $500) pide contar otra vez, UNA sola vez, sin decir
+  cuánto ni si falta o sobra (es a ciegas); el dueño ve los dos conteos. Si
+  falta plata, el Telegram empieza con "🚨 FALTAN $X" (`api/chequeo-aviso.js`).
 - **Buscador de la venta** (`venta-rapida.js`): arranca con una copia liviana de
   accesorios y repuestos guardada en el aparato y se corrige al llegar la
   lista. En la venta usar `_ventaProductos()` / `_ventaRepuestos()`; para
