@@ -31,9 +31,32 @@ const fmt = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
 const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// Hasta $500 es redondeo o un vuelto, igual que en el cierre (caja.js).
+export const FALTA_AVISO = 500;
+
+// Contado menos lo que tendría que haber. null = no se puede saber.
+export function diferenciaDe(d, aperturaDelDia) {
+  const ap = d.apertura == null ? aperturaDelDia : d.apertura;
+  if (d.salteado || ap == null || d.movEfecNeto == null) return null;
+  return (Number(d.contado) || 0) - (Number(ap) + Number(d.movEfecNeto));
+}
+
+// ¿Desde cuándo falta? La cuenta es del día entero: si faltan $5.000 a las 11,
+// a las 14 van a seguir faltando. Sin esto cada chequeo parecía un faltante
+// nuevo, y no se sabía en qué rato mirar.
+export function desdeCuando(dif, antes) {
+  if (!antes) return 'Es el primer chequeo del día: puede venir de la apertura.';
+  const h = esc(antes.hora);
+  if (antes.dif < 0 && Math.abs(antes.dif - dif) <= FALTA_AVISO) return `Es lo mismo que ya faltaba a las ${h}: no es plata nueva.`;
+  if (antes.dif < -FALTA_AVISO && dif < antes.dif) return `A las ${h} faltaban ${fmt(-antes.dif)}: desde ahí faltan ${fmt(antes.dif - dif)} más.`;
+  if (antes.dif < -FALTA_AVISO) return `A las ${h} faltaban ${fmt(-antes.dif)}: ahora falta menos.`;
+  return `A las ${h} no faltaba: pasó después de esa hora.`;
+}
+
 // El mensaje, a partir de lo guardado. `apertura` puede venir del arqueo del
-// día cuando el que contó no la tenía.
-export function armarMensaje(d, aperturaDelDia) {
+// día cuando el que contó no la tenía. `antes`: { hora, dif } del último
+// chequeo de hoy en el que se pudo hacer la cuenta.
+export function armarMensaje(d, aperturaDelDia, antes) {
   const hora  = esc(d.hora || '');
   const quien = esc(d.cargadoPor || '—');
 
@@ -53,6 +76,10 @@ export function armarMensaje(d, aperturaDelDia) {
   const contado = Number(d.contado) || 0;
 
   const l = [`🧾 <b>Chequeo de caja — ${hora}</b>`, `👤 ${quien}`, `💵 Contado: <b>${fmt(contado)}</b>`];
+  // 🚨 Si falta plata va ARRIBA de todo: es lo que muestra la notificación del
+  // celu sin abrir el mensaje (Alan, 30/12). Antes era un renglón en el medio.
+  const falta = esperado === null ? 0 : esperado - contado;
+  if (falta > FALTA_AVISO) l.unshift(`🚨 <b>FALTAN ${fmt(falta)} EN LA CAJA</b>`, `🕐 ${desdeCuando(-falta, antes)}`, '');
 
   if (esperado === null) {
     // Sin apertura no hay con qué comparar: la caja no se abrió ese día.
@@ -108,12 +135,27 @@ export default async function handler(req, res) {
       if (arq.exists) aperturaDelDia = Number(arq.data().total) || 0;
     }
 
+    // Solo si falta plata: cómo estaba en el chequeo anterior de hoy. Son 3 o 4
+    // documentos, y si no se pueden leer el aviso sale igual.
+    let antes = null;
+    if (diferenciaDe(d, aperturaDelDia) < -FALTA_AVISO) {
+      try {
+        const hoy = await db.collection('caja_chequeos_detalle').where('fecha', '==', d.fecha).get();
+        const ant = hoy.docs.map(x => x.data())
+          .filter(x => String(x.hora) < String(d.hora))
+          .sort((a, b) => String(a.hora).localeCompare(String(b.hora)))
+          .map(x => ({ hora: x.hora, dif: diferenciaDe(x, aperturaDelDia ?? d.apertura) }))
+          .filter(x => x.dif !== null);
+        antes = ant[ant.length - 1] || null;
+      } catch (e) { console.warn('chequeo-aviso anterior:', e && e.code); }
+    }
+
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: armarMensaje(d, aperturaDelDia),
+        text: armarMensaje(d, aperturaDelDia, antes),
         parse_mode: 'HTML',
         disable_web_page_preview: true,
       }),

@@ -5841,6 +5841,8 @@ async function saveCierre() {
         : (diferencia > 0 ? `sobran ${tgMonto(diferencia)}` : `faltan ${tgMonto(-diferencia)}`) + (Math.abs(diferencia) > 500 ? ' ⚠️' : '');
 
       const lineas = [
+        // Si falta plata va primero: se ve en la notificación sin abrirla
+        ...(diferencia < -500 ? [`🚨 <b>FALTAN ${tgMonto(-diferencia)} EN LA CAJA</b>`] : []),
         `🔐 <b>Cierre de caja</b>`,
         `🔓 Apertura: ${tgMonto(ARQUEO?.total || 0)}`,
         `💰 <b>Ingresos: ${tgMonto(totIng)}</b> (${ingMovs.length} mov.)`,

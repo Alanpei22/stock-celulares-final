@@ -386,7 +386,7 @@ const trozo = apiSrc.slice(apiSrc.indexOf('const fmt ='), apiSrc.indexOf('export
 const ctxApi = { console, Number, String, Math, JSON };
 ctxApi.globalThis = ctxApi;
 vm.createContext(ctxApi);
-vm.runInContext(trozo.replace('export function', 'function'), ctxApi, { filename: 'chequeo-aviso.js' });
+vm.runInContext(trozo.replace(/^export /gm, ''), ctxApi, { filename: 'chequeo-aviso.js' });
 const mj = (contado, billetes) => ctxApi.armarMensaje({ hora: '14:00', contado, billetes, maximo: 100000 }, null);
 ok(/Hay \$100\.000 o más<\/b>: tiene que hacer un retiro/.test(mj(100000, { 20000: 5 })) && !/🏧/.test(mj(99900, { 20000: 4 })), 'dice si hay que retirar (desde $100.000 justos)');
 ok(/son billetes chicos: quedan para el vuelto/.test(mj(130000, { 20000: 0, 2000: 65 })), 'o que son chicos y quedan');
@@ -418,6 +418,44 @@ ok(/en 5 minutos/.test(m4), 'diciendo en cuanto vuelve a pedirse', m4);
 
 const m5 = msg({ hora: '14:00', contado: 1, apertura: 0, movEfecNeto: 1, notas: '<b>ojo</b>' });
 ok(/&lt;b&gt;ojo&lt;\/b&gt;/.test(m5), 'la nota va escapada: Telegram interpreta HTML', m5);
+
+console.log('\n18b) 🚨 Si falta plata, la alerta va arriba de todo');
+const al = (contado, antes) => { ctxApi._d = { hora: '14:00', cargadoPor: 'Nacho', contado, apertura: 50000, movEfecNeto: 50000 };
+  ctxApi._antes = antes || null; return vm.runInContext('armarMensaje(_d, null, _antes)', ctxApi); };
+ok(al(95000).split('\n')[0] === '🚨 <b>FALTAN $5.000 EN LA CAJA</b>', 'es la primera línea: se ve en la notificación', al(95000));
+ok(/primer chequeo del día/.test(al(95000)), 'sin uno anterior, avisa que puede ser la apertura');
+ok(/Falta \$5\.000/.test(al(95000)) && /Contado/.test(al(95000)), 'y abajo sigue toda la cuenta');
+ok(!/🚨/.test(al(99500)) && !/🚨/.test(al(100000)) && !/🚨/.test(al(120000)), 'hasta $500, justo o de más: sin alerta');
+ok(/A las 11:00 no faltaba/.test(al(95000, { hora: '11:00', dif: 0 })), 'si antes estaba bien, dice después de qué hora pasó');
+ok(/lo mismo que ya faltaba a las 11:00/.test(al(95000, { hora: '11:00', dif: -5000 })), 'si ya faltaba, no parece un faltante nuevo');
+ok(/a las 11:00 faltaban \$2\.000: desde ahí faltan \$3\.000 más/i.test(al(95000, { hora: '11:00', dif: -2000 })), 'si creció, cuánto creció');
+ok(/ahora falta menos/.test(al(95000, { hora: '11:00', dif: -9000 })), 'y si bajó, también');
+ok(!/🚨/.test(vm.runInContext("armarMensaje({ hora: '14:00', contado: 0, apertura: null, movEfecNeto: 9000 }, null)", ctxApi)), 'sin apertura no se puede saber: no alarma');
+
+// El handler entero, con Firebase y Telegram de mentira
+{
+  const docs = [
+    { fecha: 'F', hora: '18:00', contado: 0, apertura: 0, movEfecNeto: 9e6 },           // posterior: no cuenta
+    { fecha: 'F', hora: '11:00', contado: 60000, apertura: null, movEfecNeto: 10000 },  // con 50.000 de apertura: justo
+    { fecha: 'F', hora: '12:00', salteado: true, contado: null },
+  ];
+  const d = { fecha: 'F', hora: '14:00', cargadoPor: 'Nacho', contado: 95000, apertura: null, movEfecNeto: 50000 };
+  const col = n => ({ doc: () => ({ get: async () => ({ exists: true, data: () => n === 'caja_arqueos' ? { total: 50000 } : n === 'caja_config' ? {} : d }) }),
+    where: () => ({ get: async () => { if (ctxH._romper) throw new Error('x'); return { docs: docs.map(x => ({ data: () => x })) }; } }) });
+  const enviados = [];
+  const ctxH = { console: { warn() {}, error() {}, log() {} }, Number, String, Math, JSON, Date, exigirSesion: async () => true,
+    process: { env: { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c' } }, admin: { apps: [1], firestore: () => ({ collection: col }) },
+    fetch: async (u, o) => { enviados.push(JSON.parse(o.body).text); return { json: async () => ({ ok: true }) }; } };
+  vm.createContext(ctxH);
+  vm.runInContext(apiSrc.replace(/^import .*$/gm, '').replace('export default async function', 'async function').replace(/^export /gm, ''), ctxH);
+  const llamar = () => ctxH.handler({ method: 'POST', body: { id: '2026-09-23_1400' } }, { status() { return this; }, json(x) { return x; } });
+  await llamar();
+  ok(/^🚨 <b>FALTAN \$5\.000/.test(enviados[0]) && /A las 11:00 no faltaba/.test(enviados[0]), 'el server compara con el chequeo anterior de hoy', enviados[0]);
+  ctxH._romper = true;
+  await llamar();
+  ok(/^🚨 <b>FALTAN \$5\.000/.test(enviados[1]), 'y si no lo puede leer, la alerta sale igual', enviados[1]);
+}
+ok(/diferencia < -500 \? \[`🚨 <b>FALTAN/.test(fs.readFileSync(DIR + 'caja.js', 'utf8')), 'el cierre de caja avisa igual');
 
 console.log('\n19) El endpoint nuevo tiene guardia');
 const av = apiSrc.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
