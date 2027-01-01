@@ -474,6 +474,7 @@ function initApp() {
   initRepairs();
   initRepuestos();
   if (typeof initPedidos === 'function') initPedidos();
+  if (typeof pwIniciar === 'function') pwIniciar();   // 🔔 lo que dejan los clientes en la página
 
   // ── Notifications boot ──
   if (typeof loadNotifConfig === 'function') {
@@ -527,6 +528,9 @@ function toggleHdrMenu() {
       onClick: () => (typeof ceAbrir === 'function') && ceAbrir() },
     // Página y estados juntos: el menú no pasa de diez renglones (tests/test-menus.js)
     sheetGrupo(toggleHdrMenu, 'Página de equipos', '🌐', 'Página de equipos', 'Publicar o sacar equipos, el link y los estados', [
+      // Alan (01/01): lo que la página le manda a la app (pagina-pedidos.js)
+      { icon: '🔔', label: 'Pedidos de la página', sub: 'Quién espera un equipo, usados para cotizar, qué miran y fotos que faltan',
+        onClick: () => (typeof pwAbrir === 'function') && pwAbrir() },
       // Alan (23/11): todos los equipos con un interruptor (catalogo-stock.js)
       { icon: '🔀', label: 'Publicar o sacar equipos', sub: 'Todos los equipos en venta, con un interruptor cada uno',
         onClick: () => (typeof catPanelAbrir === 'function') && catPanelAbrir() },
@@ -1619,6 +1623,7 @@ async function savePhone() {
       // Si venía de 🔧 Equipos para arreglar, sale de esa lista
       if (typeof arrALaVentaGuardado === 'function') arrALaVentaGuardado(id);
       toast('Equipo agregado al stock ✅', 'success');
+      if (typeof pwEquiposNuevos === 'function') pwEquiposNuevos([newDoc]);   // 🔔 ¿alguien lo esperaba?
       // 📨 Aviso Telegram: equipo cargado para la venta
       if (typeof tgNotify === 'function') {
         const specsTg = [storage, ram ? ram + ' RAM' : '', bateria ? '🔋' + bateria + '%' : ''].filter(Boolean).join(' · ');

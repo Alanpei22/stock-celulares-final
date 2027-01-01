@@ -53,6 +53,7 @@ async function signOut() {
   try { if (typeof window._placasCleanup    === 'function') window._placasCleanup();    } catch {}
   try { if (typeof window._avisosCleanup    === 'function') window._avisosCleanup();    } catch {}
   try { if (typeof window._chequeoCleanup   === 'function') window._chequeoCleanup();   } catch {}
+  try { if (typeof window._paginaCleanup    === 'function') window._paginaCleanup();    } catch {}
 
   try { await _a().signOut(); } catch(e) { console.warn('[auth] signOut:', e); }
   try {

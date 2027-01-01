@@ -127,6 +127,11 @@
   <main class="grilla" id="grilla" aria-live="polite">
     <div class="ficha esqueleto"></div><div class="ficha esqueleto"></div><div class="ficha esqueleto"></div>
   </main>
+  <!-- 🔔 equipos-web.js: queda anotado en la app y avisa cuando entra uno -->
+  <div class="banda-avisame">
+    <div><b>¿No está el que buscás?</b><span>Decinos cuál y te escribimos cuando entre.</span></div>
+    <a class="btn btn-negro" data-avisame="" href="https://wa.me/5491172392511" target="_blank" rel="noopener">🔔 Avisame cuando entre</a>
+  </div>
   </div>
 
   <div id="panel-accesorios" hidden>
@@ -164,11 +169,11 @@
   <div class="dos-col">
     <div class="intro">
       <h2 class="titulo-2">Plan canje.<br><span class="azul">Tu usado vale.</span></h2>
-      <p>Traé tu celular y lo tomamos como parte de pago. Lo revisamos en el momento y te decimos cuánto vale.</p>
-      <a class="btn btn-negro" data-wa="Hola TechPoint! Quiero cotizar mi celular para el plan canje." target="_blank" rel="noopener"><span class="ico-wa" aria-hidden="true"></span>Cotizar mi usado</a>
+      <p>Tomamos tu celular como parte de pago. Contanos cómo está, con fotos si querés, y te decimos por WhatsApp cuánto vale.</p>
+      <a class="btn btn-negro" data-cotizar data-wa="Hola TechPoint! Quiero cotizar mi celular para el plan canje." target="_blank" rel="noopener">🔁 Cotizar mi usado</a>
     </div>
     <ol class="pasos">
-      <li><b>Escribinos</b><span>Contanos qué modelo tenés y qué querés llevar.</span></li>
+      <li><b>Cotizalo desde acá</b><span>Qué modelo tenés, cómo está y qué querés llevar.</span></li>
       <li><b>Lo revisamos</b><span>En el local, con vos, en unos minutos.</span></li>
       <li><b>Pagás la diferencia</b><span>Y te llevás el nuevo con garantía.</span></li>
     </ol>
@@ -225,5 +230,7 @@
 <script src="accesorios.js"></script>
 <!-- 🛒 Carrito y pago con Mercado Pago (api/tienda.js) -->
 <script src="tienda.js"></script>
+<!-- 🔔 Avisame, 🔁 cotizar el usado y 👀 qué se mira (api/_web.js) -->
+<script src="equipos-web.js"></script>
 </body>
 </html>

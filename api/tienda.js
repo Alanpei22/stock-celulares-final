@@ -8,6 +8,7 @@
 //                           descuenta stock, se anota en la caja y se avisa por
 //                           Telegram (una sola vez, en una transacción)
 //   GET  ?accion=estado&id= → cómo quedó el pedido (para la vuelta del pago)
+//   POST ?accion=web-…     → lo que la página le manda a la app (api/_web.js)
 //
 // Es pública a propósito (el que compra no tiene cuenta). Por eso:
 //   · la página manda QUÉ compra, nunca el precio (los calcula api/_tienda.js);
@@ -70,6 +71,12 @@ export default async function handler(req, res) {
     if (accion === 'pedido' && req.method === 'POST') return await crearPedido(req, res);
     if (accion === 'webhook') return await webhook(req, res);
     if (accion === 'estado' && req.method === 'GET') return await estado(req, res);
+    // 🔔 Avisame, 🔁 cotizar el usado y 👀 qué miran (api/_web.js). Viven acá
+    // por el límite de 12 funciones de Vercel.
+    if (accion.startsWith('web-') && req.method === 'POST') {
+      const { handlerWeb } = await import('./_web.js');
+      return await handlerWeb(accion, req, res, getAdmin(), telegram);
+    }
     return res.status(404).json({ error: 'No existe' });
   } catch (e) {
     console.error('api/tienda', accion, e);

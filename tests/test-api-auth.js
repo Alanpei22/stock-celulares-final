@@ -197,10 +197,12 @@ const run = code => vm.runInContext(code, ctx);
     .filter(f => f.endsWith('.js') && !f.startsWith('sw.'))
     // las páginas públicas /equipos y /accesorios (y su carrito) no tienen
     // sesión: hablan con sus endpoints públicos
-    .filter(f => f !== 'equipos.js' && f !== 'accesorios.js' && f !== 'tienda.js');
+    .filter(f => f !== 'equipos.js' && f !== 'accesorios.js' && f !== 'tienda.js' && f !== 'equipos-web.js');
   delCliente.forEach(f => {
     const src = leer(f);
-    const pelado = /fetch\(\s*['"`]\/api\//.test(src);
+    // /api/equipos es pública: con el token, Vercel no la sirve de su caché y
+    // gastaría lecturas de Firestore (pagina-pedidos.js)
+    const pelado = /fetch\(\s*['"`]\/api\/(?!equipos')/.test(src);
     ok(!pelado, `${f} no llama a /api con fetch pelado`);
   });
 

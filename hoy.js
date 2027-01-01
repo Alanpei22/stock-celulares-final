@@ -82,6 +82,30 @@ function hoyItems(ctx) {
     acciones: [{ txt: 'Cerrar caja', fn: 'caja', id: 'cierre' }],
   });
 
+  // 1b) Lo que dejaron los clientes en la página (pagina-pedidos.js). Uno que
+  // espera un equipo que YA está en el local es una venta para hoy.
+  const web = ctx.web || null;
+  if (web) {
+    const esp = web.esperan || [];
+    if (esp.length) out.push({
+      clave: 'webespera:' + esp.map(x => x.id).sort().join(',').slice(0, 200), nivel: 'urgente', ico: '🔔',
+      texto: esp.length === 1 ? `${esp[0].nombre || 'Un cliente'} espera un ${esp[0].equipo} y ya hay uno.`
+        : `${esp.length} clientes esperan equipos que ya tenés: ${[...new Set(esp.map(x => x.equipo))].slice(0, 3).join(', ')}.`,
+      acciones: [{ txt: esp.length === 1 ? '🟢 Avisarle' : '🟢 Avisarles', fn: 'pagina', id: 'esperan' }],
+    });
+    if (web.usados) out.push({
+      clave: 'webusados:' + hoy + ':' + web.usados, nivel: 'urgente', ico: '🔁',
+      texto: web.usados === 1 ? 'Un cliente quiere saber cuánto le tomás su usado.' : `${web.usados} clientes quieren saber cuánto les tomás su usado.`,
+      acciones: [{ txt: 'Responder', fn: 'pagina', id: 'usados' }],
+    });
+    const f = web.fotos || {};
+    if ((f.quedan || []).length) out.push({
+      clave: 'webfotos:' + hoy, nivel: 'aviso', ico: '📷',
+      texto: `Fotos para la página, hoy ${f.hechas || 0} de ${f.total}. Faltan: ${f.quedan.slice(0, 3).join(', ')}${f.quedan.length > 3 ? ` y ${f.quedan.length - 3} más` : ''}.`,
+      acciones: [{ txt: '📷 Sacar fotos', fn: 'pagina', id: 'fotos' }],
+    });
+  }
+
   // 2) Equipos listos que no retiraron: cada día que pasa es un cliente que
   //    se enfría y un equipo ocupando lugar
   reps.filter(r => r.estado === 'listo')
@@ -221,6 +245,7 @@ function _hoyCtx() {
     verPlata: (typeof tpPuede === 'function') ? tpPuede('totales') : true,
     esDueno: (typeof tpEsDueno === 'function') ? tpEsDueno() : false,
     anotadosHoy: _hoyAnotados(),
+    web: (typeof pwParaHoy === 'function') ? pwParaHoy() : null,
   };
 }
 
@@ -316,6 +341,7 @@ async function hoyAccion(clave, i) {
     else if (a.fn === 'equipo') { if (typeof switchSection === 'function') switchSection('stock'); setTimeout(() => (typeof openDetail === 'function') && openDetail(a.id), 300); }
     else if (a.fn === 'caja') location.href = 'caja.html' + (a.id ? '?action=' + a.id : '');
     else if (a.fn === 'verPedido' && typeof openPedidosModal === 'function') openPedidosModal();
+    else if (a.fn === 'pagina' && typeof pwAbrir === 'function') pwAbrir(a.id);
     else if (a.fn === 'ia') hoyIA(a.pj, a.pregunta);
     else if (a.fn === 'cerrarViejas') await hoyCerrarViejas();
     else if (a.fn === 'cruce' && typeof cruceAbrir === 'function') cruceAbrir();

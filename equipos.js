@@ -80,7 +80,10 @@
       ? `<div class="bat mono">🔋 ${e.bateria}% <div class="barra"><i class="${e.bateria < 75 ? 'baja' : e.bateria < 85 ? 'media' : ''}" style="width:${e.bateria}%"></i></div></div>` : '';
     const gar = e.garantiaMeses ? `<span class="garantia mono">Garantía<br>${e.garantiaMeses} ${e.garantiaMeses === 1 ? 'mes' : 'meses'}</span>` : '';
     const boton = e.estado === 'sinstock'
-      ? `<a class="btn-wa btn-parecido" href="${esc(waLink(mensajeParecido(e)))}" target="_blank" rel="noopener">Pedir uno parecido</a>`
+      // 🔔 Deja su WhatsApp y la app avisa cuando entra uno (equipos-web.js).
+      // Es un link de WhatsApp igual: si ese archivo no cargó, no queda muerto.
+      ? `<a class="btn-avisame" data-avisame="${esc([/^(iphone)/i.test(e.modelo) ? '' : e.marca, e.modelo].filter(Boolean).join(' '))}" href="${esc(waLink(mensajeParecido(e)))}" target="_blank" rel="noopener">🔔 Avisame cuando entre</a>
+         <a class="btn-wa btn-parecido" href="${esc(waLink(mensajeParecido(e)))}" target="_blank" rel="noopener">Pedir uno parecido</a>`
       : `<a class="btn-wa" href="${esc(waLink(mensajeInteres(e)))}" target="_blank" rel="noopener">Me interesa</a>`;
     // 🛒 Comprar online (tienda.js): solo los disponibles con precio
     const carrito = e.estado === 'disponible' && e.precio
@@ -120,7 +123,7 @@
   function filtrados() {
     const q = norm(S.q).split(/\s+/).filter(Boolean);
     // Un link a UN equipo muestra ese y nada más.
-    if (S.uno) return S.equipos.filter(e => e.id === S.uno);
+    if (S.uno) return S.equipos.filter(e => e.id === S.uno || (e.ids || []).includes(S.uno));
     return ordenar(S.equipos.filter(e => {
       if (S.cond && e.condicion !== S.cond) return false;
       if (S.marca && e.marca !== S.marca) return false;
@@ -155,8 +158,9 @@
     }
     if (!lista.length) {
       g.innerHTML = `<div class="vacio"><b>No encontramos ese equipo</b>
-        Capaz lo tenemos y todavía no está en la página.
-        <a class="btn-wa" href="${esc(waLink(`Hola TechPoint! ¿Tienen ${S.q ? S.q : 'algún equipo'}${S.marca ? ' ' + S.marca : ''}?`))}" target="_blank" rel="noopener">Preguntar por WhatsApp</a>
+        Dejanos tu WhatsApp y te avisamos cuando entre. O preguntanos: capaz lo tenemos y todavía no está en la página.
+        <a class="btn-avisame" data-avisame="${esc(S.q || S.marca)}" href="${esc(waLink(`Hola TechPoint! Busco ${S.q || S.marca || 'un equipo'}. ¿Me avisan cuando entre?`))}" target="_blank" rel="noopener">🔔 Avisame cuando entre</a>
+        <a class="btn-wa btn-parecido" href="${esc(waLink(`Hola TechPoint! ¿Tienen ${S.q ? S.q : 'algún equipo'}${S.marca ? ' ' + S.marca : ''}?`))}" target="_blank" rel="noopener">Preguntar por WhatsApp</a>
         <br><button type="button" class="limpiar" id="limpiar">Ver todos</button></div>`;
       $('limpiar').onclick = () => { S.cond = ''; S.marca = ''; S.q = ''; $('f-buscar').value = ''; pintarFiltros(); pintar(); };
       return;

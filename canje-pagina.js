@@ -623,10 +623,29 @@ function cjEscucharLista() {
     CJ_LISTA_VER = CJ_LISTA ? (CJ_LISTA.actualizado || null) : null;
     if (!CJ_LISTA || !Array.isArray(CJ_LISTA.modelos) || !CJ_LISTA.modelos.length) CJ_LISTA = CJ_LISTA && CJ_LISTA.config ? CJ_LISTA : null;
     cjPintarSinLista();
+    cjUsadoDeLaPagina();
     cjPintarModelo();
     cjActualizar();
     if (_cjTabActual === 'precios' && !_cjEditPrecios) cjPintarPrecios();
   }, e => { console.warn('[canje] lista de precios:', e && e.code); toast('No pude leer la lista de precios', 'error'); });
+}
+
+// ?usado=iPhone 12&bateria=85: viene de "Usados para cotizar" (lo que el cliente
+// completó en la página, pagina-pedidos.js). Elige marca y modelo si está en la
+// lista; si no, queda en "Otro" con el nombre puesto. Una sola vez.
+let _cjUsadoPuesto = false;
+function cjUsadoDeLaPagina() {
+  if (_cjUsadoPuesto || !CJ_LISTA) return;
+  _cjUsadoPuesto = true;
+  const qs = new URLSearchParams(location.search), txt = String(qs.get('usado') || '').slice(0, 60), bat = Number(qs.get('bateria')) || 0;
+  if (!txt || typeof pwModelo !== 'function' || cjU().tipo) return;
+  const u = cjU(), busca = pwModelo(txt), m = (CJ_LISTA.modelos || []).find(x => {
+    const marca = (CJ_TIPOS.find(t => t.k === x.tipo) || {}).marca || '';
+    return busca.clave && pwModelo(x.modelo, marca).clave === busca.clave && (!busca.marca || !marca || busca.marca === marca);
+  });
+  if (m) { u.tipo = m.tipo; u.modelo = m.modelo; } else { u.tipo = 'otro'; u.otroModelo = txt; }
+  if (bat && u.tipo === 'iphone') u.bateriaMala = bat < 90;
+  cjPintarUsado();
 }
 
 // El stock sin vender: UNA lectura al abrir (no un listener: cupo)

@@ -32,7 +32,8 @@ const BK_TOPE_MS = 35000;                    // la función tiene 60 s: se corta
 const BK_DIARIAS = 60, BK_COMPLETAS = 3;     // cuántas se guardan
 // Lo que no vale la pena copiar: pedidos de impresión (imágenes que se borran
 // solas), los backups viejos, quién abrió la app y los avisos push
-const BK_NO = ['cola_impresion', 'backups', 'accessLogs', 'caja_config'];
+// y las fotos que mandan los clientes para cotizar (pesan y vencen a los 60 días)
+const BK_NO = ['cola_impresion', 'backups', 'accessLogs', 'caja_config', 'web_fotos', 'web_limites'];
 const BK_SUBS = ['fotos'];                   // placas/{id}/fotos
 
 const dosDig = n => String(n).padStart(2, '0');

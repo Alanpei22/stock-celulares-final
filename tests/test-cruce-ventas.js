@@ -104,7 +104,7 @@ const S = id => ctx.STOCK.find(p => p.id === id);
   ctx.cvxAbrir();
   ok(/Cruce con las ventas de la caja/.test(els['cvx-modal'].innerHTML) && /60 días/.test(els['cvx-modal'].innerHTML), 'arranca en los últimos 60 días');
   await ctx.cvxBuscar();
-  ok(LEIDO.length === 1 && LEIDO[0][0] === 'caja_movimientos' && LEIDO[0][1] === 'fecha' && LEIDO[0][2] === '>=' && /^2026-10-\d\d$/.test(LEIDO[0][3]), 'lee la caja una sola vez, desde hace 60 días', LEIDO);
+  ok(LEIDO.length === 1 && LEIDO[0][0] === 'caja_movimientos' && LEIDO[0][1] === 'fecha' && LEIDO[0][2] === '>=' && Math.abs(Date.parse(LEIDO[0][3]) - (Date.now() - 60 * 864e5)) < 2 * 864e5, 'lee la caja una sola vez, desde hace 60 días', LEIDO);
   let h = els['cvx-res'].innerHTML;
   ok(/Se revisaron 10 movimientos/.test(h), 'dice cuántos movimientos revisó');
   ok(/Vendidos seguro, siguen en stock \(2\)/.test(h) && /Mismo IMEI/.test(h) && /Moto G32/.test(h), '🔴 los seguros, con por qué');

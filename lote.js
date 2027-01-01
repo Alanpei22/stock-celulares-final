@@ -345,6 +345,7 @@ async function loteGuardar() {
     _loteRender();
     cerrarLote();
     toast(`✅ ${n} equipos cargados al stock`, 'success');
+    if (typeof pwEquiposNuevos === 'function') pwEquiposNuevos(docs);   // 🔔 ¿alguien los esperaba?
 
     // Un solo aviso por el lote, no quince
     if (typeof tgNotify === 'function') {

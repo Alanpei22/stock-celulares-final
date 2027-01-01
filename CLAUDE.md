@@ -94,6 +94,20 @@ usa la app en el mostrador, no un programador.
 - Todo lo que tenga campo `billetera` queda afuera de la Caja Dueño y del
   informe financiero. Pruebas: `test-billetera.js`, `test-retiros-caja-dueno.js`.
 
+## La página le avisa a la app (pagina-pedidos.js, desde el 01/01/2027)
+
+- `/equipos` manda por `/api/tienda?accion=web-…` (`api/_web.js`, pública, con
+  tope por día y por conexión): 🔔 "Avisame cuando entre", 🔁 "Cotizar mi
+  usado" (con fotos) y 👀 qué se mira y se busca. En la página: `equipos-web.js`.
+- En la app: Stock → menú → 🌐 Página de equipos → 🔔 Pedidos de la página, y
+  en "Para hacer hoy". `pwModelo`/`pwCoincide` cruzan lo que escribió el cliente
+  con el stock: ante la duda NO avisan (un 13 no es un 13 Pro).
+- Colecciones: `web_pedidos`, `web_fotos` (60 días, afuera de la copia de
+  seguridad), `web_stats` (un documento por día), `web_limites`. Las cubre la
+  regla general de Firestore: no hubo que publicar reglas.
+- Nombre y teléfono del cliente: nunca a Telegram, a la consola ni a la actividad.
+- Los aparatos del local (`deviceId` en localStorage) no cuentan como visita.
+
 ## Plan canje (canje.html)
 
 - Hay DOS canjes: `canje.js` es el de adentro de la venta de equipo (Stock y

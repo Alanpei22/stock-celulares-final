@@ -186,8 +186,9 @@ export function agruparEquipos(lista) {
   for (const e of lista) {
     const k = claveGrupo(e);
     const g = grupos[k];
-    if (!g) { grupos[k] = { ...e, unidades: 1, colores: e.color ? [e.color] : [] }; orden.push(k); continue; }
+    if (!g) { grupos[k] = { ...e, ids: [e.id], unidades: 1, colores: e.color ? [e.color] : [] }; orden.push(k); continue; }
     g.unidades++;
+    g.ids.push(e.id);   // el link a cualquiera de las unidades lleva a esta ficha
     if (e.color && !g.colores.includes(e.color)) g.colores.push(e.color);
     // Las fotos: las de la primera unidad que tenga. Si la que abrió el grupo
     // vino sin fotos, se usan las de otra en vez de dejar la ficha pelada.

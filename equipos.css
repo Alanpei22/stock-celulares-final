@@ -251,6 +251,8 @@ a { color: inherit; }
 
 /* ── Pestañas de la tienda: Celulares / Accesorios (Alan, 26/11) ── */
 .tienda-tabs { display: flex; gap: 6px; background: var(--blanco); padding: 6px; border-radius: 999px; width: max-content; max-width: 100%; margin: 0 0 22px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+/* En la compu quedaban pegadas a la izquierda, afuera de la columna de la página */
+@media (min-width: 1080px) { .sec > .tienda-tabs { margin-left: max(0px, calc((100% - 1040px) / 2)); } }
 .tienda-tabs button { border: 0; background: transparent; color: var(--tx); font: inherit; font-weight: 700; font-size: 15px; padding: 11px 20px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .tienda-tabs button.on { background: var(--tx); color: #fff; }
 @media (max-width: 420px) { .tienda-tabs { width: 100%; } .tienda-tabs button { flex: 1; padding: 11px 8px; font-size: 14.5px; } }
@@ -301,3 +303,41 @@ a { color: inherit; }
 .tienda-vuelta > div { background: var(--blanco); border-radius: 20px; padding: 24px; max-width: 420px; display: flex; flex-direction: column; gap: 10px; line-height: 1.5; }
 .tienda-vuelta b { font-size: 19px; display: block; }
 .tienda-vuelta button { margin-top: 8px; border: 0; border-radius: 999px; padding: 13px; background: var(--tx); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+
+/* Estaban pegados uno al otro */
+.btn-carrito + .btn-wa { margin-top: 8px; }
+
+/* ── 🔔 Avisame / 🔁 Cotizar el usado (equipos-web.js) ── */
+.btn-avisame { display: flex; align-items: center; justify-content: center; width: 100%; margin-bottom: 8px; padding: 14px; border-radius: 999px; background: var(--azul); color: #fff; font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; }
+.btn-avisame:active { transform: scale(.98); }
+.vacio .btn-avisame { max-width: 340px; margin: 18px auto 0; }
+.vacio .btn-avisame + .btn-wa { margin-top: 8px; }
+.banda-avisame { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 22px; padding: 22px 26px; background: var(--blanco); border-radius: var(--radio); }
+.banda-avisame b { display: block; font-size: 20px; letter-spacing: -.02em; }
+.banda-avisame span { color: var(--mut); font-size: 15px; }
+/* Si no encontró nada, el mismo botón ya está arriba */
+.grilla:has(.vacio) + .banda-avisame { display: none; }
+@media (max-width: 560px) { .banda-avisame .btn { width: 100%; } }
+.wf-sub { margin: 0; color: var(--mut); font-size: 14.5px; }
+.wf-campo { display: grid; gap: 6px; font-weight: 600; font-size: 14px; min-width: 0; }
+.wf-campo .buscar { width: 100%; border-radius: 14px; padding: 12px 14px; font-weight: 400; border-color: #c9c9cf; }
+.wf-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.wf-grupo { border: 0; margin: 0; padding: 0; min-width: 0; }
+.wf-grupo legend, .wf-grupo > b { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 14px; display: block; }
+.wf-ops { display: flex; flex-wrap: wrap; gap: 8px; }
+.wf-ops label { position: relative; cursor: pointer; }
+.wf-ops input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.wf-ops span { display: block; border: 1px solid #c9c9cf; border-radius: 999px; padding: 10px 15px; font-size: 14px; }
+.wf-ops input:checked + span { background: var(--azul-claro); border-color: var(--azul); color: var(--azul-osc); font-weight: 600; box-shadow: 0 0 0 1px var(--azul) inset; }
+.wf-ops input:focus-visible + span { outline: 2px solid var(--azul); outline-offset: 2px; }
+.wf-fotos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wf-fotos > * { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; }
+.wf-fotos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wf-fotos div button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; }
+.wf-mas { border: 1.5px dashed #a1a1a6; background: var(--gris); font-size: 22px; cursor: pointer; display: grid; place-content: center; justify-items: center; }
+.wf-mas small { font-size: 12px; color: var(--mut); }
+.wf-trampa { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.wf-enviar { background: var(--azul); flex: none; }
+.wf-listo { text-align: center; display: grid; gap: 14px; justify-items: center; padding: 40px 6px; }
+.wf-listo > span { font-size: 46px; line-height: 1; }
+.wf-listo p { margin: 0; font-size: 17px; }
