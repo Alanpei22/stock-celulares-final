@@ -18,6 +18,7 @@
 
 import admin from 'firebase-admin';
 import { exigirSesion } from './_auth.js';
+import { avisarDueno } from './_avisar.js';
 
 function getAdmin() {
   if (admin.apps.length) return admin;
@@ -171,21 +172,8 @@ export default async function handler(req, res) {
       } catch (e) { console.warn('chequeo-aviso anterior:', e && e.code); }
     }
 
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: armarMensaje(d, aperturaDelDia, antes),
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-      }),
-    });
-    const data = await r.json();
-    if (!data.ok) {
-      console.error('chequeo-aviso:', data);
-      return res.status(200).json({ ok: false, error: data.description });
-    }
+    const r = await avisarDueno(db, armarMensaje(d, aperturaDelDia, antes));
+    if (!r.ok) return res.status(200).json({ ok: false, error: r.error });
     return res.status(200).json({ ok: true });
   } catch (e) {
     console.error('chequeo-aviso:', e);

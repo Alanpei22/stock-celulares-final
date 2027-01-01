@@ -23,6 +23,7 @@
 // 20 lo muestra como "ya anotado hoy" y no se cuenta dos veces.
 
 import admin from 'firebase-admin';
+import { avisarDueno } from './_avisar.js';   // WhatsApp si el bot está andando; si no, Telegram
 
 function getAdmin() {
   if (admin.apps.length) return admin;
@@ -136,16 +137,9 @@ export default async function handler(req, res) {
       if (r) hechos.push({ ...p, antes: r.antes });
     }
 
-    // Aviso por Telegram de lo que entró (si está configurado)
-    const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
-    if (hechos.length && token && chatId) {
-      try {
-        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, text: textoTelegram(fecha, hechos), parse_mode: 'HTML', disable_web_page_preview: true }),
-        });
-      } catch (e) { /* el aviso no es lo importante */ }
+    // Aviso de lo que entró
+    if (hechos.length) {
+      try { await avisarDueno(db, textoTelegram(fecha, hechos)); } catch (e) { /* el aviso no es lo importante */ }
     }
     return res.status(200).json({ ok: true, fecha, plan: plan.map(p => ({ cuenta: p.cuenta, monto: p.monto, salta: p.salta || null })), hechos: hechos.length });
   } catch (err) {

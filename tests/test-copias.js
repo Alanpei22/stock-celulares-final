@@ -51,7 +51,7 @@ const abrir = b => JSON.parse(zlib.gunzipSync(b).toString());
 const mensajes = [];
 const ctx = { console: { ...console, error() {}, warn() {} }, Buffer, zlib, JSON, Object, Array, String, Number, Math, Date, Uint8Array, RegExp, Error, Promise,
   process: { env: { CRON_SECRET: 'x', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c' } },
-  fetch: async (u, o) => { mensajes.push(JSON.parse(o.body).text); return {}; },
+  avisarDueno: async (_db, texto) => { mensajes.push(texto); return { ok: true }; },
   admin: { firestore: { FieldPath: { documentId: () => ID } } }, getAdmin: () => ctx.__admin };
 vm.createContext(ctx);
 vm.runInContext(plano('api/_cron-backup.js') + '\nthis.B = { bkPlano, copiaDiaria, copiaCompleta, bkMotivo, handler, bkDia };', ctx);

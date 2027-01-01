@@ -104,7 +104,7 @@ ok(/Tengo en total/.test(th) && /Transferencia/.test(th) && /\$3\.000/.test(th) 
 run("BIL.vista = 'negocio'; BIL.negSaldo = null");
 
 console.log('\n4e) 🎨 Rediseño (Alan, 13/12: "que parezca bien profesional, pero fácil de usar")');
-run("BIL.vista = 'negocio'; BIL.inicio = null; BIL.dias = []; BIL.negMes = [" +
+run("BIL.vista = 'negocio'; BIL.mes = '2026-12'; BIL.inicio = null; BIL.dias = []; BIL.negMes = [" +
   "{ id: 'a', fecha: '2026-12-12', ts: '2026-12-12T20:00:00Z', tipo: 'ingreso', monto: 1000, cuenta: 'efectivo', desc: 'Cierre' }," +
   "{ id: 'b', fecha: '2026-12-12', ts: '2026-12-12T21:00:00Z', tipo: 'egreso', monto: 300, cuenta: 'mp', cat: 'Proveedores', desc: 'Fundas' }," +
   "{ id: 'c', fecha: '2026-12-10', ts: '2026-12-10T21:00:00Z', tipo: 'egreso', monto: 50, cuenta: 'banco', cat: 'Servicios', desc: 'Luz' }]");

@@ -46,7 +46,7 @@ ok(caja('2026-12-08T19:40:00-03:00'), 'martes 19:40: avisa (cierra 19:30)');
 
 console.log('\n3) El aviso del servidor y GitHub');
 const cron = leer('api/_cron-cierre-pendiente.js');
-const m = await modulo(cron.replace(/^import .*$/m, 'const admin = {};'));
+const m = await modulo(cron.replace(/^import .*$/m, 'const admin = {};').replace(/^import .*_avisar.*$/m, ''));
 ok(m.cierreDe('2026-12-08') === '19:30' && m.cierreDe('2026-12-11') === '20:00', 'el push dice la hora de cierre de ese día');
 ok(!/Pasaron las 19:30/.test(cron) && !/hasta las 19:30\./.test(cron), 'ya no tiene 19:30 escrito fijo');
 const wf = leer('.github/workflows/notifications-cron.yml');

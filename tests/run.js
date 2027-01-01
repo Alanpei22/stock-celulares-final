@@ -28,6 +28,7 @@ const path = require('path');
 })();
 
 const QUE_CUBRE = {
+  'test-wa-bot.js': '🤖 Avisos por WhatsApp: por dónde sale cada aviso (con Telegram de respaldo), la clave, el bot de la compu del local y el instalador',
   'test-pagina-pedidos.js': '🔔 La página le avisa a la app: "Avisame cuando entre" cruzado con el stock, cotizar el usado, qué miran y buscan, y las 5 fotos por día; topes y privacidad del servidor',
   'test-venta-rapida.js': '⚡ Entrar a cobrar: los productos salen al instante de la copia del aparato y se corrigen solos cuando llegan los de Firebase',
   'test-retiro-caja.js': '🏧 Retiro obligatorio en cada chequeo: siempre menos de $100.000 en la caja, separando billetes grandes; los chicos no se tocan',

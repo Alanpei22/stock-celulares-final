@@ -489,7 +489,7 @@ ok(/le dio lo mismo/.test(dos(5000, 5000)) && !/dos veces/.test(dos(9000)), 'o q
   const enviados = [];
   const ctxH = { console: { warn() {}, error() {}, log() {} }, Number, String, Math, JSON, Date, exigirSesion: async () => true,
     process: { env: { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c' } }, admin: { apps: [1], firestore: () => ({ collection: col }) },
-    fetch: async (u, o) => { enviados.push(JSON.parse(o.body).text); return { json: async () => ({ ok: true }) }; } };
+    avisarDueno: async (_db, texto) => { enviados.push(texto); return { ok: true }; } };
   vm.createContext(ctxH);
   vm.runInContext(apiSrc.replace(/^import .*$/gm, '').replace('export default async function', 'async function').replace(/^export /gm, ''), ctxH);
   const llamar = () => ctxH.handler({ method: 'POST', body: { id: '2026-09-23_1400' } }, { status() { return this; }, json(x) { return x; } });

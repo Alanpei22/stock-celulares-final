@@ -19,6 +19,7 @@
 // Auth: Authorization: Bearer <CRON_SECRET>.
 
 import admin from 'firebase-admin';
+import { avisarDueno } from './_avisar.js';   // WhatsApp si el bot está andando; si no, Telegram
 import { arcaConfig, certVence } from './_arca.js';
 
 function getAdmin() {
@@ -351,14 +352,8 @@ export default async function handler(req, res) {
       const { texto, anotados } = await parteOficina(db);
       // Nada urgente: no se manda nada (un "todo bien" diario se deja de leer)
       if (!texto) return res.status(200).json({ ok: true, oficina: true, nada: true, anotados });
-      const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }),
-      });
-      const data = await r.json();
-      if (!data.ok) console.error('parte oficina:', data);
-      return res.status(200).json({ ok: !!data.ok, oficina: true, anotados, error: data.ok ? undefined : data.description });
+      const r = await avisarDueno(db, texto);
+      return res.status(200).json({ ok: r.ok, oficina: true, anotados, error: r.error });
     }
 
     const [movsSnap, inSnap, outSnap] = await Promise.all([
@@ -377,16 +372,8 @@ export default async function handler(req, res) {
       entregadas: outSnap.docs.map(d => d.data()),
     });
 
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }),
-    });
-    const data = await r.json();
-    if (!data.ok) {
-      console.error('cron-resumen-telegram:', data);
-      return res.status(200).json({ ok: false, error: data.description });
-    }
+    const r = await avisarDueno(db, texto);
+    if (!r.ok) return res.status(200).json({ ok: false, error: r.error });
     return res.status(200).json({ ok: true, dia });
   } catch (e) {
     console.error('cron-resumen-telegram:', e);

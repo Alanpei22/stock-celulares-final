@@ -15,6 +15,7 @@
 // el deploy entero.
 
 import admin from 'firebase-admin';
+import { avisarDueno } from './_avisar.js';   // WhatsApp si el bot está andando; si no, Telegram
 
 function getAdmin() {
   if (admin.apps.length) return admin;
@@ -54,8 +55,6 @@ export function sinSalida(fichadas) {
 }
 
 async function avisarSinSalida(db, today) {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return { skipped: 'telegram sin configurar' };
   const snap = await db.collection('fichadas').where('dia', '==', today).get();
   const quienes = sinSalida(snap.docs.map(d => d.data()));
   if (!quienes.length) return { ok: true, sinSalida: 0 };
@@ -64,13 +63,8 @@ async function avisarSinSalida(db, today) {
   const texto = `🚪 <b>No ficharon la salida</b>\n` +
     quienes.map(q => `· ${esc(q.nombre)} (entró ${hora(q.desde)})`).join('\n') +
     `\nSe cuentan hasta las ${cierreDe(today)}. Si se fue antes, corregilo en ☰ → ⏰ Horas del personal.`;
-  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }),
-  });
-  const data = await r.json();
-  return { ok: !!data.ok, sinSalida: quienes.length };
+  const r = await avisarDueno(db, texto);
+  return { ok: r.ok, sinSalida: quienes.length };
 }
 
 // ── Estado del día ───────────────────────────────────────
@@ -101,8 +95,6 @@ export function estLeToca(cfg, ahora, pulso) {
 }
 
 async function mandarEstado(db, forzar, pulso) {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return { skipped: 'telegram sin configurar' };
   const snap = await db.collection('config').doc('estados').get();
   const cfg = snap.exists ? snap.data() : null;
   const ahora = estAhoraAR();
@@ -117,15 +109,9 @@ async function mandarEstado(db, forzar, pulso) {
   }
   const caption = `📅 <b>Estado de hoy ${EST_NOMBRE[ahora.dia]}</b>\n`
     + 'Guardala y subila a WhatsApp, Instagram o TikTok.';
-  // Telegram baja la imagen de la URL solo: no hay que mandarle el archivo.
-  const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, photo: url, caption, parse_mode: 'HTML' }),
-  });
-  const data = await r.json();
-  if (!data.ok) console.error('estado-dia:', data);
-  return { ok: !!data.ok, dia: ahora.dia, error: data.description };
+  // La imagen la bajan solos de la URL: no hay que mandar el archivo.
+  const r = await avisarDueno(db, caption, { imagen: url });
+  return { ok: r.ok, dia: ahora.dia, error: r.error };
 }
 
 export default async function handler(req, res) {
@@ -174,16 +160,9 @@ export default async function handler(req, res) {
     // era solo la notificación del celular, y si no llegaba no se enteraba nadie.
     const cfgDoc = await db.collection('caja_config').doc('notifications').get();
     const tgApagado = cfgDoc.exists && cfgDoc.data()?.telegram?.enabled === false;
-    const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
     let telegram = null;
-    if (token && chatId && !tgApagado) {
-      const t = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, parse_mode: 'HTML',
-          text: `⏰ <b>La caja de hoy no se cerró</b>\nEl local cierra a las ${cierreDe(today)} y todavía no está el cierre.` }),
-      });
-      telegram = !!(await t.json()).ok;
+    if (!tgApagado) {
+      telegram = (await avisarDueno(db, `⏰ <b>La caja de hoy no se cerró</b>\nEl local cierra a las ${cierreDe(today)} y todavía no está el cierre.`)).ok;
     }
 
     // Llamar al endpoint de send-push internamente

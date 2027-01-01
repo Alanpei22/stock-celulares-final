@@ -308,7 +308,7 @@ async function qSumarStock(db, cant, texto) {
 async function anotarMovStock(db, r) {
   try {
     await db.collection('stock_movimientos').add(Object.assign({
-      detalle: 'por Telegram', quien: 'Telegram',
+      detalle: 'por mensaje al bot', quien: 'Bot (Telegram / WhatsApp)',
       fecha: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10),
       ts: admin.firestore.FieldValue.serverTimestamp(),
     }, r));
@@ -432,10 +432,9 @@ async function qSaldoDueno(db) {
 }
 
 // ── Foto recibida: adjuntarla a la reparación del N° de orden del pie ──
-async function handleFoto(db, msg) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const caption = (msg.caption || '').trim();
-  const m = caption.match(/\d{1,7}/);
+// `traer`: la función que baja la foto (de Telegram) o la foto misma (WhatsApp)
+async function fotoOrden(db, caption, traer) {
+  const m = String(caption || '').trim().match(/\d{1,7}/);
   if (!m) {
     return 'Para adjuntar la foto a una reparación, mandala con el <b>N° de orden como pie de foto</b>.\nEj: sacás la foto y en el texto ponés <b>7123</b>.';
   }
@@ -446,25 +445,90 @@ async function handleFoto(db, msg) {
   const doc = snap.docs[0];
   const r = doc.data();
 
-  // Elegir el tamaño más grande hasta ~900px (mismo criterio que la app)
-  const sizes = (msg.photo || []).slice().sort((a, b) => (a.width || 0) - (b.width || 0));
-  const candidatos = sizes.filter(p => (p.width || 0) <= 900);
-  const ph = candidatos.length ? candidatos[candidatos.length - 1] : sizes[0];
-  if (!ph) return '⚠️ No pude leer la foto, probá de nuevo.';
-
-  // Descargar el archivo desde Telegram
-  const fi = await (await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${ph.file_id}`)).json();
-  if (!fi.ok) return '⚠️ No pude descargar la foto de Telegram, probá de nuevo.';
-  const buf = Buffer.from(await (await fetch(`https://api.telegram.org/file/bot${token}/${fi.result.file_path}`)).arrayBuffer());
-  if (buf.length > 750 * 1024) return '⚠️ La foto es demasiado pesada, probá mandarla de nuevo (Telegram la comprime solo).';
+  const buf = typeof traer === 'function' ? await traer() : traer;
+  if (!buf || !buf.length) return '⚠️ No pude bajar la foto, probá de nuevo.';
+  if (buf.length > 750 * 1024) return '⚠️ La foto es demasiado pesada, probá mandarla de nuevo.';
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return '⚠️ No pude leer la foto, probá de nuevo.';
 
   const dataUrl = 'data:image/jpeg;base64,' + buf.toString('base64');
   await doc.ref.update({ foto: dataUrl });
   return `📷 <b>Foto guardada</b> en #${num} — ${esc(r.marca || '')} ${esc(r.modelo || '')} ✅\nYa se ve en la app, en el detalle de la reparación.`;
 }
 
+async function fotoDeTelegram(msg) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  // Elegir el tamaño más grande hasta ~900px (mismo criterio que la app)
+  const sizes = (msg.photo || []).slice().sort((a, b) => (a.width || 0) - (b.width || 0));
+  const candidatos = sizes.filter(p => (p.width || 0) <= 900);
+  const ph = candidatos.length ? candidatos[candidatos.length - 1] : sizes[0];
+  if (!ph) return null;
+
+  // Descargar el archivo desde Telegram
+  const fi = await (await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${ph.file_id}`)).json();
+  if (!fi.ok) return null;
+  return Buffer.from(await (await fetch(`https://api.telegram.org/file/bot${token}/${fi.result.file_path}`)).arrayBuffer());
+}
+
+// Lo que se le escribe al bot → la respuesta. Lo usan Telegram y WhatsApp
+// (api/_wa-bot.js). `cita`: el texto del mensaje que se está respondiendo.
+async function responder(db, text, cita) {
+  let respuesta;
+  const lower = text.toLowerCase();
+  // Respuesta a "💲 Falta el costo de la #…": va ANTES que todo, porque el
+  // texto es un número pelado y si no se tomaría como un N° de orden.
+  const ordenPreg = ordenDePregunta(cita);
+  const cmdCosto = comandoCosto(text);
+  if (ordenPreg) {
+    respuesta = await qCostoReparacion(db, ordenPreg, text);
+  } else if (cmdCosto) {
+    respuesta = await qCostoReparacion(db, cmdCosto.orden, cmdCosto.resto);
+  } else if (lower === '/start' || lower === 'ayuda' || lower === 'help' || lower === '?' || /^(hola|buenas|buen d[ií]a)[\s!.]*$/.test(lower)) {
+    respuesta = AYUDA;
+  } else if (/^\/?\d{1,7}$/.test(text.replace('/', ''))) {
+    respuesta = await qRepairByOrden(db, parseInt(text.replace('/', ''), 10));
+  } else if (lower === 'caja' || lower === '/caja') {
+    respuesta = await qCaja(db);
+  } else if (lower === 'ayer' || lower === 'semana' || lower === 'mes') {
+    respuesta = await qPeriodo(db, lower);
+  } else if (lower.startsWith('stock')) {
+    respuesta = await qStock(db, text.slice(5).trim());
+  } else if (lower.startsWith('precio')) {
+    const q = text.replace(/^precios?\s*/i, '').trim();
+    respuesta = q ? await qPrecios(db, q) : 'Decime el modelo, ej: <b>precio a54</b>';
+  } else if (/^(sumar|agregar)\s+\d+\s+/.test(lower)) {
+    const ms = text.match(/^(?:sumar|agregar)\s+(\d+)\s+(.+)$/i);
+    respuesta = await qSumarStock(db, parseInt(ms[1], 10), ms[2].trim());
+  } else if (esGasto(text)) {
+    respuesta = await qGasto(db, text);
+  } else if (lower === 'deshacer' || lower === '/deshacer') {
+    respuesta = await qDeshacerGasto(db);
+  } else if (lower === 'saldo' || lower === '/saldo' || lower === 'cuentas' || lower === 'mi caja') {
+    respuesta = await qSaldoDueno(db);
+  } else if (lower.startsWith('nuevo ')) {
+    respuesta = await qNuevoProducto(db, text.slice(6).trim());
+  } else {
+    respuesta = await qRepairByText(db, text);
+  }
+  return respuesta;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  // 🤖 El bot de WhatsApp (api/_wa-bot.js): entra con su propia clave, y la
+  // pantalla que lo configura, con la sesión del dueño
+  const canal = String((req.query && req.query.canal) || '');
+  if (canal) {
+    const { handlerBot, handlerDueno } = await import('./_wa-bot.js');
+    try {
+      if (canal === 'wa') return await handlerBot(req, res, { db: getAdmin().firestore(), responder, fotoOrden });
+      if (canal === 'wa-dueno') return await handlerDueno(req, res, getAdmin().firestore());
+    } catch (e) {
+      console.error('canal', canal, e && (e.code || e.message));
+      return res.status(500).json({ error: 'Algo falló, probá de nuevo' });
+    }
+    return res.status(404).json({ error: 'No existe' });
+  }
 
   // (1) Header secreto que Telegram manda en cada webhook
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -486,7 +550,7 @@ export default async function handler(req, res) {
   // 📷 Foto adjunta → guardarla en la reparación del N° del pie
   if (Array.isArray(msg.photo) && msg.photo.length) {
     try {
-      respuesta = await handleFoto(getAdmin().firestore(), msg);
+      respuesta = await fotoOrden(getAdmin().firestore(), msg.caption, () => fotoDeTelegram(msg));
     } catch (e) {
       console.error('telegram-webhook foto:', e);
       respuesta = '⚠️ Error guardando la foto. Probá de nuevo en un rato.';
@@ -505,43 +569,7 @@ export default async function handler(req, res) {
 
   const text = msg.text.trim();
   try {
-    const db = getAdmin().firestore();
-    const lower = text.toLowerCase();
-    // Respuesta a "💲 Falta el costo de la #…": va ANTES que todo, porque el
-    // texto es un número pelado y si no se tomaría como un N° de orden.
-    const ordenPreg = ordenDePregunta(msg.reply_to_message && msg.reply_to_message.text);
-    const cmdCosto = comandoCosto(text);
-    if (ordenPreg) {
-      respuesta = await qCostoReparacion(db, ordenPreg, text);
-    } else if (cmdCosto) {
-      respuesta = await qCostoReparacion(db, cmdCosto.orden, cmdCosto.resto);
-    } else if (lower === '/start' || lower === 'ayuda' || lower === 'help' || lower === '?') {
-      respuesta = AYUDA;
-    } else if (/^\/?\d{1,7}$/.test(text.replace('/', ''))) {
-      respuesta = await qRepairByOrden(db, parseInt(text.replace('/', ''), 10));
-    } else if (lower === 'caja' || lower === '/caja') {
-      respuesta = await qCaja(db);
-    } else if (lower === 'ayer' || lower === 'semana' || lower === 'mes') {
-      respuesta = await qPeriodo(db, lower);
-    } else if (lower.startsWith('stock')) {
-      respuesta = await qStock(db, text.slice(5).trim());
-    } else if (lower.startsWith('precio')) {
-      const q = text.replace(/^precios?\s*/i, '').trim();
-      respuesta = q ? await qPrecios(db, q) : 'Decime el modelo, ej: <b>precio a54</b>';
-    } else if (/^(sumar|agregar)\s+\d+\s+/.test(lower)) {
-      const ms = text.match(/^(?:sumar|agregar)\s+(\d+)\s+(.+)$/i);
-      respuesta = await qSumarStock(db, parseInt(ms[1], 10), ms[2].trim());
-    } else if (esGasto(text)) {
-      respuesta = await qGasto(db, text);
-    } else if (lower === 'deshacer' || lower === '/deshacer') {
-      respuesta = await qDeshacerGasto(db);
-    } else if (lower === 'saldo' || lower === '/saldo' || lower === 'cuentas' || lower === 'mi caja') {
-      respuesta = await qSaldoDueno(db);
-    } else if (lower.startsWith('nuevo ')) {
-      respuesta = await qNuevoProducto(db, text.slice(6).trim());
-    } else {
-      respuesta = await qRepairByText(db, text);
-    }
+    respuesta = await responder(getAdmin().firestore(), text, msg.reply_to_message && msg.reply_to_message.text);
   } catch (e) {
     console.error('telegram-webhook:', e);
     respuesta = '⚠️ Error consultando la base. Probá de nuevo en un rato.';

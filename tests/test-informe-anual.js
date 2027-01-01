@@ -79,7 +79,9 @@ fs.copyFileSync(DIR + 'api/telegram-notify.js', path.join(tmp, 'telegram-notify.
 fs.writeFileSync(path.join(tmp, '_auth.js'), `export const S = { uid: 'dueno' };
 export async function verificarSesion() { return { ok: !!S.uid, uid: S.uid }; }
 export function esDuenoUid(u) { return u === 'dueno'; }
-export async function exigirSesion() { return true; }`);
+export async function exigirSesion() { return true; }
+export const getAdmin = () => ({ firestore: () => ({ collection: () => ({ doc: () => ({ get: async () => ({ exists: false }) }) }) }) });`);
+fs.copyFileSync(DIR + 'api/_avisar.js', path.join(tmp, '_avisar.js'));
 (async () => {
   process.env.TELEGRAM_BOT_TOKEN = 'TOKEN'; process.env.TELEGRAM_CHAT_ID = '123';
   const LLAMADAS = [];

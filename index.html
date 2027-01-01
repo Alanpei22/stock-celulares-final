@@ -2551,6 +2551,8 @@
 <script defer src="incidentes.js"></script>
 <script defer src="bluetooth-print.js"></script>
 <script defer src="notif-settings.js"></script>
+<!-- 💬 Avisos al dueño por WhatsApp (bot en la compu del local: wa-bot/) -->
+<script defer src="wa-avisos.js"></script>
 
 <!-- ── MODAL NUEVA MARCA ── -->
 <div class="modal-overlay hidden" id="add-marca-modal" onclick="if(event.target.id==='add-marca-modal')closeAddMarcaModal()">
@@ -2668,8 +2670,8 @@
           </div>
           <div class="notifcfg-row">
             <div class="notifcfg-row-text">
-              <span class="notifcfg-row-lbl">📨 Avisos por Telegram</span>
-              <span class="notifcfg-row-sub">Cada movimiento del negocio al chat del dueño</span>
+              <span class="notifcfg-row-lbl">📨 Avisos al dueño</span>
+              <span class="notifcfg-row-sub">Cada movimiento del negocio, por WhatsApp o Telegram. <button type="button" class="solo-dueno" style="border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;padding:6px 0;cursor:pointer" onclick="wabAbrir()">Configurar WhatsApp</button></span>
             </div>
             <label class="notifcfg-toggle"><input type="checkbox" data-key="telegram.enabled"><span class="notifcfg-toggle-ui"></span></label>
           </div>

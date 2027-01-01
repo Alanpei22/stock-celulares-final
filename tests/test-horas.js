@@ -103,7 +103,7 @@ ok(/\/api\/telegram-notify/.test(fj), 'cada fichada le llega por Telegram al due
 
 console.log('\n7) Lo que queda sin salida, por Telegram a las 20:00');
 const cron = leer('api/_cron-cierre-pendiente.js');
-const m = await modulo(cron.replace(/^import .*$/m, 'const admin = {};'));
+const m = await modulo(cron.replace(/^import .*$/m, 'const admin = {};').replace(/^import .*_avisar.*$/m, ''));
 const q = m.sinSalida([F('nacho', 'entrada', D, '09:00'), F('mati', 'entrada', D, '10:00'), F('mati', 'salida', D, '18:00')]
   .map(f => Object.assign({}, f, { ts: ts(f.ts) })));
 ok(q.length === 1 && q[0].nombre === 'nacho', 'avisa solo de los que siguen "adentro"', q);

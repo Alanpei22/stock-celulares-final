@@ -68,7 +68,7 @@ ok(!ctx.esCobro({ tipo: 'ingreso', esSena: true }), 'la seña no se toca');
 
 console.log('\n4) Enganchado en el bot');
 const hook = leer('api/telegram-webhook.js');
-ok(/ordenDePregunta\(msg\.reply_to_message && msg\.reply_to_message\.text\)/.test(hook), 'mira a qué mensaje se está respondiendo');
+ok(/responder\(getAdmin\(\)\.firestore\(\), text, msg\.reply_to_message && msg\.reply_to_message\.text\)/.test(hook) && /ordenDePregunta\(cita\)/.test(hook), 'mira a qué mensaje se está respondiendo');
 ok(hook.indexOf('if (ordenPreg) {') > 0 && hook.indexOf('if (ordenPreg) {') < hook.indexOf("respuesta = await qRepairByOrden(db, parseInt"), 'antes de tomar el número como un N° de orden');
 ok(/await doc\.ref\.update\(patchReparacion\(costo\)\)/.test(hook) && /gananciaPatch\(m\.data\(\), r, costo, costoViejo\)/.test(hook), 'carga el costo y corrige el cobro si ya estaba cobrada');
 ok(/\$\{AYUDA_COSTOS\}/.test(hook), 'y está en la ayuda');

@@ -108,6 +108,24 @@ usa la app en el mostrador, no un programador.
 - Nombre y teléfono del cliente: nunca a Telegram, a la consola ni a la actividad.
 - Los aparatos del local (`deviceId` en localStorage) no cuentan como visita.
 
+## Avisos al dueño: WhatsApp casero, Telegram de respaldo (desde el 01/01/2027)
+
+- **Todo aviso al dueño sale por `avisarDueno(db, html)`** (`api/_avisar.js`),
+  nunca con un fetch propio a Telegram. Con el bot andando va por WhatsApp; si
+  la compu no da señales hace 6 minutos, por Telegram en el momento y además
+  queda en la cola. Desde la app sigue siendo `tgNotify()`.
+- El bot (`wa-bot/`) corre en la compu del local con un **chip aparte** (Alan
+  eligió el "casero": WhatsApp puede bloquear ese número, por eso nunca el del
+  local). Usa Baileys, le escribe solo al dueño y recién después de que él
+  escribió. `vigia.mjs` lo mantiene andando y baja `bot.mjs` nuevo en cada
+  arranque: cambiarlo acá alcanza. Si cambian las librerías, hay que reinstalar.
+- Habla con la app por `/api/telegram-webhook?canal=wa` (`api/_wa-bot.js`) con su
+  clave. Las respuestas ("caja", "stock…", "gasto…") son las mismas que las de
+  Telegram: `responder()` en `telegram-webhook.js`.
+- El estado vive en `backups/waBot` (+ subcolección `cola`), NO en `config`: ahí
+  escriben los empleados, y con cambiar el teléfono les llegaría la plata.
+- Pantalla: `wa-avisos.js` (Stock → menú → Estadísticas, costos…, e Inicio → ⋮).
+
 ## Plan canje (canje.html)
 
 - Hay DOS canjes: `canje.js` es el de adentro de la venta de equipo (Stock y

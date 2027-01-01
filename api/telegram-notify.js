@@ -8,7 +8,8 @@
 // (El sentido contrario — Telegram hablándole a la app — es telegram-webhook.js,
 //  que ya se valida con x-telegram-bot-api-secret-token.)
 
-import { exigirSesion, verificarSesion, esDuenoUid } from './_auth.js';
+import { exigirSesion, verificarSesion, esDuenoUid, getAdmin } from './_auth.js';
+import { avisarDueno } from './_avisar.js';   // WhatsApp si el bot está andando; si no, Telegram
 
 // 📄 Un PDF (el informe anual, Alan 06/12: "¿podés poner para que mande un
 // archivo PDF por Telegram?"). El PDF lo arma el navegador y llega en base64.
@@ -64,21 +65,8 @@ export default async function handler(req, res) {
   if (!text.trim()) return res.status(400).json({ error: 'text required' });
 
   try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-      }),
-    });
-    const data = await r.json();
-    if (!data.ok) {
-      console.error('telegram-notify:', data);
-      return res.status(200).json({ ok: false, error: data.description });
-    }
+    const r = await avisarDueno(getAdmin().firestore(), text);
+    if (!r.ok) return res.status(200).json({ ok: false, error: r.error });
     return res.status(200).json({ ok: true });
   } catch (e) {
     console.error('telegram-notify:', e);

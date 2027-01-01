@@ -32,7 +32,7 @@ const fake = {
   },
 };
 const src = leer('api/_cron-transferencias.js').replace("import admin from 'firebase-admin';",
-  "const admin = { apps: [1], firestore: Object.assign(() => globalThis.__FAKE, { FieldValue: { increment: n => ({ __inc: n }) } }) };");
+  "const admin = { apps: [1], firestore: Object.assign(() => globalThis.__FAKE, { FieldValue: { increment: n => ({ __inc: n }) } }) };").replace(/^import .*_avisar.*$/m, 'const avisarDueno = async () => ({ ok: true });');
 globalThis.__FAKE = fake;
 const res = () => { const r = { code: 0, body: null }; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; return r; }; return r; };
 

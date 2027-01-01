@@ -24,6 +24,7 @@
 import admin from 'firebase-admin';
 import zlib from 'zlib';
 import { getAdmin } from './_auth.js';
+import { avisarDueno } from './_avisar.js';   // WhatsApp si el bot está andando; si no, Telegram
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'stockcelustech.firebasestorage.app';
 export const BK_POR_DIA = 4000;              // documentos por día de la copia completa
@@ -148,14 +149,8 @@ export async function copiaCompleta(db, bucket, ciclo, dia, { ahora = Date.now, 
 }
 
 async function avisar(texto) {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chat) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat, text: texto }),
-    });
-  } catch (e) { console.error('backup, telegram:', e.message); }
+  try { await avisarDueno(getAdmin().firestore(), texto, { plano: true }); }
+  catch (e) { console.error('backup, aviso:', e.message); }
 }
 
 export function bkMotivo(e) {

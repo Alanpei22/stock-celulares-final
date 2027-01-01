@@ -19,6 +19,7 @@
 // aplicación → Credenciales de producción → Access Token). Nunca en el repo.
 
 import admin from 'firebase-admin';
+import { avisarDueno } from './_avisar.js';
 import { tiendaCfg, normalizarCarrito, validarDatos, armarPedido, preferenciaMP, pagoValido,
          efectosDelPago, estadoPublico } from './_tienda.js';
 
@@ -54,14 +55,8 @@ async function dolarHoy(db) {
 }
 
 async function telegram(texto) {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: texto, parse_mode: 'HTML', disable_web_page_preview: true }),
-    });
-  } catch (e) { console.error('tienda telegram:', e); }
+  try { await avisarDueno(getAdmin().firestore(), texto); }
+  catch (e) { console.error('tienda aviso:', e && e.message); }
 }
 
 export default async function handler(req, res) {

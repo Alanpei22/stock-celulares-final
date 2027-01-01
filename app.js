@@ -566,7 +566,7 @@ function toggleHdrMenu() {
         onClick: () => (typeof incAbrir === 'function') && incAbrir() },
     ]),
     { icon: '⚙️', label: 'Configuración', hide: _soloDueno(), onClick: () => document.getElementById('settings-btn')?.click() },
-    sheetGrupo(toggleHdrMenu, 'Datos', '💾', 'Estadísticas, costos y backup', 'Estadísticas, cargar costos, movimientos, exportar, backup', [
+    sheetGrupo(toggleHdrMenu, 'Datos', '💾', 'Estadísticas, costos, backup y WhatsApp', 'Estadísticas, cargar costos, movimientos, exportar, backup, avisos por WhatsApp', [
       // El menú ya está en diez renglones (tests/test-menus.js): va adentro.
       // Estadísticas vino acá para dejarle lugar arriba al Control de stock.
       { icon: '📒', label: 'Equipos vendidos', sub: 'Qué se vendió, a quién, con su IMEI y la garantía',
@@ -580,6 +580,8 @@ function toggleHdrMenu() {
       { icon: '🔤', label: 'Unificar marcas', sub: '"Iphone", "IPHONE" y "Apple" pasan a ser iPhone',
         onClick: () => (typeof stockUnificarMarcas === 'function') && stockUnificarMarcas() },
       { icon: '💾', label: 'Exportar stock', hide: _soloDueno(), onClick: () => document.getElementById('export-btn')?.click() },
+      { icon: '💬', label: 'Avisos por WhatsApp', sub: 'Que te avise todo por WhatsApp en vez de Telegram', hide: _soloDueno(),
+        onClick: () => (typeof wabAbrir === 'function') && wabAbrir() },
       { icon: '🛟', label: 'Copias de seguridad', sub: 'Ver si está al día, hacer una o bajarla', hide: _soloDueno(), onClick: () => (typeof copiasAbrir === 'function' ? copiasAbrir : downloadBackup)() },
     ]),
     { divider: true },
@@ -674,6 +676,7 @@ function toggleDashMenu() {
     { icon: '🌙', label: 'Modo oscuro/claro', onClick: toggleDarkMode },
     { icon: '🔒', label: 'Modo dueño', hide: _soloDueno(), onClick: toggleOwnerLock },
     { icon: '🔔', label: 'Notificaciones', sub: 'Push + avisos in-app', onClick: () => (typeof openNotifConfig === 'function') && openNotifConfig() },
+    { icon: '💬', label: 'Avisos por WhatsApp', sub: 'Que te avise todo por WhatsApp', hide: _soloDueno(), onClick: () => (typeof wabAbrir === 'function') && wabAbrir() },
     // 📲 Íconos en la pantalla del celu para Caja, Nueva reparación y Escanear venta (atajo.js)
     { icon: '📲', label: 'Accesos directos en el celu', sub: 'Íconos para Caja, Nueva reparación, Equipo listo y Escanear venta',
       onClick: () => { location.href = 'atajos.html'; } },
