@@ -112,7 +112,7 @@ const muchos = (n, f) => Object.fromEntries(Array.from({ length: n }, (_, i) => 
   ok(B.bkMotivo({ code: 8, message: 'x' }).includes('cupo'), 'el cupo agotado se explica en criollo');
 
   console.log('\n4) 💓 El pulso: cada tarea una vez por día');
-  const cp = { console, Date, Object, String, Number, process: { env: {} }, getAdmin: () => null, verificarSesion() {}, esDuenoUid() {} };
+  const cp = { console, Date, Object, String, Number, process: { env: {} }, getAdmin: () => null, verificarSesion() {}, esDuenoUid() {}, principal: m => m.default };
   vm.createContext(cp);
   vm.runInContext(plano('api/_pulso.js').replace(/\(\) => import\(([^)]*)\)/g, '() => $1') + '\nthis.P = { pendientes, sePuede, reclamarTarea, terminarTarea, TAREAS_DIA, horarioEstado, handler };', cp);
   const P = cp.P, T = h => Date.parse(`2026-12-28T${h}:00-03:00`);

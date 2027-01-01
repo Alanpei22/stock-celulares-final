@@ -52,6 +52,11 @@ usa la app en el mostrador, no un programador.
   deploy). Una tarea nueva va en `TAREAS_DIA` y en `PULSO_TAREAS` (`pulso.js`).
 - **Copias de seguridad** (`api/_cron-backup.js`, a Storage `copias/`): diaria
   y completa por partes. Se ven y se bajan en Stock → menú → 🛟.
+- **Un archivo de `/api` traído con `import()` y usado por su `default` va con
+  `principal(mod)`** (`api/_auth.js`), nunca `mod.default(...)`: publicado en
+  Vercel eso explota aunque acá ande. Por eso ninguna tarea de `/api/cron` corrió
+  del 25/11/2026 al 01/01/2027. Después de tocar `/api`, probar la dirección
+  publicada: sin clave tiene que dar 401, no 500.
 - **Máximo 12 funciones en `/api`** (plan gratis de Vercel). Con 13 Vercel
   rechaza el deploy entero y no se publica nada (pasó del 22/11 al 25/11).
   Un archivo que empieza con `_` no cuenta: las tareas de los crons van en

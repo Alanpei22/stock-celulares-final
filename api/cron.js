@@ -13,6 +13,8 @@
 //
 // Auth: Authorization: Bearer <CRON_SECRET> (además cada tarea lo revisa).
 
+import { getAdmin, principal } from './_auth.js';   // principal(): ver por qué NO alcanza con mod.default
+
 // Import con el nombre escrito tal cual: así Vercel sabe qué archivos llevar.
 const TAREAS = {
   'cierre-pendiente':       () => import('./_cron-cierre-pendiente.js'),
@@ -31,13 +33,13 @@ export default async function handler(req, res) {
   // _siri-saldo.js), por eso va antes del CRON_SECRET.
   if (String((req.query && req.query.tarea) || '') === 'siri-saldo') {
     const mod = await import('./_siri-saldo.js');
-    return mod.default(req, res);
+    return principal(mod)(req, res);
   }
   // 💓 El pulso: hace las tareas del día que falten. Lo llama una sesión del
   // local (pulso.js) o Vercel (vercel.json → crons): lo revisa _pulso.js.
   if (String((req.query && req.query.tarea) || '') === 'pulso') {
     const mod = await import('./_pulso.js');
-    return mod.default(req, res);
+    return principal(mod)(req, res);
   }
   if ((req.headers.authorization || '') !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'unauthorized' });
@@ -49,13 +51,12 @@ export default async function handler(req, res) {
   const b = req.body || {};
   const clave = tarea === 'resumen-telegram' ? (b.oficina ? 'oficina' : 'resumen') : tarea === 'backup' ? 'backup'
     : tarea === 'reparaciones-demoradas' ? 'demoradas' : tarea === 'cierre-pendiente' && !b.estado ? (b.fichadas ? 'salidas' : 'cierre') : null;
-  if (!clave) return (await cargar()).default(req, res);
+  if (!clave) return principal(await cargar())(req, res);
   const { reclamarTarea, terminarTarea } = await import('./_pulso.js');
-  const { getAdmin } = await import('./_auth.js');
   const db = getAdmin().firestore(), ahora = Date.now();
   if (!(await reclamarTarea(db, clave, ahora, !!(req.query && req.query.forzar)))) return res.status(200).json({ skipped: 'ya se hizo hoy' });
   let estado = 200;
   const conEstado = { status(n) { estado = n; res.status(n); return this; }, json(o) { if (o && o.ok === false) estado = 500; res.json(o); return this; } };
-  await (await cargar()).default(req, conEstado);
+  await principal(await cargar())(req, conEstado);
   await terminarTarea(db, clave, ahora, estado < 400);
 }

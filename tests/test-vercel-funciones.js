@@ -33,6 +33,16 @@ ok(/CRON_SECRET/.test(cron) && /status\(401\)/.test(cron), 'y pide el CRON_SECRE
 ok(/import\('\.\/_accesorios\.js'\)/.test(leer('api/equipos.js')) && fs.existsSync(DIR + 'api/_accesorios.js'), 'api/equipos.js carga los accesorios de api/_accesorios.js');
 ok(/fetch\('\/api\/equipos\?tipo=accesorios'/.test(leer('accesorios.js')), 'la página /accesorios pide a /api/equipos?tipo=accesorios');
 
+console.log('\n3b) Que las tareas ARRANQUEN una vez publicadas (01/01/2027)');
+// Vercel pasa los archivos a CommonJS: traídos con import(), la función queda en
+// mod.default.default. Con mod.default a secas, acá andaba y publicado no corrió
+// ninguna tarea durante más de un mes, sin que ninguna prueba lo viera.
+const au = leer('api/_auth.js'), principal = eval('(' + au.match(/export const principal = (mod => [^;]+);/)[1] + ')');
+const f0 = () => 'corre';
+ok(principal({ default: f0 })() === 'corre' && principal({ default: { default: f0, otra: 1 } })() === 'corre', 'principal(): encuentra la función de las dos formas');
+const sueltos = fs.readdirSync(DIR + 'api').filter(f => f.endsWith('.js') && f !== '_auth.js' && /\.default\b/.test(leer('api/' + f).replace(/\/\/.*$/gm, '')));
+ok(!sueltos.length, 'nadie usa .default de un import() sin pasar por principal()', sueltos);
+
 console.log('\n4) Los GitHub Actions llaman a direcciones que existen');
 const wfs = fs.readdirSync(DIR + '.github/workflows').map(f => leer('.github/workflows/' + f)).join('\n');
 const llamadas = [...wfs.matchAll(/\$BASE_URL(\/api\/[\w-]+)(\?[^"\s]*)?/g)].map(m => m[1]);

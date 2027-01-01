@@ -35,6 +35,16 @@ export function uidsPermitidos() {
 // cuentas de empleado en /api/usuarios)
 export function esDuenoUid(uid) { return DUENOS.includes(uid); }
 
+// La función principal de un archivo traído con import().
+// ⚠️ Vercel pasa los archivos de /api a CommonJS y deja el import() como está:
+// ahí `mod.default` no es la función sino el paquete entero, y la función queda
+// en `mod.default.default`. En la compu anda de las dos formas, así que las
+// pruebas daban verde, pero publicado `mod.default(req, res)` explotaba: desde
+// el 25/11 no corrió NINGUNA tarea de /api/cron (copia de seguridad, resumen,
+// caja sin cerrar, Siri). Se vio el 01/01/2027, al probar la página de verdad.
+// Lo que se trae por su nombre ({ handlerWeb }) no tiene este problema.
+export const principal = mod => (typeof mod.default === 'function' ? mod.default : mod.default.default);
+
 export function getAdmin() {
   if (admin.apps.length) return admin;
   const sa = process.env.FIREBASE_SERVICE_ACCOUNT

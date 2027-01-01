@@ -17,7 +17,7 @@
 // Si algún día se arregla lo de GitHub, no se duplica nada: api/cron.js pasa
 // por el mismo registro (reclamarTarea).
 
-import { getAdmin, verificarSesion, esDuenoUid } from './_auth.js';
+import { getAdmin, verificarSesion, esDuenoUid, principal } from './_auth.js';
 
 const MIN = (h, m) => h * 60 + m;
 // desde / hasta: minutos del día, hora argentina
@@ -99,7 +99,7 @@ async function correr(k) {
   const T = TAREAS_DIA[k], mod = await T.cargar();
   let estado = 200, cuerpo = null;
   const res = { status(n) { estado = n; return this; }, json(o) { cuerpo = o; return this; } };
-  await mod.default({ method: 'POST', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` }, query: {}, body: T.body }, res);
+  await principal(mod)({ method: 'POST', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` }, query: {}, body: T.body }, res);
   return { ok: estado < 400 && !(cuerpo && cuerpo.ok === false), detalle: cuerpo };
 }
 
